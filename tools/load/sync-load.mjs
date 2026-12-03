@@ -1,9 +1,13 @@
 #!/usr/bin/env node
-// Δοκιμή φόρτου (στόχος 14) ΜΟΝΟ στο dev: N τεχνικοί (προεπιλογή 200) συνδέονται και συγχρονίζουν προσφορές ταυτόχρονα,
-// με τα ίδια αιτήματα που κάνει η εφαρμογή (src/sync.js): pull από τον πίνακα quotes, push (upsert ανά id), pull ξανά.
+// Δοκιμή φόρτου (στόχος 14) ΜΟΝΟ στο dev: N τεχνικοί (προεπιλογή 200) συνδέονται και συγχρονίζουν ταυτόχρονα, με τα
+// ίδια αιτήματα που κάνει η εφαρμογή σε κάθε γύρο (syncAccount στο src/app.js):
+//   προσφορές (src/sync.js): pull από το quotes, push (upsert ανά id), pull ξανά·
+//   ρυθμίσεις (src/settings-sync.js): pull από το user_settings, push (upsert ανά user_id,key)·
+//   στοιχεία επιχείρησης (src/account.js, refreshProfile): ανάγνωση του profiles.
+// Οι ρυθμίσεις θέλουν τη migration 20261203000000_user_settings.sql στο dev· χωρίς αυτήν: --settings 0.
 // Χωρίς εξαρτήσεις: σκέτο fetch. Βλ. docs/load-test.md.
 //
-// Χρήση:  node tools/load/sync-load.mjs [--users 200] [--rounds 3] [--quotes 20]
+// Χρήση:  node tools/load/sync-load.mjs [--users 200] [--rounds 3] [--quotes 20] [--settings 10]
 // Το μυστικό κλειδί του dev (για να φτιαχτούν και να σβηστούν οι χρήστες δοκιμής) ζητείται κρυφά ή από το
 // LOAD_SECRET_KEY· δεν γράφεται πουθενά. Οι χρήστες δοκιμής (load-<run>-<i>@example.com) σβήνονται ΠΑΝΤΑ στο τέλος,
 // και μαζί τους οι προσφορές τους (on delete cascade).
@@ -50,6 +54,13 @@ export function fakeQuote(no, at){
     scheduled_date: '2026-12-10', scheduled_time: null, duration_days: 1, status: 'sent'};
 }
 
+/** Ρυθμίσεις όπως τις ανεβάζει η εφαρμογή (src/settings-sync.js): ΦΠΑ και μνήμη τιμών ανά είδος. Ψεύτικες τιμές. */
+export function fakeSettings(n, at){
+  const iso = new Date(at).toISOString();
+  return [{key: 'vat', value: 24, updated_at: iso},
+    ...Array.from({length: Math.max(0, n - 1)}, (_, i) => ({key: `price:load-${i}|K${i}`, value: [{c: 1000 + i * 10, at}], updated_at: iso}))];
+}
+
 /** Το κλειδί όπως επικολλήθηκε, χωρίς κρυφούς χαρακτήρες (bracketed paste «ESC[200~», κενά, αλλαγές γραμμής). */
 export function cleanKey(k){
   return String(k ?? '').replace(/\x1b\[[0-9;]*[~A-Za-z]/g, '').replace(/[^A-Za-z0-9_.-]/g, '');
@@ -76,7 +87,7 @@ async function hidden(question){
 
 async function main(){
   const args = process.argv.slice(2), opt = (k, d) => args.includes(k) ? +args[args.indexOf(k) + 1] : d;
-  const N = opt('--users', 200), ROUNDS = opt('--rounds', 3), PER = opt('--quotes', 20);
+  const N = opt('--users', 200), ROUNDS = opt('--rounds', 3), PER = opt('--quotes', 20), SETTINGS = opt('--settings', 10);
   const url = process.env.LOAD_URL || DEV_URL;
   assertDev(url);
   const secret = cleanKey(await hidden(`Μυστικό κλειδί του ergolav-dev (sb_secret_…, δεν εμφανίζεται): `));
@@ -97,7 +108,7 @@ async function main(){
     `(μήκος ${secret.length}, αρχή «${secret.slice(0, 10)}»)`);
   const pool = async (items, size, f) => { const out = []; let i = 0; await Promise.all(Array.from({length: size}, async () => { while(i < items.length){ const k = i++; out[k] = await f(items[k], k); } })); return out; };
   const users = [];
-  console.log(`Δοκιμή φόρτου ${run} στο ${url}: ${N} χρήστες × ${ROUNDS} γύροι × ${PER} προσφορές`);
+  console.log(`Δοκιμή φόρτου ${run} στο ${url}: ${N} χρήστες × ${ROUNDS} γύροι × ${PER} προσφορές + ${SETTINGS} ρυθμίσεις`);
   const t0 = performance.now();
   try {
     // 1. Χρήστες δοκιμής (όχι μέρος της μέτρησης· 10 παράλληλα).
@@ -111,7 +122,7 @@ async function main(){
     // 2. Όλοι μαζί: σύνδεση με email/κωδικό (όπως η εφαρμογή).
     await Promise.all(users.map(async u => {
       const j = await timed('σύνδεση', () => fetch(`${url}/auth/v1/token?grant_type=password`, {method: 'POST', headers: {apikey: pub, 'Content-Type': 'application/json'}, body: JSON.stringify({email: u.email, password: u.password})}));
-      u.token = j?.access_token; u.cursor = '1970-01-01T00:00:00+00:00';
+      u.token = j?.access_token; u.cursor = u.settingsCursor = '1970-01-01T00:00:00+00:00';
     }));
     const live = users.filter(u => u.token);
     console.log(`  σύνδεση: ${live.length}/${users.length}`);
@@ -126,11 +137,18 @@ async function main(){
         const rows = Array.from({length: PER}, (_, q) => ({id: crypto.randomUUID(), user_id: u.id, data: fakeQuote(r * PER + q + 1, now), updated_at: new Date(now).toISOString(), deleted_at: null}));
         await timed('push', () => fetch(`${url}/rest/v1/quotes?on_conflict=id`, {method: 'POST', headers: {...h, Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify(rows)}));
         await pull();
+        if(SETTINGS > 0){
+          const sp = await timed('pull ρυθμίσεων', () => fetch(`${url}/rest/v1/user_settings?select=key,value,updated_at,synced_at&user_id=eq.${u.id}&synced_at=gte.${encodeURIComponent(u.settingsCursor)}&order=synced_at.asc&limit=500`, {headers: h}));
+          if(sp?.length) u.settingsCursor = sp.at(-1).synced_at;
+          const rows = fakeSettings(SETTINGS, now + r).map(x => ({user_id: u.id, ...x}));
+          await timed('push ρυθμίσεων', () => fetch(`${url}/rest/v1/user_settings?on_conflict=user_id,key`, {method: 'POST', headers: {...h, Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify(rows)}));
+        }
+        await timed('στοιχεία επιχείρησης', () => fetch(`${url}/rest/v1/profiles?select=business_name,specialty,phone,logo_path&id=eq.${u.id}`, {headers: h}));
       }));
       console.log(`  γύρος ${r + 1}/${ROUNDS} (${Math.round(performance.now() - t0)} ms)`);
     }
   } finally {
-    // 4. Καθάρισμα: σβήνονται ΟΛΟΙ οι χρήστες δοκιμής (και οι προσφορές τους, cascade).
+    // 4. Καθάρισμα: σβήνονται ΟΛΟΙ οι χρήστες δοκιμής (και οι προσφορές, ρυθμίσεις, στοιχεία τους: cascade).
     let gone = 0;
     await pool(users, 10, async u => { const r = await fetch(`${url}/auth/v1/admin/users/${u.id}`, {method: 'DELETE', headers: admin}).catch(() => null); if(r?.ok) gone++; });
     console.log(`  καθάρισμα: ${gone}/${users.length} χρήστες δοκιμής σβήστηκαν`);

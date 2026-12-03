@@ -53,4 +53,23 @@
   κάνει ο ίδιος.
 - Ο uptime monitor της §2 **δεν** πιάνει αποτυχίες του workflow, γι' αυτό χρειάζονται και τα email.
 
-> **Έλεγχος:** _— (ημερομηνία: Sentry test event ✓, uptime ειδοποίηση στο κινητό ✓/✓, email αποτυχίας workflow ✓/✓)_
+## 4. Συγχρονισμός: τι πρέπει να ειδοποιεί (πριν ανοίξει για όλους)
+
+Ο συγχρονισμός αποτυγχάνει **σιωπηλά** για τον τεχνικό (η εφαρμογή δουλεύει τοπικά και ξαναδοκιμάζει), οπότε το πρόβλημα
+το μαθαίνουμε μόνο από εδώ. Χωρίς σήμα **δεν** είναι αποτυχία και δεν στέλνεται τίποτα.
+
+| # | Τι | Πώς φτάνει | Ειδοποίηση | Τι σημαίνει / πρώτη κίνηση |
+|---|---|---|---|---|
+| 1 | `SyncError` από την εφαρμογή | `src/app.js` στέλνει στο Sentry ένα event όταν ένας γύρος αποτύχει **με** σύνδεση: μόνο το κομμάτι (`quotes`, `settings`) και τον κωδικό (π.χ. `PGRST205`, `42501`, `timeout`). Μία φορά ανά κομμάτι σε κάθε άνοιγμα, ποτέ δεδομένα | Sentry → Alerts → «Issue» → `error.type:SyncError` → **πάνω από 5 events σε 1 ώρα** → email Φίλιππο και Άγγελο. Και «A new issue is created» (§1) | `PGRST205`: λείπει πίνακας (migration δεν έτρεξε στο prod). `42501`: RLS/δικαιώματα. `PGRST301`/`401`: λήξη συνεδριών. `timeout`: αργή βάση → Reports → Database |
+| 2 | Η Supabase δεν απαντά | Uptime monitor του §2 στο `/auth/v1/health` | Ήδη στο κινητό των δύο (§2) | Status της Supabase· τίποτα δεν χάνεται, οι αλλαγές περιμένουν στις συσκευές |
+| 3 | Σφάλματα 5xx στο REST | Supabase → Reports → API → «Error rate»· Log Explorer: `edge_logs` με `request.path` σε `/rest/v1/quotes` ή `/rest/v1/user_settings` και `response.status_code >= 500` | Free: χωρίς αυτόματη ειδοποίηση· **κάθε πρωί** την πρώτη εβδομάδα μετά το άνοιγμα, μετά κάθε Δευτέρα | Ίδια με το 1 |
+| 4 | Χώρος της βάσης | `select pg_size_pretty(pg_database_size(current_database()))` (όριο Free 500 MB) και η ειδοποίηση χρήσης της Supabase | Email της Supabase στο 80%· εμείς **στα 400 MB** | Μεγάλα `data`: `select user_id, count(*), sum(pg_column_size(data)) from quotes group by 1 order by 3 desc limit 10` |
+| 5 | Ο συγχρονισμός «κόλλησε» για όλους | SQL Editor: `select max(synced_at) from public.quotes union all select max(synced_at) from public.user_settings` | Μέρα εργασίας χωρίς καμία νέα γραμμή ενώ υπάρχουν ενεργοί χρήστες → έλεγχος | Αν το 1 είναι ήσυχο: πρόβλημα στην έκδοση (π.χ. σημαία) → `docs/security/incident.md` |
+| 6 | Αποτυχία διαγραφής λογαριασμού | Logs της Edge Function `delete-account`: `quotes_failed`, `user_settings_failed`, `tech_prices_failed` | Supabase → Edge Functions → delete-account → Logs, κάθε Δευτέρα | Ο λογαριασμός **δεν** σβήστηκε (500): ξανά μετά τη διόρθωση |
+
+**Ενεργοποίηση (Φίλιππος):** μετά το DSN του §1, ο κανόνας του #1 στο Sentry· οι αναζητήσεις #3 και #5 αποθηκευμένες στο
+SQL Editor / Log Explorer του prod με όνομα «ergolav sync». **Έλεγχος:** στο dev, έκδοση δοκιμής με
+`QUOTES_SYNC_ENABLED = true` **πριν** τρέξει η migration 12 → κάθε άνοιγμα δίνει `SyncError settings PGRST205` → email
+μέσα σε 5′.
+
+> **Έλεγχος:** _— (ημερομηνία: Sentry test event ✓, uptime ειδοποίηση στο κινητό ✓/✓, email αποτυχίας workflow ✓/✓, SyncError ✓)_

@@ -7,7 +7,8 @@
 |---|---|---|
 | Λογαριασμοί, στοιχεία επιχείρησης, δικές σου τιμές, κανόνες | Supabase (prod) | `tools/backup/backup.sh` |
 | Προσφορές | Στα κινητά. Στη Supabase μόνο όταν ανοίξει ο συγχρονισμός | Το ίδιο script, από τότε |
-| Λογότυπα (αρχεία) | Supabase Storage, bucket `logos` | **Όχι** σε αυτό το αντίγραφο (μόνο τα μεταδεδομένα τους) |
+| Ρυθμίσεις, μνήμη τιμών, αναλύσεις (`user_settings`) | Supabase, μόλις ανοίξει ο συγχρονισμός (`docs/sync.md`) | Το ίδιο script (όλο το `public`) |
+| Λογότυπα (αρχεία) | Supabase Storage, bucket `logos` | `node tools/backup/logos.mjs backup --project prod` (κρυπτογραφημένο, AES-256-GCM) |
 
 ## Προετοιμασία (μία φορά)
 
@@ -26,6 +27,15 @@ bash tools/backup/backup.sh            # → ~/ergolav-backups/ergolav-<ref>-<ώ
 Το `.counts` έχει μόνο **πόσες γραμμές** έχει κάθε πίνακας, για τον έλεγχο της επαναφοράς. Το κρυπτογραφημένο αρχείο
 πηγαίνει **και** εκτός του υπολογιστή, π.χ. στο Bitwarden ως συνημμένο ή σε κοινό φάκελο.
 
+### Λογότυπα (μαζί με κάθε αντίγραφο της βάσης)
+
+```sh
+node tools/backup/logos.mjs backup --project prod     # → ~/ergolav-backups/ergolav-logos-<ref>-<ώρα>.json.gz.enc (+ .counts)
+```
+
+Ζητά κρυφά το μυστικό κλειδί του prod (`sb_secret_…`, Bitwarden) και τον **ίδιο** κωδικό κρυπτογράφησης με το αντίγραφο της
+βάσης. Κατεβάζει μόνο αρχεία της μορφής `<χρήστης>/<id>.png|jpg` (όπως τα γράφει η εφαρμογή).
+
 ## Επαναφορά στο dev, με χρονομέτρηση (στόχος: < 30′)
 
 ```sh
@@ -39,6 +49,14 @@ bash tools/backup/restore-to-dev.sh ~/ergolav-backups/ergolav-<ref>-<ώρα>.sql
 - Ο χρόνος «χάθηκαν τα δεδομένα → δουλεύει ξανά» = χρόνος του script + σύνδεση στην εφαρμογή με λογαριασμό
   δοκιμής. Οι λογαριασμοί του prod υπάρχουν πλέον στο dev, άρα δοκίμασε τη σύνδεση με τον δικό σου.
 
+Μετά τη βάση, τα λογότυπα (πάλι **μόνο** στο dev· το script δεν έχει επιλογή για prod):
+
+```sh
+node tools/backup/logos.mjs restore ~/ergolav-backups/ergolav-logos-<ref>-<ώρα>.json.gz.enc    # → «N/N ✓»
+```
+
+Ο χρόνος των λογοτύπων μετρά στο < 30′.
+
 **Επαναφορά στο prod**, σε πραγματικό περιστατικό: το ίδιο, με αλλαγή του `DEV_REF` στο script **μόνο** με «ναι» του Άγγελου, και αφού
 πρώτα κρατηθεί αντίγραφο της κατάστασης εκείνης της στιγμής. Βλ. `docs/security/incident.md`.
 
@@ -47,7 +65,7 @@ bash tools/backup/restore-to-dev.sh ~/ergolav-backups/ergolav-<ref>-<ώρα>.sql
 Το dev έχει πλέον **αντίγραφο των προσωπικών δεδομένων της παραγωγής**. Μόλις τελειώσει ο έλεγχος:
 - SQL Editor του dev:
   ```sql
-  truncate public.profiles, public.user_products, public.quotes cascade;
+  truncate public.profiles, public.user_products, public.quotes, public.user_settings cascade;
   delete from auth.users;
   ```
   ή επανάληψη των migrations σε καθαρό project.

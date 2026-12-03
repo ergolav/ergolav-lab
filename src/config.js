@@ -45,6 +45,12 @@ export const MATERIALS_V2_ENABLED = false;
 // «tech_price_pepper» στο Vault, (3) τρέξει το supabase/seed/tech-price-keys.sql, (4) εγκριθούν από τον δικηγόρο και
 // μπουν το απόρρητο και οι όροι (προσχέδιο: docs/privacy-tech-prices-draft.md), (5) αναπτυχθεί η νέα delete-account.
 export const TECH_PRICES_ENABLED = false;
+
+// «Κατάλογος προϊόντων» (PR #40, 27/11) — βλ. src/product-catalog-ui.js.
+// Κρυφό μέχρι να έχουμε άδειες προμηθευτών (απόφαση Άγγελου 3/12). false: το κουμπί δεν φαίνεται, η οθόνη δεν ανοίγει με
+// κανέναν τρόπο και το src/product-catalog.json.gz (~3,3 MB) δεν κατεβαίνει ποτέ. Ο κώδικας ΜΕΝΕΙ: true ξανά μόνο με
+// προμηθευτές που έχουν δώσει γραπτή άδεια. Τα «📊 Στατιστικά επιχείρησης» δεν επηρεάζονται.
+export const PRODUCT_CATALOG_ENABLED = false;
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.
 export const SENTRY_DSN = '';

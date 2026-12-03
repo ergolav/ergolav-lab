@@ -28,6 +28,8 @@ import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
+// Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
+const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
 import { guardStorage, askPersist } from './storage-guard.js';
 import { mountOfflineUi } from './offline-ui.js';
 import { esc } from './html.js';
@@ -75,6 +77,8 @@ let started = 0, checkedCount = 0, lastText = '', listenFrom = 'start';   // lis
 let authLocked = authGate().locked, authUi = null;
 const AUTH_OPEN = new Set(['s-login']);
 function show(id, step){
+  // Κρυφός κατάλογος: η οθόνη δεν ανοίγει από ΚΑΝΕΝΑΝ δρόμο (κουμπί, «Πίσω», επιστροφή μετά τη σύνδεση).
+  if(id === 's-product-catalog' && !PRODUCT_CATALOG_ENABLED){ id = 's-start'; step = 'Νέα προσφορά'; }
   if(authLocked && !AUTH_OPEN.has(id)){ id = 's-login'; step = 'Σύνδεση'; }
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id===id));
   // Η «Αναίρεση» αφορά μόνο την οθόνη ελέγχου: σε άλλη οθόνη (π.χ. PDF που ήδη φτιάχτηκε) δεν μένει.
@@ -1313,8 +1317,11 @@ if(quoteSync){
 // ─── «Πίσω»: μία οθόνη πίσω, χωρίς να χαθεί τίποτα ───────────
 // Στις οθόνες που έχουν ήδη δικό τους «← Πίσω» κάνει ακριβώς το ίδιο. Από το PDF πίσω στον έλεγχο, οι γραμμές μένουν
 // όπως τις άφησε (καμία νέα ανάλυση). Από το κείμενο πάντα στην αρχική. Κείμενο που θα σβηνόταν: ερώτηση.
-const productCatalog = mountProductCatalog({screen: $('s-product-catalog'), db: () => authUi?.db() ?? null});
+// Με το flag κλειστό ο κατάλογος δεν στήνεται καν: κανένα fetch του src/product-catalog.json.gz.
+const productCatalog = PRODUCT_CATALOG_ENABLED ? mountProductCatalog({screen: $('s-product-catalog'), db: () => authUi?.db() ?? null}) : null;
+$('productCatalogRow').hidden = $('productCatalogOpen').hidden = !productCatalog;
 $('productCatalogOpen').onclick = () => {
+  if(!productCatalog) return;
   show('s-product-catalog', 'Κατάλογος');
   cta(null);
   if(!authLocked) void productCatalog.open();

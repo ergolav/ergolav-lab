@@ -41,7 +41,7 @@
 | 7 | Migration προσφορών | ✓ | QUOTES RLS OK σε dev/prod, pg_cron ✓, `delete-account` ✓ (διαγραφή λογαριασμού δοκιμής 29/11). Security Advisor 1/12: 0 errors, 3 warnings (βλ. «Νούμερα») |
 | 8 | Email σύνδεσης | ✓ | **Resend** (`ergolav <no-reply@mail.ergolav.app>`, EU) από 3/12, αντί για το Gmail SMTP. Έλεγχος prod 3/12: εγγραφή και «Ξέχασα τον κωδικό» σε Gmail και Outlook στα **εισερχόμενα**, 7–10″, SPF/DKIM/DMARC pass (`docs/email.md`). Νέα ελληνικά templates (`supabase/templates/`) σε dev και prod. Free: 100 email τη μέρα, rate limit 30/ώρα |
 | 9 | Dev και prod | ✓ | `docs/migrations.md`: dev 10/10, prod 9/10 (tech_prices σκόπιμα όχι) |
-| 10 | Κλειδιά | ? | Νέα κλειδιά ✓, Bitwarden ✓, εφαρμογή `sb_publishable` ✓ (#54), function ✓. Workflow τιμών με το νέο κλειδί ✓ (run 30/11: «Supabase: κλειδί sb_secret (στο παλιό όνομα secret)»). Απόφαση 2/12: αν γράφει `sb_secret`, απενεργοποίηση των παλιών κλειδιών dev → prod, με έλεγχο σύνδεσης, διαγραφής λογαριασμού δοκιμής και run τιμών |
+| 10 | Κλειδιά | ✓ | Νέα κλειδιά ✓, Bitwarden ✓, εφαρμογή `sb_publishable` ✓ (#54), `delete-account` ✓, workflow τιμών με `sb_secret` ✓. **Παλιά κλειδιά (legacy JWT: anon και service_role) απενεργοποιημένα** σε dev (2/12) και prod (3/12). Έλεγχος prod 3/12: σύνδεση ✓, διαγραφή 2 λογαριασμών δοκιμής ✓, run τιμών 47171738323 πράσινο με «Supabase: κλειδί sb_secret» ✓ |
 | 11 | Κοινή συσκευή + συγχρονισμός | ✓ / — | Κοινή συσκευή ✓. Απόρρητο εγκρίθηκε 29/11. Συγχρονισμός κλειστός στο launch· απόφαση 2/12: πρώτα **μόνο για λογαριασμούς δοκιμής** (`QUOTES_SYNC_ENABLED = 'test'`) |
 | 12 | Δοκιμή 2 κινητών | ✗ | Χρειάζεται μόνο για να ανοίξει ο συγχρονισμός (`docs/sync-phone-test.md`) |
 | 13 | Backup / επαναφορά < 30′ | ✗ | Απόφαση 30/11: **όχι Pro**. Scripts αντιγράφου και επαναφοράς στο dev έτοιμα (`docs/backup.md`)· άσκηση: δεν έγινε |
@@ -150,7 +150,7 @@ Supabase, έλεγχος χώρου. Έλεγχος: ψεύτικη αποτυχ
 | Συγχρονισμός | Πρώτα **μόνο για λογαριασμούς δοκιμής**. Για όλους όταν περάσουν η δοκιμή 2 κινητών, ο φόρτος 200, η άσκηση backup/επαναφοράς και το monitoring, και ο Άγγελος πει «ναι» | Δοκιμή: τώρα |
 | Supabase Pro | Μόλις μπει το Stripe | — |
 | «Leaked password protection» | **Αποδεκτός κίνδυνος** μέχρι το Pro (βλ. παρακάτω) | Αναθεώρηση **15/12/2026** |
-| Παλιά κλειδιά (legacy) | Το run τιμών της 30/11 γράφει «Supabase: κλειδί sb_secret» ✓ → απενεργοποίηση dev → prod, με έλεγχο σύνδεσης, διαγραφής λογαριασμού δοκιμής και run τιμών | Τώρα |
+| Παλιά κλειδιά (legacy) | Το run τιμών της 30/11 γράφει «Supabase: κλειδί sb_secret» ✓ → απενεργοποίηση dev → prod, με έλεγχο σύνδεσης, διαγραφής λογαριασμού δοκιμής και run τιμών | ✓ dev 2/12, prod 3/12 |
 | 2FA υποχρεωτικό | Όταν ενεργοποιήσει και ο Θάνος | — |
 
 **Αποδεκτός κίνδυνος: «Leaked password protection» κλειστό.** Η Supabase δεν ελέγχει αν ένας νέος κωδικός έχει διαρρεύσει
@@ -170,3 +170,19 @@ Supabase, έλεγχος χώρου. Έλεγχος: ψεύτικη αποτυχ
   ξαναβάλει email στα Ανεπιθύμητα (νέο domain).
 - **Επιστροφή στο Gmail (≈ 3′):** SMTP Settings → `smtp.gmail.com:465`, `myergolav@gmail.com`, κωδικός εφαρμογής από το
   Bitwarden, και rate limit 30 (`docs/email.md`, «Επιστροφή στο Gmail»). Ο κωδικός εφαρμογής του Gmail μένει ενεργός 2 εβδομάδες.
+
+## Παλιά κλειδιά Supabase: κλειστά (3/12)
+
+- **Τι:** Project Settings → API Keys → Legacy API Keys → «Disable JWT-based API keys», σε dev (2/12) και prod (3/12). Το
+  παλιό `anon` και το παλιό `service_role` δεν δουλεύουν πια.
+- **Ποιος χρησιμοποιεί τι:** η εφαρμογή `sb_publishable` (#54), το `delete-account` `edge_functions` (`sb_secret`), το
+  workflow τιμών `github_prices` (`sb_secret`, στο secret με το παλιό όνομα `SUPABASE_SERVICE_ROLE_KEY`). Ο Worker δεν
+  μιλά με τη Supabase.
+- **Έλεγχος prod 3/12:** σύνδεση ✓, διαγραφή λογαριασμού δοκιμής (Gmail και Outlook) ✓, run τιμών 47171738323 πράσινο με
+  «Supabase: κλειδί sb_secret» ✓.
+- **Επιστροφή:** στην ίδια σελίδα, κουμπί για ξανά ενεργοποίηση των παλιών κλειδιών (μόνο σε ανάγκη, με «ναι» του Άγγελου).
+- **Μένει** (`docs/security/keys.md`, βήματα 7–8):
+  - μετονομασία του GitHub secret σε `SUPABASE_SECRET_KEY`, με αλλαγή στο `prices.yml`. Την ανεβάζει ο Άγγελος, γιατί το
+    token του Φίλιππου δεν αλλάζει workflows.
+  - ανάκληση του `default` secret key, που δεν το χρησιμοποιεί κανείς (δεν αναιρείται).
+  - σβήσιμο των παλιών JWT από το Bitwarden, μετά από μία εβδομάδα χωρίς πρόβλημα (από 10/12).

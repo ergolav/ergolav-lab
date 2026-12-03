@@ -17,7 +17,8 @@ import { registerCustom, migrateCustom, refFor, refStatus, offersFor, createPric
 import { loadProfile, saveProfile, initials, takeQuoteNo, getLogo } from './profile.js';
 import { fitImage } from './image.js';
 import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned } from './history.js';
-import { createQuoteSync, wipeLocalQuotes } from './sync.js';
+import { createQuoteSync } from './sync.js';
+import { createSettingsSync, claimDevice, wipeAccountData, pendingCount as settingsPending, loadVat, saveVat, SYNCED_KEYS } from './settings-sync.js';
 import { mountWhen } from './when-ui.js';
 import { mountCalendar } from './calendar-ui.js';
 import { mountAccount } from './account-ui.js';
@@ -36,8 +37,18 @@ import { installMonitor } from './monitor.js';
 watchNet();
 const offlineUi = mountOfflineUi();
 // Σφάλματα της εφαρμογής στο Sentry, μόνο με SENTRY_DSN και χωρίς στοιχεία προσώπων (src/monitor.js).
-installMonitor({dsn: CONFIG.SENTRY_DSN, release: document.getElementById('build')?.textContent || 'dev'});
-guardStorage({onFull: () => offlineUi.full()});
+const monitor = installMonitor({dsn: CONFIG.SENTRY_DSN, release: document.getElementById('build')?.textContent || 'dev'});
+// Αποτυχία συγχρονισμού ΜΕ σήμα → ένα event στο Sentry (docs/monitoring.md §4): μόνο ποιο κομμάτι και ο κωδικός του
+// σφάλματος (π.χ. «quotes PGRST301»), ποτέ δεδομένα. Μία φορά ανά κομμάτι σε κάθε άνοιγμα της εφαρμογής.
+const reported = new Set();
+const syncFailed = part => e => {
+  if(reported.has(part)) return;
+  reported.add(part);
+  const code = String(e?.code || e?.status || (/timeout/i.test(e?.message || '') ? 'timeout' : 'network')).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20);
+  monitor?.report?.({name: 'SyncError', message: `${part} ${code}`});
+};
+// onWrite: αλλαγή σε ρύθμιση/μνήμη του λογαριασμού → γύρος συγχρονισμού σε λίγο (μόνο με τον συγχρονισμό ανοιχτό).
+guardStorage({onFull: () => offlineUi.full(), onWrite: key => { if(SYNCED_KEYS.includes(key)) settingsSync?.changed(); }});
 
 // Πιλοτικό: δεν στέλνουμε φωτογραφίες σε τρίτους. Με true ξανανοίγει η ροή φωτογραφίας (κουμπί, κάλυψη, key).
 const PHOTO_ENABLED = false;
@@ -93,6 +104,7 @@ function notice(msg){ $('notice').hidden = !msg; $('notice').textContent = msg |
 // quoteId: το σταθερό id (uuid) της προσφοράς που φτιάχνεται — ίδιο σε κάθε νέο PDF της και σε κάθε κινητό (docs/sync.md).
 let PROFILE = loadProfile(), quoteNo = null, quoteId = null, profileBack = null;
 let quoteSync = null;      // ο συγχρονισμός των προσφορών· στήνεται μετά τον λογαριασμό (πιο κάτω)
+let settingsSync = null;   // ρυθμίσεις και μνήμη του τεχνίτη (ΦΠΑ, τιμές, αναλύσεις)· επίσης πιο κάτω
 // Λογότυπο: id αποθηκευμένου ή (μόνο στη μνήμη, αν η συσκευή δεν το χώρεσε) data URL· αλλιώς τα αρχικά.
 const logoSrc = v => typeof v === 'string' && v.startsWith('data:image/') ? v : getLogo(v);
 const logoHtml = (name, logo) => { const src = logoSrc(logo); return src ? `<img src="${esc(src)}" alt="">` : esc(initials(name)); };
@@ -781,10 +793,11 @@ const centsText = c => { const t = (c / 100).toFixed(2).replace('.', ','); retur
 // και δεν ελέγχει ποιος ισχύει (εξαρτάται από τόπο, είδος εργασίας, προϋποθέσεις)· ευθύνη τεχνίτη/λογιστή.
 // Πηγές για τους αριθμούς: docs/SOURCES.md.
 const VAT_RATES = [24, 17, 13, 9, 6, 4, 0].map(r => [r, `${r}%`]);
-let vatRate = (() => { try { const v = Number(localStorage.getItem('ergolav.vat')); return VAT_RATES.some(([r]) => r === v) && localStorage.getItem('ergolav.vat') !== null ? v : 24; } catch { return 24; } })();
+// Ο ΦΠΑ ζει στο src/settings-sync.js (με την ώρα της αλλαγής, για τον συγχρονισμό· ίδια λίστα συντελεστών).
+let vatRate = loadVat();
 // Μόνο συντελεστής της λίστας: οτιδήποτε άλλο (π.χ. 7,25 από πειραγμένο <option>) αγνοείται.
 const isVat = v => VAT_RATES.some(([r]) => r === v);
-function setVat(v){ if(!isVat(v)) return false; vatRate = v; try { localStorage.setItem('ergolav.vat', String(v)); } catch {} return true; }
+function setVat(v){ if(!isVat(v)) return false; vatRate = v; saveVat(v); return true; }
 
 function renderLabor(){
   const box = $('laborBox'), auto = autoLabor();
@@ -914,7 +927,8 @@ function pdfMode(fromHistory){
 // ─── Ημερολόγιο (πρώην ιστορικό): οι προσφορές της συσκευής στη μέρα που πάει ο τεχνίτης ───
 // Οι παλιές προσφορές (πριν από το ημερολόγιο) μπαίνουν στη μέρα δημιουργίας τους· αντίγραφο πρώτα, μία φορά.
 // ── Τιμές προμηθευτών (εβδομαδιαίος έλεγχος, src/price-watch.js): μόνο ενημέρωση· ο τεχνίτης αποφασίζει ──
-const priceSync = createPriceSync(() => authUi?.db?.() ?? null);
+// Με τον συγχρονισμό του λογαριασμού, οι δικές του τιμές κατεβαίνουν και σε άλλη συσκευή (pullOwn), και χωρίς MATERIALS_V2.
+const priceSync = createPriceSync(() => authUi?.db?.() ?? null, {own: QUOTES_SYNC_ENABLED});
 migrateCustom(loadAll());
 // MATERIALS_V2: είδος εκτός καταλόγου που έχει ξαναγράψει με δική του τιμή → η τιμή του προτείνεται αυτόματα (με την
 // ημερομηνία της)· αλλάζει με «Άλλη τιμή». Χωρίς το flag: όπως πριν (κενό πεδίο, οι παλιές τιμές ως κουμπιά).
@@ -1213,8 +1227,15 @@ syncRulesButton();
 // ─── Λογαριασμός (μόνο με AUTH_ENABLED στο src/config.js· αλλιώς τίποτα δεν αλλάζει) ───
 const account = authUi = mountAccount({show, cta, here: returnHere, home: () => toStart(), busy: () => mic.listening,
   needProfile: () => openProfile(null),
-  onLogin: () => { viewerChanged(); offlineUi.iosHint(); quoteSync?.run(); },
-  quotes: QUOTES_SYNC_ENABLED ? {pending: () => quoteSync?.pending() ?? 0, flush: () => quoteSync?.run(), wipe: uid => { wipeLocalQuotes(uid); syncHistoryButton(); }} : null,
+  // Η συσκευή περνά στον λογαριασμό που συνδέθηκε ΠΡΙΝ από τον έλεγχο των στοιχείων: αν τα τοπικά ήταν άλλου, σβήνονται.
+  onLogin: () => { if(QUOTES_SYNC_ENABLED) ownDevice(account.userId?.()); viewerChanged(); offlineUi.iosHint(); syncAccount(); },
+  // Κάθε κλήση στη βάση (συγχρονισμοί, τιμές, κατάλογος) περνά από εδώ: ποτέ δεδομένα άλλου λογαριασμού προς τα πάνω.
+  onDb: uid => { if(QUOTES_SYNC_ENABLED) ownDevice(uid); },
+  quotes: QUOTES_SYNC_ENABLED ? {
+    pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) : 0); },
+    flush: () => syncAccount({full: true}),
+    wipe: uid => { wipeAccountData(uid); refreshAccountData(); },
+  } : null,
   onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); },
   onProfileChange: () => {
     PROFILE = loadProfile();
@@ -1238,6 +1259,16 @@ if(account.enabled){ setViewer(() => account.userId?.() ?? storedSession()?.user
 // ─── Συγχρονισμός προσφορών (Φάση 3, μόνο με QUOTES_SYNC_ENABLED· docs/sync.md) ───
 // Η οθόνη διαβάζει πάντα το localStorage· εδώ μόνο το παρασκήνιο: στο άνοιγμα, όταν γυρίσει το σήμα, όταν ο τεχνίτης
 // ξαναγυρίσει στην εφαρμογή, και λίγο μετά από κάθε αλλαγή. Χωρίς σήμα ή χωρίς σύνδεση: τίποτα.
+// Τα δεδομένα της συσκευής άλλαξαν «από κάτω» (ήρθαν από τον λογαριασμό, ή σβήστηκαν): οι οθόνες ξαναδιαβάζουν.
+function refreshAccountData(){
+  PROFILE = loadProfile();
+  vatRate = loadVat();
+  renderBrand();
+  syncHistoryButton();
+  syncRulesButton();
+}
+function ownDevice(uid){ if(uid && claimDevice(uid) === 'reset') refreshAccountData(); }
+
 quoteSync = QUOTES_SYNC_ENABLED && account.enabled ? createQuoteSync({
   getDb: () => account.db(),
   userId: () => account.userId?.() ?? null,
@@ -1247,16 +1278,36 @@ quoteSync = QUOTES_SYNC_ENABLED && account.enabled ? createQuoteSync({
     el.dataset.state = st;
     el.textContent = st === 'ok' ? '✓ Συγχρονίστηκε' : 'Θα συγχρονιστεί όταν έχεις σήμα';
   },
+  onError: syncFailed('quotes'),
   onPulled: () => {
     syncHistoryButton();
     if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false});
   },
 }) : null;
+settingsSync = QUOTES_SYNC_ENABLED && account.enabled ? createSettingsSync({getDb: () => account.db(), onPulled: () => refreshAccountData(), onError: syncFailed('settings')}) : null;
+
+/**
+ * Ένας γύρος για ΟΛΑ τα δεδομένα του λογαριασμού: προσφορές (πρώτα, ώστε οι αναλύσεις ανά προσφορά να βρίσκουν την
+ * προσφορά τους), ρυθμίσεις, στοιχεία επιχείρησης, κανόνες «Άλλαξέ το», δικές του τιμές. true = όλα ολοκληρώθηκαν
+ * (άρα ό,τι είναι στη συσκευή είναι και στον λογαριασμό)· false = κάτι δεν έγινε (χωρίς σήμα, σφάλμα).
+ */
+// full: κανόνες και δικές του τιμές τώρα (αποσύνδεση)· αλλιώς ακολουθούν τον δικό τους ρυθμό (1′ και 6 ώρες).
+async function syncAccount({full = false} = {}){
+  if(!quoteSync) return false;
+  const q = await quoteSync.run();
+  const st = await settingsSync.run();
+  const pr = await account.refreshProfile();
+  if(pr.action === 'downloaded') refreshAccountData();
+  const rules = analysisPanel?.syncNow ? await analysisPanel.syncNow(full) : true;
+  const prices = full ? await priceSync(true) : true;
+  return !!q && !!st && !st.skipped && !pr.error && !pr.unresolved && (!full || rules !== null) && !!prices;
+}
 if(quoteSync){
   quoteSync.settle();
-  quoteSync.run();
-  onNet(on => { if(on) quoteSync.run(); });
-  document.addEventListener('visibilitychange', () => { if(!document.hidden) quoteSync.run(); });
+  syncAccount();
+  onNet(on => { if(on) syncAccount(); });
+  // Στο άνοιγμα της εφαρμογής φέρνει τα νέα· όταν ο τεχνίτης φεύγει (κινητό στην τσέπη, άλλη εφαρμογή) ανεβάζει ό,τι άλλαξε.
+  document.addEventListener('visibilitychange', () => syncAccount());
 }
 
 // ─── «Πίσω»: μία οθόνη πίσω, χωρίς να χαθεί τίποτα ───────────

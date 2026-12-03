@@ -17,6 +17,9 @@ export const BUCKET = 'logos';
 // Λήξη του κωδικού email: ίδια με το «Email OTP Expiration» του Supabase (docs/AUTH_SETUP.md: 600 δευτ.).
 export const OTP_TTL_S = 600;
 export const PENDING = 'ergolav.account.pendingUpload';   // στοιχεία που άλλαξαν χωρίς ίντερνετ: ανεβαίνουν μετά
+// Ο λογαριασμός (id) για τον οποίο η συσκευή έχει ήδη ταιριάξει τα στοιχεία επιχείρησης (μετά την πρώτη σύνδεση ή την
+// ερώτηση «Σε αυτή τη συσκευή / Στον λογαριασμό σου»). Μόνο τότε κατεβαίνουν αλλαγές άλλων συσκευών χωρίς ερώτηση.
+export const PROFILE_SYNCED = 'ergolav.account.profileSynced';
 // Παράμετροι που αφήνει η σύνδεση Google στη διεύθυνση (PKCE): σβήνονται μόλις διαβαστούν.
 const AUTH_PARAMS = ['code', 'state', 'error', 'error_code', 'error_description'];
 
@@ -224,6 +227,7 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
   const err = e => errorText(e, {sentAt, now: now(), online: isOnline(win)});
   const store = () => { try { return win.localStorage ?? null; } catch { return null; } };
   const ref = enabled ? new URL(config.SUPABASE_URL).hostname.split('.')[0] : '';
+  const markProfileSynced = () => { try { if(user) store()?.setItem(PROFILE_SYNCED, user.id); } catch {} };
   async function c(){ if(!client) client = await getClient(config); return client; }
   // Κλήση προς το Supabase: χωρίς ίντερνετ απαντά αμέσως, αλλιώς το πολύ σε TIMEOUT_MS.
   const call = async f => { if(!isOnline(win)) throw new TypeError('offline'); return timeout(f(await c()), timeoutMs); };
@@ -554,27 +558,62 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
      */
     async syncProfile(){
       if(!user) return {action: 'none'};
-      try {
-        const local = loadProfile(), remote = await this.remote();
-        const pending = (() => { try { return store()?.getItem(PENDING) === '1'; } catch { return false; } })();
-        if(local && (!remoteHasProfile(remote) || pending)){
-          const r = await this.upload(local);
-          return r.error ? {action: 'none', error: r.error} : {action: 'uploaded'};
-        }
-        if(!local && remoteHasProfile(remote)){
-          const r = await this.download(remote);
-          return r.error ? {action: 'none', error: r.error} : {action: 'downloaded', profile: r.profile};
-        }
-        if(local && remoteHasProfile(remote)) return sameProfile(local, remote) ? {action: 'same'} : {action: 'conflict', local, remote};
-        return {action: 'none'};
-      } catch(e) { return {action: 'none', error: err(e)}; }
+      const r = await (async () => {
+        try {
+          const local = loadProfile(), remote = await this.remote();
+          const pending = (() => { try { return store()?.getItem(PENDING) === '1'; } catch { return false; } })();
+          if(local && (!remoteHasProfile(remote) || pending)){
+            const r = await this.upload(local);
+            return r.error ? {action: 'none', error: r.error} : {action: 'uploaded'};
+          }
+          if(!local && remoteHasProfile(remote)){
+            const r = await this.download(remote);
+            return r.error ? {action: 'none', error: r.error} : {action: 'downloaded', profile: r.profile};
+          }
+          if(local && remoteHasProfile(remote)) return sameProfile(local, remote) ? {action: 'same'} : {action: 'conflict', local, remote};
+          return {action: 'none'};
+        } catch(e) { return {action: 'none', error: err(e)}; }
+      })();
+      if(r.action !== 'conflict' && !r.error) markProfileSynced();
+      return r;
     },
 
     /** Απάντηση στη διαφορά: 'device' (ανεβαίνει το τοπικό) ή 'account' (κατεβαίνει, με αντίγραφο). */
     async keep(choice, remote){
-      if(choice === 'device') return this.upload(loadProfile());
-      if(choice === 'account') return this.download(remote);
-      return {error: ''};
+      const r = choice === 'device' ? await this.upload(loadProfile()) : choice === 'account' ? await this.download(remote) : {error: ''};
+      if(!r.error && choice) markProfileSynced();
+      return r;
+    },
+
+    /**
+     * Στο παρασκήνιο (συγχρονισμός λογαριασμού): τα στοιχεία επιχείρησης ίδια σε κάθε συσκευή.
+     * - Πριν ταιριάξει η συσκευή με τον λογαριασμό (πρώτη σύνδεση): όπως το syncProfile, αλλά διαφορά → τίποτα
+     *   (η ερώτηση γίνεται μόνο στη σύνδεση).
+     * - Μετά: αλλαγή που περιμένει στη συσκευή (PENDING) → ανεβαίνει. Αλλιώς, αν ο λογαριασμός έχει άλλα στοιχεία, άλλαξαν
+     *   σε άλλη συσκευή → κατεβαίνουν, με αντίγραφο ασφαλείας πρώτα. Δηλαδή κερδίζει η πιο πρόσφατη αλλαγή.
+     * {action: 'uploaded' | 'downloaded' | 'same' | 'none', error?}
+     */
+    async refreshProfile(){
+      if(!user || !isOnline(win)) return {action: 'none'};
+      let marked = false;
+      try { marked = store()?.getItem(PROFILE_SYNCED) === user.id; } catch {}
+      // Διαφορά χωρίς απάντηση (π.χ. συνδεδεμένος από πριν από αυτή την έκδοση): τίποτα δεν αλλάζει, αλλά δεν είναι
+      // «όλα στον λογαριασμό» (unresolved) — η αποσύνδεση δεν σβήνει τα στοιχεία της συσκευής.
+      if(!marked){ const r = await this.syncProfile(); return r.action === 'conflict' ? {action: 'none', unresolved: true} : r; }
+      try {
+        const local = loadProfile();
+        const pending = (() => { try { return store()?.getItem(PENDING) === '1'; } catch { return false; } })();
+        if(local && pending){ const r = await this.upload(local); return r.error ? {action: 'none', error: r.error} : {action: 'uploaded'}; }
+        const remote = await this.remote();
+        if(!remoteHasProfile(remote)){
+          if(!local) return {action: 'none'};
+          const r = await this.upload(local);
+          return r.error ? {action: 'none', error: r.error} : {action: 'uploaded'};
+        }
+        if(local && sameProfile(local, remote)) return {action: 'same'};
+        const r = await this.download(remote);
+        return r.error ? {action: 'none', error: r.error} : {action: 'downloaded', profile: r.profile};
+      } catch(e) { return {action: 'none', error: err(e)}; }
     },
 
     /** Ο τεχνίτης άλλαξε τα στοιχεία του: ανεβαίνουν, αν είναι συνδεδεμένος (αλλιώς μένουν για μετά). */

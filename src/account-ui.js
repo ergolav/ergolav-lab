@@ -54,8 +54,9 @@ const NET_ACCOUNT = ['acctPwOpen', 'acctPwSave', 'acctEmOpen', 'acctEmSend', 'ac
  * onLockChange(locked): η εφαρμογή κλειδώνει/ξεκλειδώνει τις οθόνες της.
  */
 export function mountAccount({show, cta, here, home = () => {}, busy = () => false, onProfileChange = () => {},
-  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, quotes = null, account = createAccount()}){
-  if(!account.enabled) return {enabled: false, locked: () => false, canBack: () => true, back: () => false, profileSaved: async () => ({error: ''}), db: async () => null, userId: () => null};
+  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => {}, quotes = null, account = createAccount()}){
+  if(!account.enabled) return {enabled: false, locked: () => false, canBack: () => true, back: () => false, profileSaved: async () => ({error: ''}),
+    db: async () => null, userId: () => null, refreshProfile: async () => ({action: 'none'})};
 
   let returnTo = null, mode = 'in', email = '', locked = false, resume = null, lockedUser = null;
   let lastUserId = account.user()?.id || null;
@@ -488,37 +489,40 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     openAccount({status: 'Το email άλλαξε.'});
   };
 
-  // Αποσύνδεση αυτής της συσκευής. Με συγχρονισμό προσφορών (quotes): πρώτα ένας τελευταίος γύρος (αν υπάρχει σήμα) και
-  // ερώτηση για τις προσφορές της συσκευής — όπως το «σβήσε και τα δεδομένα» της διαγραφής. Ό,τι δεν έχει ανέβει ακόμα
-  // ΔΕΝ σβήνεται ποτέ (το κουτάκι κλειδώνει).
+  // Αποσύνδεση αυτής της συσκευής. Με συγχρονισμό του λογαριασμού (quotes): πρώτα ένας τελευταίος γύρος για ΟΛΑ τα
+  // δεδομένα (αν υπάρχει σήμα) και μετά η ερώτηση. Το «σβήσε από τη συσκευή» είναι τσεκαρισμένο (κοινή συσκευή) ΜΟΝΟ αν ο
+  // γύρος ολοκληρώθηκε και δεν περιμένει τίποτα: ό,τι δεν είναι σίγουρα στον λογαριασμό ΔΕΝ σβήνεται ποτέ.
+  let flushed = false;
   async function signOutHere(wipe = false){
     const done = working($('acctSignOut'), 'Αποσύνδεση…');
-    const uid = account.user()?.id ?? null;     // πριν την αποσύνδεση: σβήνονται ΜΟΝΟ οι δικές του (κοινή συσκευή)
+    const uid = account.user()?.id ?? null;     // πριν την αποσύνδεση: σβήνονται ΜΟΝΟ τα δικά του (κοινή συσκευή)
     await account.signOut();       // μόνο αυτή η συσκευή
     done();
     if(wipe) quotes?.wipe(uid);
-    signedOut(wipe ? 'Αποσυνδέθηκες. Οι προσφορές σβήστηκαν από αυτή τη συσκευή· είναι στον λογαριασμό σου.'
+    signedOut(wipe ? 'Αποσυνδέθηκες. Τα δεδομένα του λογαριασμού σβήστηκαν από αυτή τη συσκευή· είναι στον λογαριασμό σου.'
       : 'Αποσυνδέθηκες. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
   }
   $('acctSignOut').onclick = async () => {
     if(pending) return;
     if(!quotes) return signOutHere();
     if(!$('acctOutBox').hidden) return;
-    if(online()){ const done = working($('acctSignOut'), 'Συγχρονισμός…'); try { await quotes.flush(); } catch {} done(); }
-    const left = quotes.pending();
+    flushed = false;
+    if(online()){ const done = working($('acctSignOut'), 'Συγχρονισμός…'); try { flushed = (await quotes.flush()) === true; } catch {} done(); }
+    const left = quotes.pending(), safe = flushed && !left;
     $('acctOutNote').textContent = left
-      ? `${left === 1 ? '1 αλλαγή στις προσφορές δεν έχει' : `${left} αλλαγές στις προσφορές δεν έχουν`} ανέβει ακόμα στον λογαριασμό. Μένουν σε αυτή τη συσκευή και ανεβαίνουν όταν ξανασυνδεθείς με σήμα.`
-      : 'Όλες οι προσφορές σου είναι και στον λογαριασμό.';
-    $('acctOutWipe').checked = false;
-    $('acctOutWipe').disabled = left > 0;
-    $('acctOutWipeRow').classList.toggle('off', left > 0);
+      ? `${left === 1 ? '1 αλλαγή δεν έχει' : `${left} αλλαγές δεν έχουν`} ανέβει ακόμα στον λογαριασμό. Μένουν σε αυτή τη συσκευή και ανεβαίνουν όταν ξανασυνδεθείς με σήμα.`
+      : safe ? 'Όλα τα δεδομένα σου είναι και στον λογαριασμό.'
+      : 'Δεν μπόρεσα να ελέγξω ότι όλα είναι στον λογαριασμό (χωρίς σήμα). Τα δεδομένα μένουν σε αυτή τη συσκευή.';
+    $('acctOutWipe').checked = safe;
+    $('acctOutWipe').disabled = !safe;
+    $('acctOutWipeRow').classList.toggle('off', !safe);
     $('acctOutBox').hidden = false;
     $('acctOutYes').focus();
   };
   $('acctOutNo').onclick = () => { $('acctOutBox').hidden = true; };
   $('acctOutYes').onclick = async () => {
     if(pending) return;
-    const wipe = $('acctOutWipe').checked && !$('acctOutWipe').disabled && !quotes.pending();
+    const wipe = $('acctOutWipe').checked && !$('acctOutWipe').disabled && flushed && !quotes.pending();
     $('acctOutBox').hidden = true;
     await signOutHere(wipe);
   };
@@ -632,7 +636,9 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
       return false;
     },
     profileSaved: () => account.profileSaved(),
-    db: () => account.db(),
+    // Κάθε κλήση στη βάση: πρώτα ο έλεγχος «σε ποιον ανήκει η συσκευή» (onDb), ώστε τίποτα να μην ανέβει σε λάθος λογαριασμό.
+    db: async () => { const d = await account.db(); if(d) try { onDb(d.userId); } catch {} return d; },
+    refreshProfile: () => account.refreshProfile(),
     /** Ο συνδεδεμένος χρήστης (και χωρίς σήμα, από τη συνεδρία της συσκευής) ή null. */
     userId: () => account.user()?.id ?? null,
   };

@@ -60,6 +60,19 @@ export function remember(key, cents, now = Date.now()){
   } catch { return false; }
 }
 
+/** Γράφει τη μνήμη ενός είδους όπως ήρθε από τον λογαριασμό (src/settings-sync.js)· άκυρες εγγραφές πέφτουν. */
+export function setHistory(key, list){
+  try {
+    const s = storage(); if(!s || typeof key !== 'string' || !key) return false;
+    const all = loadAll(), seen = new Set();
+    const clean = (Array.isArray(list) ? list : []).filter(valid).sort((a, b) => b.at - a.at)
+      .filter(e => !seen.has(e.c) && seen.add(e.c)).slice(0, MAX_PER_KEY).map(e => ({c: e.c, at: e.at}));
+    if(clean.length) all[key] = clean; else delete all[key];
+    s.setItem(STORE, JSON.stringify(all));
+    return true;
+  } catch { return false; }
+}
+
 export const ageDays = (at, now = Date.now()) => Math.max(0, Math.floor((now - at) / DAY));
 export const isStale = (at, now = Date.now()) => ageDays(at, now) > STALE_DAYS;
 

@@ -78,6 +78,16 @@ test('installMonitor: χωρίς DSN τίποτα· με DSN στέλνει κα
   for(const [, i] of calls.slice(0, 2)) for(const p of ['Γιώργου', '6912345678', 'Ερμού', 'πελάτης']) assert.ok(!i.body.includes(p), p);
 });
 
+test('report: σφάλμα συγχρονισμού που έπιασε η εφαρμογή φτάνει ως event, με το ίδιο φίλτρο και όριο', async () => {
+  const win = {addEventListener: () => {}};
+  const calls = [];
+  const st = installMonitor({dsn: 'https://k@o1.ingest.de.sentry.io/2', win, fetchImpl: async (url, init) => { calls.push(init); }});
+  st.report({name: 'SyncError', message: 'quotes PGRST301'});
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].body, /SyncError/);
+  assert.match(calls[0].body, /quotes/);
+});
+
 test('ρυθμίσεις: το DSN, αν μπει, είναι του Sentry και το host του είναι στο connect-src (αλλιώς τίποτα)', () => {
   const dsn = CONFIG.SENTRY_DSN ?? '';
   const csp = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/connect-src ([^;]+)/)[1];

@@ -1,0 +1,328 @@
+// Συγχρονισμός ρυθμίσεων και μνήμης του τεχνίτη (src/settings-sync.js): ίδια δεδομένα σε κάθε συσκευή του λογαριασμού.
+// Δύο «συσκευές» = δύο ξεχωριστά localStorage, ένας ψεύτικος server με τους ΙΔΙΟΥΣ κανόνες με τη βάση
+// (supabase/migrations/20261203000000_user_settings.sql): ο καθένας μόνο τα δικά του (RLS), νεότερο κερδίζει ανά κλειδί,
+// synced_at από τον server. Καλύπτει: συγχρονισμό, νέα συσκευή, χωρίς σήμα, συγκρούσεις, κοινή συσκευή, αποσύνδεση.
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+// ── Συσκευές: κάθε μία με το δικό της localStorage· use(d) = «τώρα δουλεύουμε σε αυτή» ──
+function device(initial = {}){
+  const data = {...initial};
+  return {data, ls: {getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = String(v); }, removeItem: k => { delete data[k]; },
+    key: i => Object.keys(data)[i] ?? null, get length(){ return Object.keys(data).length; }}};
+}
+const use = d => { globalThis.localStorage = d.ls; return d; };
+use(device());
+
+const S = await import('../src/settings-sync.js');
+const prices = await import('../src/prices.js');
+const an = await import('../src/analysis-store.js');
+const ax = await import('../src/allaxe-store.js');
+const h = await import('../src/history.js');
+const prof = await import('../src/profile.js');
+const { ANALYSES } = await import('../src/analyses-data.js');
+const { applyRewrite } = await import('../src/rewrite-client.js');
+// Μια έγκυρη εκδοχή του τεχνίτη (ίδια με το analysis-store.test.js).
+const WC = 'plumb-wc-wall-hung';
+const mine = applyRewrite(ANALYSES[WC], {scope: 'item', section: 'steps', item_id: `${WC}.steps.3`}, ['Συνδέουμε το νερό και την αποχέτευση της λεκάνης.']).analysis;
+
+const A = '00000000-0000-4000-8000-0000000000a1', B = '00000000-0000-4000-8000-0000000000b1';
+const T0 = Date.parse('2026-12-01T10:00:00Z');
+const analysis = (id, title = 'Αλλαγή λεκάνης') => ({id, title, sections: [{title: 'Βήματα', items: ['Αποξήλωση', 'Τοποθέτηση']}]});
+
+/** Ψεύτικο Supabase: user_settings με RLS (ο client βλέπει/γράφει μόνο του uid του) και trigger «νεότερο κερδίζει». */
+function server(){
+  const rows = new Map();          // `${user_id}|${key}` → γραμμή
+  let tick = 0;
+  const ts = () => `2026-12-03T10:00:00.${String(++tick).padStart(6, '0')}+00:00`;
+  const srv = {rows, calls: 0, down: false, mine: uid => [...rows.values()].filter(r => r.user_id === uid),
+    client(uid){
+      return {from(table){
+        assert.equal(table, 'user_settings');
+        return {
+          select(){
+            const f = {};
+            const q = {eq(k, v){ f[k] = v; return q; }, gte(k, v){ f.gte = v; return q; }, order(){ return q; },
+              async limit(n){
+                srv.calls++;
+                if(srv.down) return {data: null, error: {message: 'Failed to fetch'}};
+                // RLS: μόνο του uid, όποιο κι αν ζητηθεί
+                const out = [...rows.values()].filter(r => r.user_id === uid && r.user_id === f.user_id && r.synced_at >= f.gte)
+                  .sort((a, b) => a.synced_at.localeCompare(b.synced_at)).slice(0, n);
+                return {data: structuredClone(out), error: null};
+              }};
+            return q;
+          },
+          async upsert(list, opts){
+            srv.calls++;
+            assert.equal(opts.onConflict, 'user_id,key');
+            if(srv.down) return {error: {message: 'Failed to fetch'}};
+            for(const r of list){
+              if(r.user_id !== uid) return {error: {code: '42501', message: 'new row violates row-level security policy'}};
+              if(JSON.stringify(r.value ?? null).length > 60000) return {error: {code: '23514'}};
+              const k = `${r.user_id}|${r.key}`, old = rows.get(k);
+              if(old && Date.parse(r.updated_at) <= Date.parse(old.updated_at)) continue;    // trigger: νεότερο κερδίζει
+              rows.set(k, {...structuredClone(r), synced_at: ts()});
+            }
+            return {error: null};
+          },
+        };
+      }};
+    }};
+  return srv;
+}
+const db = (srv, uid) => ({client: srv.client(uid), userId: uid});
+/** Σύνδεση του uid στη συσκευή (όπως κάνει η εφαρμογή σε κάθε κλήση της βάσης) και ένας γύρος. */
+async function sync(d, srv, uid){ use(d); S.claimDevice(uid); return S.syncSettings(db(srv, uid)); }
+
+let srv, phone, laptop;
+beforeEach(() => { srv = server(); phone = device(); laptop = device(); use(phone); });
+
+test('φτιάχνω στο κινητό → εμφανίζεται στο laptop: ΦΠΑ, μνήμη τιμών, εκδοχή ανάλυσης, κανόνες ύφους', async () => {
+  use(phone);
+  S.saveVat(13, T0);
+  prices.remember('lekani|K1', 12500, T0);
+  assert.equal(an.saveVersion(mine), true);
+  an.addRule('Πάντα με λίγα λόγια');
+  const up = await sync(phone, srv, A);
+  assert.equal(up.pushed, 4);
+  assert.deepEqual(srv.mine(A).map(r => r.key).sort(), ['price:lekani|K1', 'styleRules', 'vat', `version:${WC}`]);
+
+  // νέα συσκευή: μετά τη σύνδεση κατεβαίνουν όλα
+  const down = await sync(laptop, srv, A);
+  assert.equal(down.pulled, 4);
+  assert.equal(S.loadVat(), 13);
+  assert.deepEqual(prices.history('lekani|K1'), [{c: 12500, at: T0}]);
+  assert.deepEqual(an.getVersion(WC), mine);
+  assert.deepEqual(an.listRules().map(r => r.text), ['Πάντα με λίγα λόγια']);
+  assert.equal((await sync(laptop, srv, A)).pushed, 0, 'ό,τι ήρθε από τον λογαριασμό δεν ξαναπάει πίσω');
+});
+
+test('αλλάζω στο laptop → αλλάζει στο κινητό· και «Επαναφορά» ανάλυσης φτάνει ως σβήσιμο', async () => {
+  use(phone); S.saveVat(24, T0); assert.equal(an.saveVersion(mine), true);
+  await sync(phone, srv, A);
+  await sync(laptop, srv, A);
+  use(laptop); assert.deepEqual(an.getVersion(WC), mine, 'έφτασε στο laptop');
+  S.saveVat(6, T0 + 60e3); an.resetVersion(WC, Date.now() + 1000);
+  await sync(laptop, srv, A);
+  await sync(phone, srv, A);
+  use(phone);
+  assert.equal(S.loadVat(), 6);
+  assert.equal(an.getVersion(WC), null, 'η εκδοχή σβήστηκε και στο κινητό');
+});
+
+test('σύγκρουση: η ίδια ρύθμιση αλλαγμένη σε δύο συσκευές χωρίς σήμα → κερδίζει η πιο πρόσφατη αλλαγή, όποια κι αν συγχρονίσει πρώτη', async () => {
+  for(const firstOnline of ['phone', 'laptop']){
+    srv = server(); phone = device(); laptop = device();
+    use(phone); S.saveVat(24, T0); await sync(phone, srv, A); await sync(laptop, srv, A);
+    // και οι δύο χωρίς σήμα: κινητό 13% στις 10:05, laptop 6% στις 10:10 (νεότερο)
+    use(phone); S.saveVat(13, T0 + 5 * 60e3);
+    use(laptop); S.saveVat(6, T0 + 10 * 60e3);
+    const order = firstOnline === 'phone' ? [phone, laptop, phone] : [laptop, phone, laptop];
+    for(const d of order) await sync(d, srv, A);
+    use(phone); assert.equal(S.loadVat(), 6, `${firstOnline} πρώτο: κινητό`);
+    use(laptop); assert.equal(S.loadVat(), 6, `${firstOnline} πρώτο: laptop`);
+    assert.equal(srv.mine(A).find(r => r.key === 'vat').value, 6, `${firstOnline} πρώτο: λογαριασμός`);
+  }
+});
+
+test('σύγκρουση ανά κλειδί: δύο συσκευές θυμούνται τιμές ΔΙΑΦΟΡΕΤΙΚΩΝ ειδών → κρατιούνται και οι δύο', async () => {
+  use(phone); prices.remember('lekani|K1', 12000, T0);
+  use(laptop); prices.remember('niptiras|N1', 8000, T0 + 1);
+  await sync(phone, srv, A); await sync(laptop, srv, A); await sync(phone, srv, A);
+  for(const d of [phone, laptop]){
+    use(d);
+    assert.equal(prices.history('lekani|K1')[0]?.c, 12000);
+    assert.equal(prices.history('niptiras|N1')[0]?.c, 8000);
+  }
+});
+
+test('σύγκρουση με ίδια ώρα: μένει ό,τι υπάρχει (και στον server και στη συσκευή)', async () => {
+  use(phone); S.saveVat(13, T0); await sync(phone, srv, A);
+  use(laptop); S.saveVat(6, T0);
+  await sync(laptop, srv, A);
+  assert.equal(srv.mine(A).find(r => r.key === 'vat').value, 13, 'ο server κράτησε την πρώτη');
+  use(laptop); assert.equal(S.loadVat(), 6, 'η συσκευή κράτησε τη δική της (ίδια ώρα: τίποτα δεν πατιέται)');
+});
+
+test('χωρίς σήμα: σφάλμα δικτύου, τίποτα δεν χάνεται· εκκρεμεί και ανεβαίνει μόλις γυρίσει το σήμα', async () => {
+  use(phone); S.claimDevice(A); S.saveVat(9, T0); prices.remember('lekani|K1', 15000, T0);
+  srv.down = true;
+  await assert.rejects(S.syncSettings(db(srv, A)));
+  assert.equal(S.pendingCount(A), 2);
+  assert.equal(S.loadVat(), 9);
+  srv.down = false;
+  const r = await S.syncSettings(db(srv, A));
+  assert.equal(r.pushed, 2);
+  assert.equal(S.pendingCount(A), 0);
+});
+
+test('createSettingsSync: χωρίς λογαριασμό ή σήμα (getDb → null) καμία κλήση· σφάλμα → null, ποτέ exception', async () => {
+  use(phone); S.claimDevice(A); S.saveVat(9, T0);
+  let pulled = 0;
+  const off = S.createSettingsSync({getDb: async () => null});
+  assert.equal(await off.run(), null);
+  assert.equal(srv.calls, 0);
+  srv.down = true;
+  const bad = S.createSettingsSync({getDb: async () => db(srv, A)});
+  assert.equal(await bad.run(), null);
+  srv.down = false;
+  await sync(laptop, srv, A); use(laptop); S.saveVat(4, T0 + 1); await S.syncSettings(db(srv, A));
+  use(phone);
+  const ok = S.createSettingsSync({getDb: async () => db(srv, A), onPulled: () => { pulled++; }});
+  const r = await ok.run();
+  assert.ok(r); assert.equal(pulled, 1);
+  assert.equal(S.loadVat(), 4);
+});
+
+test('νέα συσκευή: ανάλυση ανά προσφορά (στιγμιότυπο του PDF) ταξιδεύει με το id της προσφοράς, όχι με τον αριθμό', async () => {
+  const q = {no: 5, at: T0, title: 'μπάνιο', client: 'Πελάτης', rows: [{name: 'Λεκάνη', qty: 1, unit: 'τεμ.', mat: 12000}],
+    sum: {mat: 12000, lab: 5000, net: 17000, vat: 4080, total: 21080}, vatRate: 24, profile: {name: 'Ν', trade: '', phone: ''}};
+  use(phone); h.saveQuote(q); h.ensureIds();
+  const id = h.listQuotes()[0].id;
+  ax.saveQuoteSnapshot(5, 'sig-1', [{id: 't1', lines: [0], analysis: analysis('t1'), pick: null}]);
+  await sync(phone, srv, A);
+  assert.ok(srv.mine(A).some(r => r.key === `qa:${id}`));
+  // στο laptop η προσφορά (ίδιο id) έχει άλλον αριθμό: το στιγμιότυπο πάει στη σωστή
+  use(laptop); h.saveQuote({...q, id, no: 12});
+  await sync(laptop, srv, A);
+  use(laptop);
+  assert.equal(ax.quoteSnapshot(12)?.sig, 'sig-1');
+  assert.equal(ax.quoteSnapshot(5), null);
+});
+
+test('μη αξιόπιστα δεδομένα από τον server: άκυρος ΦΠΑ, χαλασμένη ανάλυση, άκυρες τιμές → αγνοούνται', async () => {
+  srv.rows.set(`${A}|vat`, {user_id: A, key: 'vat', value: 7.25, updated_at: '2026-12-02T10:00:00Z', synced_at: '2026-12-02T10:00:00.1+00:00'});
+  srv.rows.set(`${A}|version:t1`, {user_id: A, key: 'version:t1', value: {id: 'άλλο', title: 1}, updated_at: '2026-12-02T10:00:00Z', synced_at: '2026-12-02T10:00:00.2+00:00'});
+  srv.rows.set(`${A}|price:x`, {user_id: A, key: 'price:x', value: [{c: -5, at: 1}, {c: 'x'}], updated_at: '2026-12-02T10:00:00Z', synced_at: '2026-12-02T10:00:00.3+00:00'});
+  const r = await sync(laptop, srv, A);
+  use(laptop);
+  assert.equal(S.loadVat(), 24);
+  assert.equal(an.getVersion('t1'), null);
+  assert.deepEqual(prices.history('x'), []);
+  assert.ok(r.pulled <= 1);
+});
+
+test('πολύ μεγάλη τιμή (> MAX_VALUE_CHARS): μένει στη συσκευή, δεν μπλοκάρει τα υπόλοιπα ούτε την αποσύνδεση', async () => {
+  use(phone); S.claimDevice(A);
+  h.saveQuote({no: 1, at: T0, title: 't', client: 'Π', rows: [], sum: {mat: 0, lab: 0, net: 0, vat: 0, total: 0}, vatRate: 24, profile: {}});
+  h.ensureIds(); h.claimUnowned(A);
+  ax.saveQuoteSnapshot(1, 'sig', [{id: 'x', lines: [0], analysis: {text: 'α'.repeat(S.MAX_VALUE_CHARS + 10)}, pick: null}]);
+  S.saveVat(13, T0);
+  const r = await S.syncSettings(db(srv, A));
+  assert.equal(r.pushed, 1);
+  assert.deepEqual(srv.mine(A).map(x => x.key), ['vat']);
+  assert.equal(S.pendingCount(A), 0);
+});
+
+test('παλιός ΦΠΑ χωρίς ώρα (πριν από τον συγχρονισμό): ανεβαίνει αν ο λογαριασμός δεν έχει· αλλιώς κερδίζει του λογαριασμού', async () => {
+  use(phone); localStorage.setItem(S.VAT, '13');
+  await sync(phone, srv, A);
+  assert.equal(srv.mine(A)[0].value, 13);
+  use(laptop); localStorage.setItem(S.VAT, '6');
+  await sync(laptop, srv, A);
+  use(laptop);
+  assert.equal(S.loadVat(), 13, 'όλες οι συσκευές καταλήγουν στον ίδιο ΦΠΑ');
+});
+
+// ── Κοινή συσκευή (εύρημα H4): τίποτα δεν ανεβαίνει σε λάθος λογαριασμό ──
+test('κοινή συσκευή: τα δεδομένα του Α ΔΕΝ ανεβαίνουν ποτέ στον Β· όταν συνδεθεί ο Β σβήνονται και κατεβαίνουν τα δικά του', async () => {
+  use(phone); S.saveVat(13, T0); prices.remember('lekani|K1', 12000, T0); prof.saveProfile({name: 'Επιχείρηση Α', trade: '', phone: ''});
+  await sync(phone, srv, A);
+  // ο Β έχει ήδη δικό του ΦΠΑ στον λογαριασμό (από άλλη συσκευή)
+  use(laptop); S.saveVat(6, T0); await sync(laptop, srv, B);
+  // ο Α αποσυνδέεται ΧΩΡΙΣ σβήσιμο, συνδέεται ο Β στο ίδιο κινητό
+  use(phone);
+  assert.equal(S.claimDevice(B), 'reset');
+  assert.equal(prof.loadProfile(), null, 'τα στοιχεία επιχείρησης του Α έφυγαν από την οθόνη του Β');
+  assert.deepEqual(prices.history('lekani|K1'), []);
+  await S.syncSettings(db(srv, B));
+  assert.equal(S.loadVat(), 6, 'του Β');
+  assert.deepEqual(srv.mine(B).map(r => r.key), ['vat'], 'τίποτα του Α στον λογαριασμό του Β');
+  assert.equal(srv.mine(A).length, 2, 'ο Α ανέπαφος');
+});
+
+test('κοινή συσκευή: συγχρονισμός χωρίς να ανήκει η συσκευή στον χρήστη → καμία κλήση (skipped)', async () => {
+  use(phone); S.claimDevice(A); S.saveVat(13, T0);
+  const r = await S.syncSettings(db(srv, B));
+  assert.ok(r.skipped);
+  assert.equal(srv.calls, 0);
+  assert.equal(S.pendingCount(B), 0);
+});
+
+test('δεδομένα από πριν τον συγχρονισμό (χωρίς ιδιοκτήτη): τα παίρνει ο πρώτος που συνδέεται', async () => {
+  use(phone); prices.remember('lekani|K1', 12000, T0);
+  assert.equal(S.claimDevice(A), 'claimed');
+  assert.equal(prices.history('lekani|K1')[0].c, 12000, 'δεν σβήστηκαν');
+  assert.equal(S.claimDevice(A), 'same');
+});
+
+// ── Αποσύνδεση: σβήνονται από τη συσκευή όλα τα δεδομένα του λογαριασμού ──
+test('αποσύνδεση με σβήσιμο: φεύγουν προσφορές, στοιχεία, λογότυπα, τιμές, κανόνες, αναλύσεις, ρυθμίσεις και αντίγραφα· μένουν οι ρυθμίσεις συσκευής', async () => {
+  const keep = {'ergolav.calView': 'list', 'ergolav.deviceId': '11111111-2222-4333-8444-555555555555', 'ergolav.botMetrics': '[]',
+    'ergolav.iosHint': '1', 'sb-abc-auth-token': '{}', 'other.app': 'x'};
+  const d = use(device({...keep}));
+  S.claimDevice(A);
+  S.saveVat(13, T0); prices.remember('k', 100, T0); assert.equal(an.saveVersion(mine), true); an.addRule('Λίγα λόγια');
+  ax.setCaseRule('lekani', {type: 'κρεμαστή'}, 'κρεμαστή'); ax.saveLibrary('Σίτες', {kind: 'own', analysis: analysis('s')});
+  prof.saveProfile({name: 'Επιχείρηση', trade: '', phone: '', logo: 'data:image/png;base64,AAAA'});
+  prof.backupProfile(T0);
+  localStorage.setItem('ergolav.quotes.backup.2026-11-20', '[{"client":"Πελάτης"}]');
+  localStorage.setItem('ergolav.customProducts', '{}'); localStorage.setItem('ergolav.account.pendingUpload', '1');
+  h.saveQuote({no: 1, at: T0, title: 't', client: 'Πελάτης Α', rows: [], sum: {mat: 0, lab: 0, net: 0, vat: 0, total: 0}, vatRate: 24, profile: {}});
+  h.ensureIds(); h.claimUnowned(A);
+  S.wipeAccountData(A);
+  const left = Object.keys(d.data).sort();
+  assert.deepEqual(left, Object.keys(keep).sort(), `έμειναν: ${left.join(', ')}`);
+});
+
+test('αποσύνδεση με σβήσιμο σε κοινή συσκευή: οι προσφορές του άλλου λογαριασμού μένουν', async () => {
+  use(phone);
+  const q = n => ({no: n, at: T0 + n, title: 't', client: `Πελάτης ${n}`, rows: [], sum: {mat: 0, lab: 0, net: 0, vat: 0, total: 0}, vatRate: 24, profile: {}});
+  h.saveQuote(q(1)); h.ensureIds(); h.claimUnowned(B);           // του Β, από πριν
+  h.saveQuote(q(2)); h.ensureIds(); h.claimUnowned(A);           // του Α
+  S.claimDevice(A);
+  S.wipeAccountData(A);
+  h.setViewer(() => B);
+  assert.deepEqual(h.listQuotes().map(x => x.client), ['Πελάτης 1']);
+  h.setViewer(null);
+});
+
+// ── RLS: η migration (ο πραγματικός έλεγχος τρέχει στη βάση: supabase/tests/settings-rls.sql → «SETTINGS RLS OK») ──
+test('migration user_settings: RLS, πολιτικές μόνο για τα δικά του (auth.uid), ΚΑΜΙΑ για delete, όχι anon, trigger «νεότερο κερδίζει»', () => {
+  const sql = fs.readFileSync(new URL('../supabase/migrations/20261203000000_user_settings.sql', import.meta.url), 'utf8');
+  assert.match(sql, /alter table public\.user_settings enable row level security/);
+  const policies = [...sql.matchAll(/create policy "[^"]+" on public\.user_settings for (\w+) to (\w+)\s+(?:using|with check) \(user_id = \(select auth\.uid\(\)\)\)/g)];
+  assert.deepEqual(policies.map(m => m[1]).sort(), ['insert', 'select', 'update']);
+  assert.ok(policies.every(m => m[2] === 'authenticated'));
+  assert.doesNotMatch(sql, /for (delete|all) to/);
+  assert.match(sql, /revoke all on public\.user_settings from anon/);
+  assert.match(sql, /grant select, insert, update on public\.user_settings to authenticated/);
+  assert.match(sql, /if new\.updated_at <= old\.updated_at then return null/);
+  assert.match(sql, /references auth\.users \(id\) on delete cascade/);
+  const t = fs.readFileSync(new URL('../supabase/tests/settings-rls.sql', import.meta.url), 'utf8');
+  assert.match(t, /ο Α βλέπει % ρυθμίσεις του Β/);
+  assert.match(t, /SETTINGS RLS OK/);
+});
+
+test('ψεύτικος server = RLS: ο χρήστης Α δεν βλέπει ούτε αλλάζει τα δεδομένα του Β', async () => {
+  use(laptop); S.saveVat(6, T0); await sync(laptop, srv, B);
+  use(phone);
+  S.claimDevice(A);
+  const {data} = await srv.client(A).from('user_settings').select().eq('user_id', B).gte('synced_at', S.EPOCH).order().limit(500);
+  assert.deepEqual(data, []);
+  const {error} = await srv.client(A).from('user_settings').upsert([{user_id: B, key: 'vat', value: 0, updated_at: new Date().toISOString()}], {onConflict: 'user_id,key'});
+  assert.equal(error.code, '42501');
+  assert.equal(srv.mine(B)[0].value, 6);
+});
+
+test('monitoring: αποτυχία με σύνδεση → onError (για το Sentry)· χωρίς σήμα (getDb null) → τίποτα', async () => {
+  use(phone); S.claimDevice(A); S.saveVat(9, T0);
+  const errs = [];
+  await S.createSettingsSync({getDb: async () => null, onError: e => errs.push(e)}).run();
+  assert.equal(errs.length, 0, 'χωρίς σήμα δεν είναι σφάλμα');
+  srv.down = true;
+  await S.createSettingsSync({getDb: async () => db(srv, A), onError: e => errs.push(e)}).run();
+  assert.equal(errs.length, 1);
+});

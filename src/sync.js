@@ -134,7 +134,8 @@ const withTimeout = (p, ms) => { let t; return Promise.race([p, new Promise((_, 
  * userId(): ο συνδεδεμένος χρήστης, και χωρίς σήμα (για την ένδειξη). onState('ok' | 'waiting' | 'off').
  * onPulled(): ήρθαν αλλαγές (η οθόνη ξαναζωγραφίζει).
  */
-export function createQuoteSync({getDb, userId = () => null, onState = () => {}, onPulled = () => {}, delayMs = 1500, timeoutMs = SYNC_TIMEOUT_MS} = {}){
+// onError(e): ο γύρος απέτυχε ΜΕ σύνδεση (σφάλμα βάσης/δικτύου, όχι «χωρίς σήμα»)· για το monitoring.
+export function createQuoteSync({getDb, userId = () => null, onState = () => {}, onPulled = () => {}, onError = () => {}, delayMs = 1500, timeoutMs = SYNC_TIMEOUT_MS} = {}){
   let running = null, again = false, timer = 0, state = '';
   const set = s => { if(s !== state){ state = s; try { onState(s); } catch {} } };
   const settle = () => { const uid = userId(); set(!uid ? 'off' : pendingCount(uid) ? 'waiting' : 'ok'); };
@@ -149,7 +150,7 @@ export function createQuoteSync({getDb, userId = () => null, onState = () => {},
         const r = await withTimeout(syncQuotes(db), timeoutMs);
         if(r.pulled) try { onPulled(r); } catch {}
         return r;
-      } catch { return null; }
+      } catch(e) { try { onError(e); } catch {} return null; }
       finally { settle(); }
     })();
     try { return await running; }

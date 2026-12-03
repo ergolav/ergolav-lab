@@ -77,6 +77,8 @@ export function installMonitor({dsn = '', release = 'dev', win = globalThis, fet
         headers: {'Content-Type': 'text/plain;charset=UTF-8'}})).catch(() => {});
     } catch {}
   };
+  // report: σφάλμα που έπιασε η ίδια η εφαρμογή (π.χ. αποτυχία συγχρονισμού με σήμα, docs/monitoring.md §4).
+  state.report = err => send(err);
   win.addEventListener('error', e => send(e?.error || {name: 'Error', message: e?.message}));
   win.addEventListener('unhandledrejection', e => send(e?.reason instanceof Error ? e.reason : {name: 'UnhandledRejection', message: String(e?.reason)}));
   return state;

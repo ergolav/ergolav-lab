@@ -572,3 +572,59 @@ test('επιβεβαίωση ταυτότητας πριν από τη διαγ�
 test('κανένα console.* δεν έγραψε email, τηλέφωνο, όνομα ή token', () => {
   for(const l of logged) assert.ok(![EMAIL, PHONE, NAME, 'Νίκος', 'test-anon-key', '123456'].some(x => l.includes(x)), l);
 });
+
+// ── Στοιχεία επιχείρησης σε όλες τις συσκευές (refreshProfile, συγχρονισμός λογαριασμού: docs/sync.md) ──
+test('refreshProfile: άλλαξαν σε άλλη συσκευή → κατεβαίνουν χωρίς ερώτηση (με αντίγραφο)· ίδια → τίποτα', async () => {
+  env({...APP_DATA});
+  prof.saveProfile({name: 'Πρώτο', trade: '', phone: ''});
+  const client = fakeClient({remote: {row: {business_name: 'Πρώτο', specialty: null, phone: null, logo_path: null}}});
+  const {a} = await signedIn({client});
+  assert.equal((await a.syncProfile()).action, 'same');
+  assert.equal(data[acc.PROFILE_SYNCED], UID, 'η συσκευή ταίριαξε με τον λογαριασμό');
+  assert.equal((await a.refreshProfile()).action, 'same');
+  client.remote.row = {business_name: 'Από το laptop', specialty: 'Υδραυλικός', phone: PHONE, logo_path: null};
+  const r = await a.refreshProfile();
+  assert.equal(r.action, 'downloaded');
+  assert.equal(prof.loadProfile().name, 'Από το laptop');
+  assert.ok(Object.keys(data).some(k => k.startsWith(prof.PROFILE_BACKUP)), 'αντίγραφο πριν από την αλλαγή');
+});
+
+test('refreshProfile: αλλαγή στη συσκευή χωρίς σήμα (PENDING) → ανεβαίνει, ΔΕΝ πατιέται από του λογαριασμού', async () => {
+  env({...APP_DATA});
+  prof.saveProfile({name: 'Πρώτο', trade: '', phone: ''});
+  const client = fakeClient({remote: {row: {business_name: 'Πρώτο'}}});
+  const {a} = await signedIn({client});
+  await a.syncProfile();
+  prof.saveProfile({name: 'Νέο από το κινητό', trade: '', phone: ''});
+  data[PENDING] = '1';
+  assert.equal((await a.refreshProfile()).action, 'uploaded');
+  assert.equal(client.remote.row.business_name, 'Νέο από το κινητό');
+  assert.equal(prof.loadProfile().name, 'Νέο από το κινητό');
+  assert.equal(data[PENDING], undefined);
+});
+
+test('refreshProfile: πριν ταιριάξει η συσκευή (πρώτη σύνδεση, διαφορά) → τίποτα· η ερώτηση γίνεται μόνο στη σύνδεση', async () => {
+  env({...APP_DATA});
+  prof.saveProfile({name: 'Συσκευή ΑΕ', trade: '', phone: ''});
+  const client = fakeClient({remote: {row: {business_name: 'Λογαριασμός ΑΕ'}}});
+  const {a} = await signedIn({client});
+  assert.deepEqual(await a.refreshProfile(), {action: 'none', unresolved: true}, 'όχι «όλα στον λογαριασμό»: η αποσύνδεση δεν σβήνει');
+  assert.equal(prof.loadProfile().name, 'Συσκευή ΑΕ');
+  assert.equal(client.calls.filter(c => c[0] === 'upsert').length, 0);
+  assert.equal(data[acc.PROFILE_SYNCED], undefined);
+  await a.keep('account', client.remote.row);
+  assert.equal(data[acc.PROFILE_SYNCED], UID, 'μετά την απάντηση: ταιριάζει');
+});
+
+test('refreshProfile: χωρίς σήμα → καμία κλήση, τίποτα δεν αλλάζει', async () => {
+  env({...APP_DATA});
+  prof.saveProfile({name: 'Πρώτο', trade: '', phone: ''});
+  const client = fakeClient({remote: {row: {business_name: 'Άλλο'}}});
+  const {a, win} = await signedIn({client});
+  data[acc.PROFILE_SYNCED] = UID;
+  win.navigator.onLine = false;
+  const before = client.calls.length;
+  assert.equal((await a.refreshProfile()).action, 'none');
+  assert.equal(client.calls.length, before);
+  assert.equal(prof.loadProfile().name, 'Πρώτο');
+});

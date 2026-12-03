@@ -5,7 +5,7 @@
 //   Α: παλιά προσφορά στη συσκευή (πριν από τον συγχρονισμό) + νέα προσφορά από τη φωνή → ανεβαίνουν, μία φορά η καθεμία
 //   Β: σύνδεση στον ίδιο λογαριασμό → οι προσφορές της Α εμφανίζονται· σβήσιμο ΧΩΡΙΣ σήμα → «Θα συγχρονιστεί…»,
 //      καμία κλήση· με σήμα → deleted_at στον server → φεύγει και από την Α
-//   Αποσύνδεση στη Β με «σβήσε τις προσφορές από τη συσκευή».
+//   Αποσύνδεση στη Β με «σβήσε από τη συσκευή»: φεύγουν όλα τα δεδομένα του λογαριασμού (docs/sync-audit.md).
 // Εκτέλεση: node server/app.mjs --auth off &  και  PLAYWRIGHT_MODULE=… node tests/browser/sync.e2e.mjs
 import fs from 'node:fs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -26,7 +26,7 @@ const session = () => ({access_token: jwt(), token_type: 'bearer', expires_in: 3
   refresh_token: 'rt-' + Math.random().toString(36).slice(2), user: user()});
 
 // ── Ψεύτικος server ──
-const server = {quotes: new Map(), reqs: [], tick: 0, profile: {business_name: 'Υδραυλικές Δοκιμές', specialty: null, phone: null, logo_path: null}};
+const server = {quotes: new Map(), settings: new Map(), reqs: [], tick: 0, profile: {business_name: 'Υδραυλικές Δοκιμές', specialty: null, phone: null, logo_path: null}};
 const ts = () => `2026-11-23T10:00:00.${String(++server.tick).padStart(6, '0')}+00:00`;
 const H = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': '*'};
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body), headers: H});
@@ -52,6 +52,23 @@ async function supabase(route){
         const old = server.quotes.get(r.id);
         if(old && Date.parse(r.updated_at) <= Date.parse(old.updated_at)) continue;          // trigger: νεότερο κερδίζει
         server.quotes.set(r.id, {...r, synced_at: ts()});
+      }
+      return json(route, 201, undefined);
+    }
+  }
+  if(path === '/rest/v1/user_settings'){
+    if(m === 'GET'){
+      const owner = url.searchParams.get('user_id')?.replace(/^eq\./, ''), from = url.searchParams.get('synced_at')?.replace(/^gte\./, '') || '';
+      const rows = [...server.settings.values()].filter(r => r.user_id === UID && owner === UID && r.synced_at >= from)
+        .sort((a, b) => a.synced_at.localeCompare(b.synced_at)).slice(0, Number(url.searchParams.get('limit')) || 1000);
+      return json(route, 200, rows);
+    }
+    if(m === 'POST'){
+      for(const r of JSON.parse(body)){
+        if(r.user_id !== UID) return json(route, 403, {code: '42501', message: 'new row violates row-level security policy'});
+        const old = server.settings.get(r.key);
+        if(old && Date.parse(r.updated_at) <= Date.parse(old.updated_at)) continue;
+        server.settings.set(r.key, {...r, synced_at: ts()});
       }
       return json(route, 201, undefined);
     }
@@ -99,7 +116,7 @@ const OLD = {no: 1, at: Date.parse('2026-11-01T09:00:00Z'), title: 'μπάνιο
 try {
   // ── Συσκευή Α: παλιά προσφορά (πριν από τον συγχρονισμό) + νέα από τη φωνή ──
   const A = await device('A');
-  await seed(A, {...signedIn(), 'ergolav.quotes': JSON.stringify([OLD]), 'ergolav.quoteNo': '1'});
+  await seed(A, {...signedIn(), 'ergolav.quotes': JSON.stringify([OLD]), 'ergolav.quoteNo': '1', 'ergolav.vat': '13', 'ergolav.vatAt': String(Date.parse('2026-12-01T10:00:00Z'))});
   await A.goto(BASE); await A.waitForSelector('#s-start.on');
   await until(() => server.quotes.size === 1).catch(() => {});
   ok('Α, πρώτη σύνδεση με τοπική προσφορά: ανεβαίνει (μία γραμμή)', server.quotes.size === 1);
@@ -119,6 +136,8 @@ try {
   await A.click('#quotesOpen'); await A.waitForSelector('#s-history.on');
   await A.waitForFunction(() => /Συγχρονίστηκε/.test(document.getElementById('syncState').textContent));
   ok('Α: ένδειξη «✓ Συγχρονίστηκε»', (await A.textContent('#syncState')) === '✓ Συγχρονίστηκε');
+  await until(() => server.settings.get('vat')?.value === 13).catch(() => {});
+  ok('Α: ο ΦΠΑ (ρύθμιση) ανέβηκε στον λογαριασμό (user_settings)', server.settings.get('vat')?.value === 13);
 
   // ── Συσκευή Β: ίδιος λογαριασμός, άδεια συσκευή → οι προσφορές της Α εμφανίζονται ──
   const B = await device('B');
@@ -131,6 +150,8 @@ try {
   const listB = await B.textContent('#s-history');
   ok('Β: στη λίστα οι πελάτες της Α', /Μαρία Νέα/.test(listB) && /Παλιός Πελάτης/.test(listB));
   ok('Β: ο αριθμός προσφοράς προχωρά πάνω από της Α (επόμενη = 3)', await ls(B, 'ergolav.quoteNo') === '2');
+  await B.waitForFunction(() => localStorage.getItem('ergolav.vat') === '13', null, {timeout: 10000}).catch(() => {});
+  ok('Β: ο ΦΠΑ της Α ήρθε (νέα συσκευή: κατεβαίνουν και οι ρυθμίσεις)', await ls(B, 'ergolav.vat') === '13');
   await B.click(`.q-open[data-id="${oldId}"]`); await B.waitForSelector('#s-pdf.on');
   ok('Β: η προσφορά της Α ανοίγει ως PDF (ίδια σύνολα)', /297,60/.test(await B.textContent('#pdf')));
   await B.click('#histBack'); await B.waitForSelector('#s-history.on');
@@ -157,14 +178,19 @@ try {
   await A.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await A.waitForFunction(() => /\(1\)/.test(document.getElementById('quotesOpen').textContent), null, {timeout: 15000}).catch(() => {});
   ok('Α: η προσφορά που σβήστηκε στη Β έφυγε', /\(1\)/.test(await A.textContent('#quotesOpen')));
+  // Στοιχεία επιχείρησης αλλαγμένα σε άλλη συσκευή (εδώ: στον λογαριασμό) → φτάνουν στην Α χωρίς νέα σύνδεση.
+  server.profile = {...server.profile, business_name: 'Υδραυλικές Δοκιμές ΙΚΕ', phone: '6912345678'};
+  await A.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await A.waitForFunction(() => /ΙΚΕ/.test(localStorage.getItem('ergolav.profile') || ''), null, {timeout: 10000}).catch(() => {});
+  ok('Α: τα στοιχεία επιχείρησης που άλλαξαν αλλού ήρθαν μόνα τους', /ΙΚΕ/.test(await ls(A, 'ergolav.profile') || ''));
 
   // ── Β: αποσύνδεση με «σβήσε τις προσφορές από αυτή τη συσκευή» ──
   await B.click('#acctBtn'); await B.waitForSelector('#s-account.on');
   await B.click('#acctSignOut'); await B.waitForSelector('#acctOutBox:not([hidden])');
-  ok('αποσύνδεση: ρωτά για τις προσφορές της συσκευής (όλες στον λογαριασμό)', /Όλες οι προσφορές σου είναι και στον λογαριασμό/.test(await B.textContent('#acctOutNote')) &&
-    await B.isEnabled('#acctOutWipe'));
+  ok('αποσύνδεση: όλα στον λογαριασμό → «σβήσε από τη συσκευή» τσεκαρισμένο', /Όλα τα δεδομένα σου είναι και στον λογαριασμό/.test(await B.textContent('#acctOutNote')) &&
+    await B.isEnabled('#acctOutWipe') && await B.isChecked('#acctOutWipe'));
   await B.check('#acctOutWipe'); await B.click('#acctOutYes'); await B.waitForSelector('#s-login.on');
-  ok('αποσύνδεση + «σβήσε»: οι προσφορές έφυγαν από τη Β, το προφίλ έμεινε', await ls(B, 'ergolav.quotes') === null && !!(await ls(B, 'ergolav.profile')));
+  ok('αποσύνδεση + «σβήσε»: τα δεδομένα του λογαριασμού (προσφορές, στοιχεία επιχείρησης) έφυγαν από τη Β', await ls(B, 'ergolav.quotes') === null && await ls(B, 'ergolav.profile') === null);
   ok('…και στον server δεν σβήστηκε τίποτα', server.quotes.size === 2 && !server.quotes.get(newRow.id).deleted_at);
 
   ok('κανένα αίτημα προς πραγματικό Supabase', leaked.length === 0, leaked.join(' | '));

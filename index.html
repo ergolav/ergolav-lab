@@ -786,7 +786,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
       <!-- Με συγχρονισμό προσφορών (QUOTES_SYNC_ENABLED): τι γίνεται με τις προσφορές της συσκευής. Λογική: src/account-ui.js -->
       <div class="card acct-box" id="acctOutBox" hidden>
         <p id="acctOutNote" role="status"></p>
-        <label class="acct-wipe" id="acctOutWipeRow"><input type="checkbox" id="acctOutWipe"> Σβήσε τις προσφορές από αυτή τη συσκευή (μένουν στον λογαριασμό σου)</label>
+        <label class="acct-wipe" id="acctOutWipeRow"><input type="checkbox" id="acctOutWipe"> Σβήσε από αυτή τη συσκευή τα δεδομένα του λογαριασμού: προσφορές, στοιχεία επιχείρησης, λογότυπο, τιμές, κανόνες, αναλύσεις, ρυθμίσεις (μένουν στον λογαριασμό σου)</label>
         <button class="primary" id="acctOutYes" type="button">Αποσύνδεση</button>
         <button class="ghost wide" id="acctOutNo" type="button">Άκυρο</button>
       </div>
@@ -794,8 +794,8 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
       <button class="linkbtn danger" id="acctDelete" type="button">Διαγραφή λογαριασμού</button>
       <div class="card acct-del" id="acctDelBox" hidden>
         <b>Σίγουρα; Η διαγραφή δεν αναιρείται.</b>
-        <p>Σβήνονται ο λογαριασμός, τα στοιχεία της επιχείρησης στον λογαριασμό και το λογότυπό σου. Οι προσφορές σε αυτή τη συσκευή μένουν.</p>
-        <label class="acct-wipe"><input type="checkbox" id="acctWipe"> Σβήσε και όλα τα δεδομένα αυτής της συσκευής (προσφορές, ημερολόγιο, τιμές, στοιχεία)</label>
+        <p id="acctDelWhat">Σβήνονται αμέσως από τον λογαριασμό: το email, τα στοιχεία της επιχείρησης, το λογότυπο, οι προσφορές (με τους πελάτες τους), οι δικές σου τιμές, οι ρυθμίσεις, οι κανόνες και οι αναλύσεις. Τα ανώνυμα ονόματα υλικών και οι μετρήσεις δεν συνδέονται με εσένα, οπότε μένουν. Οι προσφορές σε αυτή τη συσκευή μένουν, εκτός αν τσεκάρεις παρακάτω.</p>
+        <label class="acct-wipe"><input type="checkbox" id="acctWipe"> Σβήσε και όλα τα δεδομένα αυτής της συσκευής (προσφορές, ημερολόγιο, τιμές, στοιχεία, κανόνες, ρυθμίσεις)</label>
         <!-- Επιβεβαίωση ταυτότητας: ο κωδικός (ή νέα σύνδεση με Google για λογαριασμούς χωρίς κωδικό) -->
         <div id="acctDelPwWrap"><div class="field pw"><label for="acctDelPw">Ο κωδικός σου, για επιβεβαίωση</label>
           <div class="pw-row"><input id="acctDelPw" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="72"><button class="eye" type="button" data-eye="acctDelPw" aria-label="Εμφάνιση κωδικού" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>

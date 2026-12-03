@@ -523,5 +523,8 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
   $('rulesBack').onclick = () => rulesBack?.();
   $('anRules').onclick = () => openRules(() => { show('s-analysis', 'Ανάλυση εργασιών'); syncRulesLink(); restoreCta(); });
 
-  return {open, reset, refreshEntry, openRules, detach, rulesCount: () => listRules().length + (ALLAXE_BOT_ENABLED ? botRules().length : 0)};
+  // syncNow: γύρος για τον συγχρονισμό του λογαριασμού· force = τώρα (αποσύνδεση), αλλιώς το πολύ μία φορά το λεπτό.
+  // Το αποτέλεσμα ή null (χωρίς σήμα/σφάλμα/δεν ήταν η ώρα του)· true χωρίς το flag.
+  const syncNow = async (force = false) => { if(!sync) return true; const r = await sync(force); if(r?.pulled){ paintMyRules(); if(onScreen()) reload(); } return r ?? null; };
+  return {open, reset, refreshEntry, openRules, detach, syncNow, rulesCount: () => listRules().length + (ALLAXE_BOT_ENABLED ? botRules().length : 0)};
 }

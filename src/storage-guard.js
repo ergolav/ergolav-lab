@@ -10,14 +10,18 @@ export const PERSIST_ASKED = 'ergolav.persistAsked';
 
 export const isQuota = e => !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014);
 
-/** Μία φορά, στο άνοιγμα. onFull(key) σε κάθε αποθήκευση που δεν χώρεσε. */
-export function guardStorage({win = globalThis, onFull = () => {}} = {}){
+/** Μία φορά, στο άνοιγμα. onFull(key) σε κάθε αποθήκευση που δεν χώρεσε· onWrite(key) μετά από κάθε επιτυχημένη
+ *  (ο συγχρονισμός του λογαριασμού μαθαίνει ότι άλλαξε κάτι, χωρίς να το λέει κάθε module χωριστά). */
+export function guardStorage({win = globalThis, onFull = () => {}, onWrite = () => {}} = {}){
   const proto = win.Storage?.prototype;
   if(!proto || proto.setItem.__ergolav) return false;
   const orig = proto.setItem;
   const setItem = function(key, value){
-    try { return orig.call(this, key, value); }
+    let r;
+    try { r = orig.call(this, key, value); }
     catch(e) { if(isQuota(e)) { try { onFull(String(key)); } catch {} } throw e; }
+    try { onWrite(String(key)); } catch {}
+    return r;
   };
   setItem.__ergolav = true;
   proto.setItem = setItem;

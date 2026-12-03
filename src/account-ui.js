@@ -32,6 +32,16 @@ const SUBMIT = {in: 'Σύνδεση', up: 'Δημιουργία λογαριασ
 const LEDE = 'Ο λογαριασμός κρατά τα στοιχεία της επιχείρησής σου και το λογότυπο σε κάθε κινητό σου.';
 // Χωρίς σήμα: ό,τι θέλει τον server κλειδώνει (η τοπική αποσύνδεση όχι). «Συνδέθηκε ποτέ εδώ;» για το σωστό μήνυμα.
 export const SEEN = 'ergolav.account.seen';
+// Μήνυμα που πρέπει να φανεί ΜΕΤΑ από ξαναφόρτωμα (π.χ. διαγραφή με «σβήσε και τη συσκευή»). Στο sessionStorage: μένει μόνο
+// σε αυτή την καρτέλα, δεν το σβήνει το «σβήσε τη συσκευή» (που σβήνει το localStorage) και διαβάζεται ΜΙΑ φορά.
+// Αποθηκεύεται μόνο ένα κλειδί, ποτέ κείμενο: το κείμενο έρχεται από το NOTICES, όχι από την αποθήκευση.
+export const NOTICE = 'ergolav.account.notice';
+export const NOTICES = {deleted: 'Ο λογαριασμός διαγράφηκε και τα δεδομένα αυτής της συσκευής σβήστηκαν.'};
+export function keepNotice(key, win = globalThis){ try { if(Object.hasOwn(NOTICES, key)) win.sessionStorage.setItem(NOTICE, key); } catch {} }
+export function takeNotice(win = globalThis){
+  try { const k = win.sessionStorage.getItem(NOTICE); win.sessionStorage.removeItem(NOTICE); return Object.hasOwn(NOTICES, k) ? NOTICES[k] : ''; }
+  catch { return ''; }
+}
 export const FIRST_TIME = 'Την πρώτη φορά σε αυτή τη συσκευή η σύνδεση θέλει σήμα. Μετά το ergolav δουλεύει και χωρίς σήμα.';
 const NET_LOGIN = ['lgGoogle', 'lgSubmit', 'lgResend', 'inConfirm'];
 const NET_ACCOUNT = ['acctPwOpen', 'acctPwSave', 'acctEmOpen', 'acctEmSend', 'acctEmVerify', 'acctSignOutAll', 'acctDelete', 'acctDelYes', 'acctDelGoogle'];
@@ -568,7 +578,8 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     done();
     if(r.error){ reauthDone = false; return msg('acctError', r.error); }
     reauthDone = false;
-    if(wipe) return location.reload();       // η συσκευή άδειασε: η εφαρμογή ξεκινά από την αρχή (σύνδεση)
+    // Η συσκευή άδειασε: η εφαρμογή ξεκινά από την αρχή (σύνδεση), και εκεί φαίνεται ότι η διαγραφή έγινε.
+    if(wipe){ keepNotice('deleted'); return location.reload(); }
     signedOut('Ο λογαριασμός διαγράφηκε. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
   };
 
@@ -590,7 +601,8 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
 
   // ── Άνοιγμα ──
   setLocked(!account.user());
-  if(locked) openLogin();
+  const notice = takeNotice();                   // διαβάζεται πάντα, ώστε να μη φανεί σε επόμενο άνοιγμα
+  if(locked) openLogin({status: notice});
   account.init().then(r => {
     const purpose = r.fresh ? account.takeReauth() : '';
     if(r.fresh && purpose === 'delete'){ reauthDone = true; returnTo = home; return openAccount({del: true,

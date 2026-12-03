@@ -53,6 +53,21 @@ function saveQuotes(all){
   const keep = Object.entries(all).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, MAX_QUOTE_ANALYSES);
   return write(QUOTE_ANALYSES, Object.fromEntries(keep));
 }
+/** Όλες οι αναλύσεις ανά προσφορά: {[αρ.]: {at, picks?, edits?, snapshot?}} (για τον συγχρονισμό). */
+export const allQuoteAnalyses = () => Object.fromEntries(Object.entries(quotes()).filter(([, q]) => q && typeof q === 'object' && Number.isFinite(q.at)));
+/** Γράφει την ανάλυση μιας προσφοράς όπως ήρθε από τον λογαριασμό (με την ώρα της). */
+export function putQuoteAnalysis(no, entry, at){
+  if(!Number.isSafeInteger(no) || no < 1 || !Number.isFinite(at)) return false;
+  const all = quotes();
+  if(entry === null){ delete all[no]; return saveQuotes(all); }
+  if(!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  const e = {at};
+  if(entry.picks && typeof entry.picks === 'object' && !Array.isArray(entry.picks)) e.picks = entry.picks;
+  if(entry.edits && typeof entry.edits === 'object' && !Array.isArray(entry.edits)) e.edits = entry.edits;
+  if(entry.snapshot && typeof entry.snapshot.sig === 'string' && Array.isArray(entry.snapshot.docs)) e.snapshot = entry.snapshot;
+  all[no] = e;
+  return saveQuotes(all);
+}
 export const quotePicks = no => obj(quotes()[no]?.picks);
 /** Η επιλογή «μόνο εδώ» για μια εργασία μιας προσφοράς· null = σβήνει. */
 export function setQuotePick(no, task, pick){

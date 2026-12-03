@@ -31,6 +31,8 @@ select migration, coalesce(applied, false) as applied from (values
     case when to_regprocedure('public.handle_new_user()') is null or to_regclass('public.price_runs') is null then false
          else not has_function_privilege('anon', 'public.handle_new_user()', 'EXECUTE')
           and not has_function_privilege('authenticated', 'public.handle_new_user()', 'EXECUTE')
-          and obj_description('public.price_runs'::regclass, 'pg_class') = 'RLS χωρίς policies σκόπιμα: μόνο service_role' end)
+          and obj_description('public.price_runs'::regclass, 'pg_class') = 'RLS χωρίς policies σκόπιμα: μόνο service_role' end),
+  ('20261203000000_user_settings',
+    to_regclass('public.user_settings') is not null)
 ) as m(migration, applied)
 order by migration;

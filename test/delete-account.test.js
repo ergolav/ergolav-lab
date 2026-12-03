@@ -12,7 +12,7 @@ const FRESH = jwtAged(60), OLD = jwtAged(REAUTH_MAX_AGE_S + 60);
 function fakeAdmin({users = {[FRESH]: A, [OLD]: A, 'jwt-a': A}, files = {[A]: ['logo-1.jpg', 'logo-2.png']}, failDelete = false, quotesError = null, rpcError = null} = {}){
   const log = {deleted: [], removed: [], quotes: [], order: [], rpc: []};
   return {log, rpc: async (fn, args) => { log.order.push(fn); if(rpcError) return {error: rpcError}; log.rpc.push([fn, args]); return {error: null}; }, from: table => ({delete: () => ({eq: async (col, val) => {
-    log.order.push('quotes');
+    log.order.push(table);
     if(quotesError) return {error: quotesError};
     log.quotes.push(`${table}:${col}=${val}`); return {error: null};
   }})}), auth: {
@@ -37,12 +37,21 @@ test('διαγραφή: σβήνει ΜΟΝΟ τον χρήστη του JWT, π
   assert.deepEqual(admin.log.removed, [`logos:${A}/logo-1.jpg`, `logos:${A}/logo-2.png`]);
 });
 
-test('διαγραφή: σβήνει και τις προσφορές του (quotes) — ΜΟΝΟ του ίδιου χρήστη, πριν από τον λογαριασμό', async () => {
+test('διαγραφή: σβήνει και τις προσφορές (quotes) και τις ρυθμίσεις του (user_settings) — ΜΟΝΟ του ίδιου χρήστη, πριν από τον λογαριασμό', async () => {
   const admin = fakeAdmin();
   const res = await handleAt(req({headers: {Authorization: `Bearer ${FRESH}`}, body: JSON.stringify({user_id: 'άλλος'})}), admin);
   assert.equal(res.status, 200);
-  assert.deepEqual(admin.log.quotes, [`quotes:user_id=${A}`]);
-  assert.deepEqual(admin.log.order, ['files', 'quotes', 'forget_tech_prices', 'user']);
+  assert.deepEqual(admin.log.quotes, [`quotes:user_id=${A}`, `user_settings:user_id=${A}`]);
+  assert.deepEqual(admin.log.order, ['files', 'quotes', 'user_settings', 'forget_tech_prices', 'user']);
+});
+
+test('ρυθμίσεις που δεν σβήνονται → 500 και ο λογαριασμός ΔΕΝ σβήνεται', async () => {
+  const admin = fakeAdmin();
+  const from = admin.from;
+  admin.from = table => table === 'user_settings' ? {delete: () => ({eq: async () => ({error: {code: '42501'}})})} : from(table);
+  const res = await handleAt(req({headers: {Authorization: `Bearer ${FRESH}`}}), admin);
+  assert.equal(res.status, 500);
+  assert.deepEqual(admin.log.deleted, []);
 });
 
 test('προσφορές που δεν σβήνονται → 500 και ο λογαριασμός ΔΕΝ σβήνεται· πίνακας που δεν υπάρχει ακόμα → συνεχίζει', async () => {

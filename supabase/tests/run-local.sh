@@ -42,6 +42,9 @@ psql=("$bin/psql" -h "$dir" -p "$port" -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${psql[@]}" -f "$here/../migrations/20261201000000_definer_grants.sql"
 "${psql[@]}" -f "$here/../migrations/20261201000000_definer_grants.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/definer-grants.sql" | tail -1
+"${psql[@]}" -f "$here/../migrations/20261203000000_user_settings.sql"
+"${psql[@]}" -f "$here/../migrations/20261203000000_user_settings.sql"   # ξανατρέξιμο
+"${psql[@]}" -t -A -f "$here/settings-rls.sql" | tail -1
 # Όλες οι migrations εφαρμοσμένες: το migration-status.sql (που τρέχει και σε dev/prod) πρέπει να δώσει μόνο true.
 status="$("${psql[@]}" -t -A -F '|' -f "$here/migration-status.sql")"
 if grep -q '|f$' <<<"$status"; then echo "FAIL: migration-status"; grep '|f$' <<<"$status"; exit 1; fi

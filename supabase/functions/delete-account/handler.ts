@@ -30,6 +30,8 @@ export function adminKey(get: (name: string) => string | undefined): {key: strin
 }
 
 export const BUCKET = 'logos';
+// Πίνακες με δεδομένα του χρήστη που σβήνονται ρητά (και όχι μόνο με το «on delete cascade»), με αυτή τη σειρά.
+export const USER_TABLES = ['quotes', 'user_settings'];
 // «Ο πίνακας δεν υπάρχει»: PostgREST (PGRST205) ή Postgres (42P01).
 const NO_TABLE = ['PGRST205', '42P01'];
 // Η συνάρτηση δεν υπάρχει ακόμα (η migration των τιμών τεχνικών δεν έτρεξε): τίποτα να σβηστεί.
@@ -53,7 +55,7 @@ type Admin = {
     getUser(jwt: string): Promise<{ data: { user: { id: string } | null }; error: unknown }>;
     admin: { deleteUser(id: string): Promise<{ error: unknown }> };
   };
-  // Ο πίνακας quotes (Φάση 3): delete().eq('user_id', uid).
+  // Οι πίνακες του USER_TABLES (quotes, user_settings): delete().eq('user_id', uid).
   from(table: string): {
     delete(): { eq(column: string, value: string): Promise<{ error: { code?: string } | null }> };
   };
@@ -114,8 +116,11 @@ export async function handle(req: Request, admin: Admin, allowed: string[] = ALL
     }
     // Μετά οι προσφορές (Φάση 3). Το «on delete cascade» θα τις έπαιρνε κι αυτές· το κάνουμε ρητά ώστε μια αλλαγή
     // στο σχήμα να μην αφήσει ποτέ στοιχεία πελατών. Αν ο πίνακας δεν υπάρχει ακόμα (η migration δεν έτρεξε), συνεχίζει.
-    const { error: qError } = await admin.from('quotes').delete().eq('user_id', uid);
-    if (qError && !NO_TABLE.includes(String(qError.code ?? ''))) throw new Error('quotes_failed');
+    // Το ίδιο για τις ρυθμίσεις και τη μνήμη του (user_settings: ΦΠΑ, μνήμη τιμών, αναλύσεις ανά προσφορά).
+    for (const table of USER_TABLES) {
+      const { error: qError } = await admin.from(table).delete().eq('user_id', uid);
+      if (qError && !NO_TABLE.includes(String(qError.code ?? ''))) throw new Error(`${table}_failed`);
+    }
     // Οι τιμές από τεχνικούς δεν συνδέονται με τον λογαριασμό (μόνο ψευδώνυμο): σβήνονται ΠΡΙΝ φύγει το uid.
     const { error: tError } = await admin.rpc('forget_tech_prices', { p_uid: uid });
     if (tError && !NO_FUNCTION.includes(String(tError.code ?? ''))) throw new Error('tech_prices_failed');

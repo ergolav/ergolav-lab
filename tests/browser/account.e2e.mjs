@@ -469,6 +469,28 @@ try {
     await p.context().close();
   }
 
+  // ── 9β. Διαγραφή ΜΑΖΙ με τα δεδομένα της συσκευής: ξαναφόρτωμα → οθόνη σύνδεσης ΜΕ μήνυμα, μία φορά ──
+  {
+    const p = await page();
+    server.deleted = false; server.providers = ['email']; server.email = 'allos@example.com'; server.password = PW;
+    server.row = {id: UID, business_name: 'Νέος Τεχνίτης', specialty: null, phone: null, logo_path: null};
+    await p.goto(BASE); await p.waitForSelector('#s-login.on');
+    await ready(p); await p.fill('#inEmail', 'allos@example.com'); await p.fill('#inPw', PW); await p.click('#lgSubmit');
+    await p.waitForSelector('#s-start.on', {timeout: 15000});
+    await p.click('#acctBtn'); await p.waitForSelector('#s-account.on');
+    await p.click('#acctDelete'); await p.waitForSelector('#acctDelBox:not([hidden])');
+    await p.fill('#acctDelPw', PW); await p.check('#acctWipe');
+    await p.waitForFunction(() => !document.getElementById('acctDelYes').disabled);
+    await Promise.all([p.waitForEvent('load'), p.click('#acctDelYes')]);
+    await p.waitForSelector('#s-login.on');
+    const left = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('ergolav.')));
+    ok('διαγραφή + «σβήσε τη συσκευή» → ξαναφόρτωμα → οθόνη σύνδεσης ΜΕ μήνυμα, και η συσκευή άδεια', server.deleted &&
+      /διαγράφηκε/.test(await text(p, '#lgStatus')) && await visible(p, '#lgStatus') && left.length === 0, left.join(','));
+    await p.reload(); await p.waitForSelector('#s-login.on');
+    ok('το μήνυμα φαίνεται μία φορά: μετά από νέο ξαναφόρτωμα, όχι πια', !(await visible(p, '#lgStatus')));
+    await p.context().close();
+  }
+
   // ── 10. Turnstile που δεν φορτώνει, χωρίς ίντερνετ ──
   {
     const p = await page({turnstile: 'fail'});

@@ -47,6 +47,15 @@ test('workflow τιμών: το νέο κλειδί και το παλιό μό�
   assert.match(using[0], /^name: Ενημέρωση τιμών/);
 });
 
+test('workflow τιμών: διαβάζει ΜΟΝΟ το SUPABASE_SECRET_KEY (απόφαση 4/12), όχι πια το παλιό όνομα SUPABASE_SERVICE_ROLE_KEY', () => {
+  const yml = fs.readFileSync(new URL('../.github/workflows/prices.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(yml, /SUPABASE_SERVICE_ROLE_KEY/, 'το παλιό όνομα secret δεν υπάρχει πουθενά στο workflow');
+  assert.match(yml, /HAS_SUPABASE: \$\{\{ secrets\.SUPABASE_URL != '' && secrets\.SUPABASE_SECRET_KEY != '' \}\}/);
+  assert.match(yml, /\n {10}SUPABASE_SECRET_KEY: \$\{\{ secrets\.SUPABASE_SECRET_KEY \}\}\n/);
+  // Το εργαλείο διαβάζει το νέο όνομα πρώτο: με μόνο αυτό, το log γράφει «κλειδί sb_secret» (χωρίς «στο παλιό όνομα»).
+  assert.deepEqual(serverKey({SUPABASE_SECRET_KEY: SECRET_PRICES}), {key: SECRET_PRICES, kind: 'sb_secret'});
+});
+
 test('κανένα πραγματικό κλειδί στο repo: ούτε sb_secret_, ούτε service_role JWT, έξω από τα ψεύτικα των tests', () => {
   const skip = /^(\.git|node_modules|data|media|vendor|tools\/catalog\/node_modules)(\/|$)/;
   const bad = [];

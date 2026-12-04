@@ -153,6 +153,17 @@ Supabase, έλεγχος χώρου. Έλεγχος: ψεύτικη αποτυχ
 | Παλιά κλειδιά (legacy) | Το run τιμών της 30/11 γράφει «Supabase: κλειδί sb_secret» ✓ → απενεργοποίηση dev → prod, με έλεγχο σύνδεσης, διαγραφής λογαριασμού δοκιμής και run τιμών | ✓ dev 2/12, prod 3/12 |
 | 2FA υποχρεωτικό | Όταν ενεργοποιήσει και ο Θάνος | — |
 
+## Αποφάσεις 4/12 (Άγγελος)
+
+| Θέμα | Απόφαση | Κατάσταση |
+|---|---|---|
+| Resend | Free μέχρι το launch, Pro μαζί με το Stripe | Free ✓ |
+| Secret του workflow τιμών | `SUPABASE_SERVICE_ROLE_KEY` → `SUPABASE_SECRET_KEY` (σειρά: `docs/security/keys.md`, βήμα 3) | PR 4/12 |
+| Τιμές καταλόγου | Η εβδομαδιαία ανανέωση **συνεχίζει**, παρότι ο κατάλογος είναι κρυφός (#70) | ✓ |
+| Κατάλογος προϊόντων | Να ανοίγει **μόνο για τους λογαριασμούς της ομάδας** (Άγγελος, Φίλιππος, Θάνος) | Επόμενο PR |
+| Προστασία του `lab` | 1 έγκριση από άλλον, πράσινα tests (`Lab unit tests`), όχι force push, όχι διαγραφή | Σήμερα |
+| 2FA ομάδας | Supabase, Name.com, Cloudflare, Resend (και GitHub) | Σήμερα |
+
 **Αποδεκτός κίνδυνος: «Leaked password protection» κλειστό.** Η Supabase δεν ελέγχει αν ένας νέος κωδικός έχει διαρρεύσει
 (HaveIBeenPwned), γιατί η ρύθμιση υπάρχει μόνο στο Pro. Κίνδυνος: ένας χρήστης βάζει κωδικό που κυκλοφορεί σε λίστες
 διαρροών, και κάποιος τον μαντεύει. Μετριάζεται από: τους κανόνες κωδικού της εφαρμογής, το Turnstile στις φόρμες
@@ -165,8 +176,8 @@ Supabase, έλεγχος χώρου. Έλεγχος: ψεύτικη αποτυχ
   Νέα ελληνικά templates (κωδικός 6 ψηφίων, χωρίς link) στο `supabase/templates/`. Στη Supabase αλλάζουν μόνο τα SMTP
   Settings, το «Rate limit for sending emails» και τα templates, πρώτα στο dev και μετά στο prod.
 - **Πότε:** domain Verified 2/12 01:30· dev 2/12· **prod 3/12/2026**, πρώτο email του prod από το Resend 17:49 UTC (19:49 ώρα Ελλάδας).
-- **Ανοιχτό:** Resend **Free** (100 email τη μέρα, λιγότερα από τα ~500 του Gmail) ή Pro (20 $/μήνα). Μέχρι την απόφαση του
-  Άγγελου: Free, και «Rate limit for sending emails» 30/ώρα. Πρώτες εβδομάδες: Resend → Logs για αποτυχίες, και αν το Outlook
+- **Απόφαση 4/12:** Resend **Free** (100 email τη μέρα, λιγότερα από τα ~500 του Gmail) μέχρι το launch· **Pro** (20 $/μήνα)
+  μαζί με το Stripe. «Rate limit for sending emails» 30/ώρα. Πρώτες εβδομάδες: Resend → Logs για αποτυχίες, και αν το Outlook
   ξαναβάλει email στα Ανεπιθύμητα (νέο domain).
 - **Επιστροφή στο Gmail (≈ 3′):** SMTP Settings → `smtp.gmail.com:465`, `myergolav@gmail.com`, κωδικός εφαρμογής από το
   Bitwarden, και rate limit 30 (`docs/email.md`, «Επιστροφή στο Gmail»). Ο κωδικός εφαρμογής του Gmail μένει ενεργός 2 εβδομάδες.

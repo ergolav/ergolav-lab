@@ -1,7 +1,7 @@
 # Εβδομαδιαία ενημέρωση τιμών προμηθευτών (χωρίς AI). Βλ. docs/PRICE_MONITORING.md.
 # Ρύθμιση: Settings → Environments → prices → Environment secrets:
 #   SUPABASE_URL               (π.χ. https://<project>.supabase.co)
-#   SUPABASE_SERVICE_ROLE_KEY  (Supabase → Project Settings → API → service_role· ΠΟΤΕ στο repo ή στην εφαρμογή)
+#   SUPABASE_SECRET_KEY        (Supabase → Settings → API Keys → secret key «github_prices», sb_secret_…· ΠΟΤΕ στο repo ή στην εφαρμογή)
 # Και η migration supabase/migrations/20261120000000_price_monitoring.sql στο SQL editor του Supabase.
 name: Weekly supplier prices
 on:
@@ -21,9 +21,9 @@ jobs:
     environment: prices
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    # Το service_role key ΜΟΝΟ στο βήμα της ενημέρωσης: όχι στα tests, όχι στα actions (checkout, cache, artifact).
+    # Το μυστικό κλειδί ΜΟΝΟ στο βήμα της ενημέρωσης: όχι στα tests, όχι στα actions (checkout, cache, artifact).
     env:
-      HAS_SUPABASE: ${{ secrets.SUPABASE_URL != '' && secrets.SUPABASE_SERVICE_ROLE_KEY != '' }}
+      HAS_SUPABASE: ${{ secrets.SUPABASE_URL != '' && secrets.SUPABASE_SECRET_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,12 +43,12 @@ jobs:
         if: env.HAS_SUPABASE == 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         # Μερικά sites (palousis) στέλνουν headers ~21 KB, πάνω από το όριο 16 KB του Node (UND_ERR_HEADERS_OVERFLOW).
         run: node --max-http-header-size=65536 tools/prices/run.mjs --store supabase --report prices-report.md --coverage catalog-coverage.json.gz
       - name: Χωρίς ρυθμίσεις Supabase
         if: env.HAS_SUPABASE != 'true'
-        run: echo "::warning::Λείπουν τα secrets SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY — η ενημέρωση τιμών δεν έτρεξε."
+        run: echo "::warning::Λείπουν τα secrets SUPABASE_URL / SUPABASE_SECRET_KEY — η ενημέρωση τιμών δεν έτρεξε."
       - uses: actions/upload-artifact@v4
         if: always()
         with:

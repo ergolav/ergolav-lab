@@ -13,14 +13,14 @@
 | Χρήση | Σήμερα | Στόχος | Πού μπαίνει | Ποιος το διαβάζει |
 |---|---|---|---|---|
 | Εφαρμογή (browser) | `anon` JWT στο `src/config.js` (δημόσιο) | `sb_publishable_…` (δημόσιο) | `src/config.js`, με PR | Όλοι: το προστατεύει το RLS |
-| Workflow τιμών | `service_role` JWT, secret `SUPABASE_SERVICE_ROLE_KEY` | secret key **`github_prices`** | GitHub → Environments → `prices` → `SUPABASE_SERVICE_ROLE_KEY` (νέα τιμή, ίδιο όνομα· βλ. βήμα 3) | `tools/prices/run.mjs` (`serverKey`) |
+| Workflow τιμών | `service_role` JWT, secret `SUPABASE_SERVICE_ROLE_KEY` | secret key **`github_prices`** | GitHub → Environments → `prices` → **`SUPABASE_SECRET_KEY`** (από 4/12· πριν: `SUPABASE_SERVICE_ROLE_KEY`, βλ. βήμα 3) | `tools/prices/run.mjs` (`serverKey`) |
 | Edge Function `delete-account` | `service_role` (αυτόματα) | secret key **`edge_functions`** | Αυτόματα στο `SUPABASE_SECRET_KEYS` της function | `adminKey` στο `handler.ts` |
 | Το `default` secret key | δημιουργείται μαζί με τα νέα | **ανακαλείται** | — | κανείς |
 | Αντίγραφα | — | όλα τα παραπάνω + κωδικός βάσης | Bitwarden, οργανισμό «ergolav», συλλογή «Κλειδιά» | Φίλιππος, Άγγελος |
 
 Ο κώδικας είναι ήδη έτοιμος και για τα δύο συστήματα:
 - Το εργαλείο τιμών παίρνει το `SUPABASE_SECRET_KEY` αν υπάρχει, αλλιώς το `SUPABASE_SERVICE_ROLE_KEY`, και δέχεται εκεί
-  είτε `sb_secret_…` είτε το παλιό JWT. Το workflow σήμερα περνά μόνο το `SUPABASE_SERVICE_ROLE_KEY`.
+  είτε `sb_secret_…` είτε το παλιό JWT. Το workflow περνά μόνο το `SUPABASE_SECRET_KEY` (από 4/12).
 - Η function παίρνει το `edge_functions` και, αν λείπει, το `SUPABASE_SERVICE_ROLE_KEY`.
 - Δημόσιο κλειδί στη θέση του μυστικού απορρίπτεται.
 - Τα logs γράφουν μόνο το **είδος** του κλειδιού, π.χ. «κλειδί sb_secret», ποτέ την τιμή.
@@ -41,8 +41,17 @@
    - Actions → Weekly supplier prices → Run workflow (στο `lab`). Στο log πρέπει να φαίνεται «Supabase: κλειδί sb_secret
      (στο παλιό όνομα secret)».
    - Επιστροφή: ξανά το παλιό JWT στο ίδιο secret.
-   - Προαιρετικά, αργότερα: μετονομασία σε `SUPABASE_SECRET_KEY` στο `.github/workflows/prices.yml`. Θέλει δικαίωμα
-     αλλαγής workflows, άρα γίνεται από τον Άγγελο στο GitHub ή με token που έχει `workflow` scope.
+   - **Μετονομασία σε `SUPABASE_SECRET_KEY` (απόφαση Άγγελου 4/12).** Θέλει δικαίωμα αλλαγής workflows, άρα το
+     merge το κάνει ο Άγγελος. Σειρά, για να μη χαθεί κανένα run:
+     1. GitHub → Settings → Environments → `prices` → **Add environment secret** → `SUPABASE_SECRET_KEY`, με τιμή το
+        `github_prices` του **prod** από τη Supabase (Settings → API Keys → Reveal) ή από το Bitwarden. Το παλιό secret
+        στο GitHub δεν διαβάζεται, οπότε η τιμή έρχεται πάντα από εκεί.
+     2. Merge του PR με το `.github/workflows/prices.yml`.
+     3. Actions → Weekly supplier prices → Run workflow (στο `lab`). Στο log: «Supabase: κλειδί sb_secret» **χωρίς**
+        «(στο παλιό όνομα secret)», και πράσινο.
+     4. Μετά το πράσινο run: διαγραφή του `SUPABASE_SERVICE_ROLE_KEY` από το environment `prices`.
+     - Αν γίνει merge πριν από το 1, το run δεν σπάει: γράφει προειδοποίηση «Λείπουν τα secrets» και δεν ενημερώνει
+       τιμές. Αρκεί να μπει το secret και να ξανατρέξει.
 4. **Edge Function:**
    - `supabase functions deploy delete-account --project-ref <ref>`.
    - Δοκιμή με λογαριασμό δοκιμής: Ο λογαριασμός μου → Διαγραφή. Στα logs της function πρέπει να φαίνεται `"key":"sb_secret"`.
@@ -58,8 +67,8 @@
 7. **Απενεργοποίηση των παλιών** (Settings → API Keys → Legacy → Disable). Το `anon` και το `service_role` απενεργοποιούνται **μαζί**.
    - Επιστρέφει πίσω με Enable, αν φανεί κάτι που ξεχάσαμε.
    - Το GitHub secret `SUPABASE_SERVICE_ROLE_KEY` **δεν διαγράφεται όσο το workflow διαβάζει αυτό το όνομα**:
-     μετά το βήμα 3 περιέχει το νέο `github_prices`, όχι το παλιό JWT. Διαγράφεται μόνο αφού γίνει η προαιρετική
-     μετονομασία σε `SUPABASE_SECRET_KEY`, δημοσιευτεί το workflow και περάσει επιτυχής εκτέλεση με το νέο όνομα.
+     μετά το βήμα 3 περιέχει το νέο `github_prices`, όχι το παλιό JWT. Διαγράφεται μόνο αφού γίνει η μετονομασία
+     σε `SUPABASE_SECRET_KEY` (4/12), δημοσιευτεί το workflow και περάσει επιτυχής εκτέλεση με το νέο όνομα.
    - Το παλιό JWT στο Bitwarden διαγράφεται μόνο αφού ολοκληρωθεί η επαλήθευση της μετάβασης.
    - **Έγινε:** dev 2/12, prod 3/12/2026, με έλεγχο σύνδεσης, διαγραφής λογαριασμού και run τιμών (`docs/launch.md`).
 8. **Ανάκληση του `default` secret key**: δεν το χρησιμοποιεί κανείς. Η διαγραφή ενός secret key **δεν αναιρείται**, οπότε γίνεται μόνο μετά το 6.

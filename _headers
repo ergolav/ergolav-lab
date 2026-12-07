@@ -1,6 +1,7 @@
 # Headers για hosting που τα υποστηρίζει (Cloudflare Pages, Netlify). Το GitHub Pages τα αγνοεί.
 # frame-ancestors δεν γίνεται μέσω <meta>· εδώ είναι το σωστό σημείο.
-/*
+# Από 7/12 η εφαρμογή είναι στο /app/ και το site στη ρίζα (tools/build-pages.mjs).
+/app/*
   Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
@@ -9,7 +10,16 @@
 
 # Service worker και σελίδα: πάντα έλεγχος για νέα έκδοση (το GitHub Pages δεν διαβάζει αυτό το αρχείο· εκεί αρκεί το
 # updateViaCache:'none' του src/offline.js). Βλ. docs/offline.md.
-/sw.js
+/app/sw.js
   Cache-Control: no-cache
-/index.html
+/app/index.html
+  Cache-Control: no-cache
+
+# Το site (landing/): ίδια CSP με το <meta> του landing/index.html, και ο φρουρός του παλιού service worker χωρίς cache.
+/
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+/sw.js
   Cache-Control: no-cache

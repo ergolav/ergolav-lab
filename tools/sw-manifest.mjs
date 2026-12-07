@@ -2,7 +2,7 @@
 // Εκτέλεση: npm run sw:manifest   (μετά από ΚΑΘΕ αλλαγή σε αρχείο της εφαρμογής· το npm test αποτυγχάνει αλλιώς)
 //           node tools/sw-manifest.mjs --check   (μόνο έλεγχος: exit 1 αν το sw.js είναι παλιό)
 //
-// Η λίστα βγαίνει από το ίδιο το .github/workflows/pages.yml (η γραμμή «cp -r … _site/»), ώστε ό,τι ανεβαίνει να
+// Η λίστα βγαίνει από το ίδιο το tools/build-pages.mjs (APP_FILES, ό,τι ανεβαίνει στο /app/), ώστε ό,τι ανεβαίνει να
 // είναι και ό,τι κρατιέται. Έξω μένουν: τα αρχεία του hosting (.nojekyll, _headers), το ίδιο το sw.js, ό,τι είναι
 // στο EXCLUDE και κάθε αρχείο πάνω από MAX_BYTES (αναφέρονται στην έξοδο).
 // VERSION = hash των διαδρομών και των περιεχομένων: αλλάζει ΜΟΝΟ όταν αλλάξει κάποιο αρχείο της λίστας.
@@ -27,8 +27,17 @@ export const END = '// </precache>';
 export const OFF_MARK = '// ergolav-sw: off';
 export const isOff = sw => sw.startsWith(OFF_MARK);
 
-/** Τα αρχεία/φάκελοι που αντιγράφει το pages.yml στο _site. */
+/**
+ * Τα αρχεία/φάκελοι της εφαρμογής που ανεβαίνουν. Από 7/12 τα αντιγράφει στο _site/app/ το tools/build-pages.mjs
+ * (APP_FILES), που το καλεί το pages.yml· πριν, μια γραμμή «cp -r … _site/» του pages.yml (μένει για παλιά δέντρα).
+ */
 export function deployed(root = ROOT){
+  const builder = path.join(root, 'tools/build-pages.mjs');
+  if(fs.existsSync(builder)){
+    const m = /export const APP_FILES = \[([^\]]+)\]/.exec(fs.readFileSync(builder, 'utf8'));
+    if(!m) throw new Error('tools/build-pages.mjs: δεν βρέθηκε το APP_FILES');
+    return [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+  }
   const yml = fs.readFileSync(path.join(root, '.github/workflows/pages.yml'), 'utf8');
   const m = /cp -r ([^\n&]+?) _site\//.exec(yml);
   if(!m) throw new Error('pages.yml: δεν βρέθηκε η γραμμή «cp -r … _site/»');

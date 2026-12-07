@@ -195,6 +195,7 @@ h1{font-size:30px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:
 .topbar{margin:8px 16px 0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 8px;padding:6px 12px;border-radius:10px;background:var(--pen-soft);color:var(--ink);font-size:14px;line-height:1.4;text-align:center}
 .topbar .linkbtn{min-height:36px}
 .topbar.ok{background:var(--ok);color:var(--paper)}
+.topbar.demo{background:var(--warn-soft);color:var(--ink);font-weight:600}
 .topbar.warn{background:var(--warn-soft);color:var(--ink)}
 .lg-logo{width:72px;height:72px;border-radius:16px;margin:4px 0 14px;background:#141E28 url(icons/apple-touch-icon.png) center/cover no-repeat}
 .net-note{color:var(--dim);font-size:14px;line-height:1.5;margin:10px 0}
@@ -588,6 +589,8 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 <div id="app">
   <!-- Ενδείξεις χωρίς σήμα (src/offline-ui.js, src/net.js) και νέα έκδοση (src/offline.js) -->
   <div class="topbars">
+    <!-- Demo (DEMO_MODE στο src/config.js): φαίνεται από την πρώτη στιγμή· το src/app.js την κρύβει μόνο με false -->
+    <div class="topbar demo" id="demoBar" role="note">Δοκιμαστική έκδοση: οι τιμές είναι ενδεικτικές</div>
     <div class="topbar" id="netBar" role="status" hidden>Χωρίς σήμα · όλα αποθηκεύονται στο κινητό</div>
     <div class="topbar ok" id="readyBar" role="status" hidden>Έτοιμο: το ergolav δουλεύει πλέον και χωρίς σήμα ✓</div>
     <div class="topbar warn" id="storageBar" role="alert" hidden><span id="storageText"></span><button class="linkbtn" type="button" data-close="storageBar">Εντάξει</button></div>

@@ -31,8 +31,10 @@ try {
   // ── Κείμενο → αρχική
   await p.click('#mic'); await p.waitForSelector('#s-listen.on');
   ok('κείμενο: «Πίσω» πάνω αριστερά, πριν από το λογότυπο', await backShown() && await p.evaluate(() => {
-    const a = document.getElementById('navBack').getBoundingClientRect(), b = document.getElementById('brand').getBoundingClientRect();
-    return a.left < 40 && a.top < 40 && a.right <= b.left; }));
+    // Πάνω αριστερά ΣΤΗΝ ΚΕΦΑΛΙΔΑ: από 7/12 πάνω από αυτήν υπάρχει και η γραμμή «Δοκιμαστική έκδοση» (DEMO_MODE).
+    const a = document.getElementById('navBack').getBoundingClientRect(), b = document.getElementById('brand').getBoundingClientRect(),
+      h = document.querySelector('header').getBoundingClientRect();
+    return a.left < 40 && a.top - h.top < 40 && a.right <= b.left; }));
   await back();
   ok('άδειο κείμενο → «Πίσω» → αρχική, χωρίς ερώτηση', await screen() === 's-start' && dialogs === 0);
   await p.click('#mic'); await p.waitForSelector('#s-listen.on'); await type('3 πρίζες και 12 μέτρα σωλήνα');

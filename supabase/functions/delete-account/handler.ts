@@ -8,6 +8,8 @@ export const ALLOWED_ORIGINS = [
   'https://aggelosemiris.github.io',
   // Νέα διεύθυνση μετά τη μεταφορά του repo στον οργανισμό ergolav (ergolav.github.io/ergolav-lab).
   'https://ergolav.github.io',
+  // Δικό μας domain (demo launch 7/12): η εφαρμογή στο https://ergolav.app/app/. Τα github.io μένουν προς το παρόν.
+  'https://ergolav.app',
   'http://localhost:8087',
   'http://127.0.0.1:8087',
 ];

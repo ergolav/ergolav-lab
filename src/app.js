@@ -30,6 +30,8 @@ import * as CONFIG from './config.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
+// Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
+const DEMO_MODE = CONFIG.DEMO_MODE !== false;
 import { guardStorage, askPersist } from './storage-guard.js';
 import { mountOfflineUi } from './offline-ui.js';
 import { esc } from './html.js';
@@ -1060,7 +1062,7 @@ function refHtml(l, key, per){
   const using = l.tier === 'custom' && l.mat === r.cents;
   return `<div class="refp">${r.cents > 0 ? `<div class="refp-top"><span>Τιμή αγοράς προμηθευτών${r.label ? ' <small>(λίστα υλικών)</small>' : ''}</span><span class="num"><b>${eur(r.cents)}</b><small>/${per} χωρίς ΦΠΑ</small></span></div>` : ''}
     ${line ? `<small class="refp-st">${line}</small>` : ''}
-    ${r.cents > 0 ? `<div class="refp-act">${using ? '<small>Τη χρησιμοποιείς σε αυτή τη γραμμή.</small>' : '<button class="linkbtn" data-a="ref-use">Βάλ’ αυτή την τιμή</button>'}${r.id ? '<button class="linkbtn" data-a="ref-more" aria-expanded="false">Σύγκριση</button>' : ''}</div><div class="refp-list" hidden></div>` : ''}</div>`;
+    ${r.cents > 0 ? `<div class="refp-act">${using ? '<small>Τη χρησιμοποιείς σε αυτή τη γραμμή.</small>' : '<button class="linkbtn" data-a="ref-use">Βάλ’ αυτή την τιμή</button>'}${r.id && !DEMO_MODE ? '<button class="linkbtn" data-a="ref-more" aria-expanded="false">Σύγκριση</button>' : ''}</div><div class="refp-list" hidden></div>` : ''}</div>`;
 }
 function bindRef(el, l, key){
   const tu = el.querySelector('[data-a="tech-use"]'), ts = tu && techStat(l);
@@ -1320,6 +1322,7 @@ if(quoteSync){
 // Με το flag κλειστό ο κατάλογος δεν στήνεται καν: κανένα fetch του src/product-catalog.json.gz.
 const productCatalog = PRODUCT_CATALOG_ENABLED ? mountProductCatalog({screen: $('s-product-catalog'), db: () => authUi?.db() ?? null}) : null;
 $('productCatalogRow').hidden = $('productCatalogOpen').hidden = !productCatalog;
+$('demoBar').hidden = !DEMO_MODE;
 $('productCatalogOpen').onclick = () => {
   if(!productCatalog) return;
   show('s-product-catalog', 'Κατάλογος');

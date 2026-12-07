@@ -301,7 +301,9 @@ if(!micSupported) $('micNote').textContent = 'Ο browser σου δεν έχει 
 
 // «Πότε πας;» κάτω από τον πελάτη: προεπιλογή «Σήμερα», τίποτα να πατήσει όποιος δεν θέλει. Το «σήμερα» προχωρά τα
 // μεσάνυχτα ή όταν ξανανοίξει το κινητό άλλη μέρα (μόνο όσο φαίνεται η αρχική οθόνη).
-const when = mountWhen($('when'));
+const when = DEMO_MODE
+  ? {value: () => ({scheduled_date: null, scheduled_time: null, duration_days: 1}), refresh(){}}
+  : mountWhen($('when'));
 document.addEventListener('visibilitychange', () => { if(!document.hidden) when.refresh(); });
 setInterval(() => when.refresh(), 30000);
 
@@ -1104,9 +1106,9 @@ const syncHistoryButton = () => {
 };
 const calendar = mountCalendar({show, cta, onOpen: key => { $('histBack').textContent = calendar.view === 'list' ? '← Προσφορές' : '← Ημερολόγιο'; openSaved(key); }, onNew: () => fresh(),
   onChange: () => { syncHistoryButton(); quoteSync?.changed(); }});
-$('historyOpen').onclick = () => calendar.open({view: 'month'});
-$('quotesOpen').onclick = () => calendar.open({view: 'list'});
-$('statsOpen').onclick = () => calendar.open({view: 'stats'});
+$('historyOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'month'}); };
+$('quotesOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'list'}); };
+$('statsOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'stats'}); };
 $('histBack').onclick = () => calendar.open({reset: false});     // πίσω εκεί που ήταν (μήνας, μέρα, προβολή)
 $('histNew').onclick = () => fresh();
 syncHistoryButton();
@@ -1323,6 +1325,7 @@ if(quoteSync){
 const productCatalog = PRODUCT_CATALOG_ENABLED ? mountProductCatalog({screen: $('s-product-catalog'), db: () => authUi?.db() ?? null}) : null;
 $('productCatalogRow').hidden = $('productCatalogOpen').hidden = !productCatalog;
 $('demoBar').hidden = !DEMO_MODE;
+document.documentElement.classList.toggle('demo-basic', DEMO_MODE);
 $('productCatalogOpen').onclick = () => {
   if(!productCatalog) return;
   show('s-product-catalog', 'Κατάλογος');

@@ -51,6 +51,10 @@ export const TECH_PRICES_ENABLED = false;
 // κανέναν τρόπο και το src/product-catalog.json.gz (~3,3 MB) δεν κατεβαίνει ποτέ. Ο κώδικας ΜΕΝΕΙ: true ξανά μόνο με
 // προμηθευτές που έχουν δώσει γραπτή άδεια. Τα «📊 Στατιστικά επιχείρησης» δεν επηρεάζονται.
 export const PRODUCT_CATALOG_ENABLED = false;
+// Demo launch στο ergolav.app (7/12, απόφαση Άγγελου): true = η γραμμή «Δοκιμαστική έκδοση: οι τιμές είναι ενδεικτικές»
+// πάνω σε κάθε οθόνη, και ΚΑΝΕΝΑ όνομα καταστήματος στην εφαρμογή (κρύβεται η «Σύγκριση» τιμών, που δείχνει κατάστημα
+// και σύνδεσμο ανά προϊόν). false μόνο όταν βγει η κανονική έκδοση και έχουμε άδειες από τα καταστήματα.
+export const DEMO_MODE = true;
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.
 export const SENTRY_DSN = '';

@@ -2,7 +2,7 @@
 
 Ο τεχνίτης λέει στο κινητό τι χρειάζεται η δουλειά και βγαίνει έτοιμη προσφορά για τον πελάτη.
 
-**Live:** https://aggelosemiris.github.io/ergolav/ (GitHub Pages — δημοσιεύεται από το `.github/workflows/pages.yml`· μία φορά: Settings → Pages → Source: «GitHub Actions»). Το `raw.githack.com` είναι μόνο για δοκιμές.
+**Live:** site https://ergolav.app/, εφαρμογή https://ergolav.app/app/ (GitHub Pages με custom domain, από 7/12· πριν: `ergolav.github.io/ergolav-lab/`). Δημοσιεύεται από το `.github/workflows/pages.yml` μέσω του `tools/build-pages.mjs` (βλ. `docs/demo-launch.md`). Το `raw.githack.com` είναι μόνο για δοκιμές.
 
 ## Μικρόφωνο σε πραγματικό χρόνο
 

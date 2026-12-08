@@ -29,7 +29,6 @@ async function page(base, {session = false} = {}){
   const p = await ctx.newPage();
   p.errs = [];
   p.on('pageerror', e => p.errs.push(e.message));
-  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.addInitScript(([key, s]) => {
     window.SpeechRecognition = window.webkitSpeechRecognition = undefined;
     localStorage.setItem('ergolav.profile', JSON.stringify({name: 'Υδραυλικές Δοκιμές'}));
@@ -47,15 +46,36 @@ const {server, base} = await serve(site);
 try {
   // ── μη συνδεδεμένος ──
   const p = await page(base);
+  const externalRequests = [], fonts = [];
+  const ownOrigin = new URL(base).origin;
+  const checkOrigin = route => {
+    const url = new URL(route.request().url());
+    if(url.origin === ownOrigin) return route.continue();
+    externalRequests.push(url.href);
+    return route.abort();
+  };
+  p.on('response', r => {
+    if(r.request().resourceType() === 'font' && r.ok()) fonts.push(new URL(r.url()).pathname);
+  });
+  await p.route('**/*', checkOrigin);
   await p.goto(base); await p.waitForLoadState('load');
+  await p.evaluate(async () => { await document.fonts.ready; });
+  const expectedFonts = ['inter', 'manrope', 'mynerve'].flatMap(f => [`/fonts/${f}-greek.woff2`, `/fonts/${f}-latin.woff2`]);
+  ok('site: φορτώθηκαν οι τοπικές γραμματοσειρές', expectedFonts.every(f => fonts.includes(f)), fonts.join(' | '));
   ok('μη συνδεδεμένος: η ρίζα δείχνει το site', pathOf(p) === '/' && /Πέτα την προσφορά/.test(await p.textContent('h1')));
   ok('site: κουμπί «Μπες στην εφαρμογή» ορατό', await p.locator('.top a.btn[href="app/"]').isVisible());
   for(const f of ['app/legal/privacy.html', 'app/legal/terms.html']){
     const href = await p.locator(`a[href="${f}"]`).count(), res = await p.request.get(base + f);
     ok(`site: σύνδεσμος ${f} → ${res.status()}`, href === 1 && res.status() === 200);
   }
+  for(const file of ['robots.txt', 'sitemap.xml', 'og-image.png']){
+    const response = await p.request.get(base + file);
+    ok(`site: /${file} → ${response.status()}`, response.ok());
+  }
   await p.waitForTimeout(800);
   ok('site: η ρίζα δεν εγγράφει service worker', (await registrations(p)).length === 0);
+  ok('site: καμία εξωτερική κλήση στο άνοιγμα', externalRequests.length === 0, externalRequests.join(' | '));
+  await p.unroute('**/*', checkOrigin);
   await p.click('.top a.btn[href="app/"]');
   await p.waitForSelector('#s-start.on');
   ok('κουμπί → /app/ και η εφαρμογή ανοίγει', pathOf(p) === '/app/');

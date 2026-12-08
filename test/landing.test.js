@@ -50,17 +50,54 @@ test('go.js: ?site δείχνει το site και σε συνδεδεμένο·
   assert.equal(runGo({search: '?sitemap=1'}), null, 'μόνο το ακριβές «site»');
 });
 
-test('site: κουμπί «Μπες στην εφαρμογή», legal, χωρίς inline script, το go.js πριν από το σώμα', () => {
+test('site: κουμπί «Μπες στην εφαρμογή», legal, χωρίς εκτελέσιμο inline script, το go.js πριν από το σώμα', () => {
   assert.ok((landing.match(/<a class="btn" href="app\/">Μπες στην εφαρμογή<\/a>/g) || []).length >= 3);
   assert.match(landing, /href="app\/legal\/terms\.html"/);
   assert.match(landing, /href="app\/legal\/privacy\.html"/);
   const head = landing.slice(0, landing.indexOf('<body'));
   assert.match(head, /<script src="go\.js"><\/script>/);
   assert.match(head, /http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self';/);
-  assert.deepEqual([...landing.matchAll(/<script(?![^>]*\ssrc=)[^>]*>/g)].map(m => m[0]), [], 'inline scripts κόβονται από τη CSP');
+  const inline = [...landing.matchAll(/<script(?![^>]*\ssrc=)[^>]*>/g)].map(m => m[0]);
+  assert.deepEqual(inline, ['<script type="application/ld+json">'], 'η μόνη inline δήλωση είναι δεδομένα JSON-LD');
   assert.doesNotMatch(landing, /cdn-cgi|__cf_email__|email-protection/, 'τίποτα από το Cloudflare: το GitHub Pages δεν το έχει');
   assert.doesNotMatch(landing + read('landing/landing.js') + go, /serviceWorker/, 'η ρίζα δεν εγγράφει service worker');
   assert.doesNotMatch(landing, /github\.io/);
+});
+
+test('site: canonical, Open Graph, Twitter card και JSON-LD για τον δημόσιο ιστότοπο', () => {
+  const origin = 'https://ergolav.app';
+  const head = landing.slice(0, landing.indexOf('</head>'));
+  const title = head.match(/<title>(ergolav[^<]*)<\/title>/)?.[1];
+  const description = head.match(/<meta name="description" content="([^"]+)">/)?.[1];
+  assert.ok(title && description);
+  assert.ok(head.includes(`<link rel="canonical" href="${origin}/">`));
+  assert.doesNotMatch(head, /<meta name="robots"[^>]*noindex/i);
+  const openGraph = Object.fromEntries([...head.matchAll(/<meta property="og:([^"]+)" content="([^"]+)">/g)]
+    .map(([, key, value]) => [key, value]));
+  for(const [key, value] of Object.entries({
+    title, description, url: `${origin}/`, image: `${origin}/og-image.png`,
+    'image:width': '1200', 'image:height': '630', locale: 'el_GR', type: 'website',
+  })) assert.equal(openGraph[key], value, `og:${key}`);
+  assert.match(head, /<meta name="twitter:card" content="summary_large_image">/);
+  const schema = JSON.parse(head.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(schema['@context'], 'https://schema.org');
+  assert.ok(schema['@graph'].some(n => n['@type'] === 'Organization' && n.name === 'ergolav'
+    && n.url === `${origin}/` && n.logo === `${origin}/app/icons/icon-512.png`));
+  assert.ok(schema['@graph'].some(n => n['@type'] === 'SoftwareApplication' && n.name === 'ergolav'
+    && n.applicationCategory === 'BusinessApplication' && n.operatingSystem === 'Web' && n.url === `${origin}/app/`));
+});
+
+test('site: ελληνικά και λατινικά αρχεία γραμματοσειρών από τον ίδιο ιστότοπο', () => {
+  assert.match(landing, /<link rel="stylesheet" href="fonts\/fonts\.css">/);
+  const localFonts = /style-src 'self' 'unsafe-inline'; font-src 'self';/;
+  assert.match(landing, localFonts);
+  assert.match(read('_headers').split('\n/\n').at(-1), localFonts);
+  assert.doesNotMatch(landing, /fonts\.(?:googleapis|gstatic)\.com|rel=["'](?:preconnect|dns-prefetch)["']/i);
+  const css = read('landing/fonts/fonts.css');
+  const files = [...css.matchAll(/url\(([^)]+)\)/g)].map(match => match[1]);
+  assert.deepEqual(files.sort(), ['inter', 'manrope', 'mynerve'].flatMap(f => [`${f}-greek.woff2`, `${f}-latin.woff2`]));
+  for(const file of files)
+    assert.equal(fs.readFileSync(new URL(`../landing/fonts/${file}`, import.meta.url)).subarray(0, 4).toString(), 'wOF2');
 });
 
 test('site: τιμές «με ΦΠΑ», ποτέ «+ ΦΠΑ»', () => {
@@ -71,13 +108,30 @@ test('build: το site στη ρίζα, η εφαρμογή στο app/, τίπ�
   const out = build({out: fs.mkdtempSync(path.join(os.tmpdir(), 'ergolav-pages-')), version: 'abcdef1'});
   try {
     const ls = d => fs.readdirSync(path.join(out, d)).sort();
-    assert.deepEqual(ls('.'), ['.nojekyll', 'CNAME', '_headers', 'app', 'go.js', 'index.html', 'landing.js', 'sw.js']);
+    assert.deepEqual(ls('.'), ['.nojekyll', 'CNAME', '_headers', 'app', 'fonts', 'go.js', 'index.html', 'landing.js',
+      'og-image.png', 'robots.txt', 'sitemap.xml', 'sw.js']);
     assert.deepEqual(ls('app'), [...APP_FILES].sort());
     assert.equal(fs.readFileSync(path.join(out, 'CNAME'), 'utf8').trim(), 'ergolav.app');
     assert.equal(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), landing);
+    const robots = fs.readFileSync(path.join(out, 'robots.txt'), 'utf8');
+    assert.equal(robots.trim(), 'User-agent: *\nAllow: /\nSitemap: https://ergolav.app/sitemap.xml');
+    const sitemap = fs.readFileSync(path.join(out, 'sitemap.xml'), 'utf8');
+    assert.match(sitemap, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+    const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
+    assert.deepEqual(urls, ['https://ergolav.app/', 'https://ergolav.app/app/legal/privacy.html', 'https://ergolav.app/app/legal/terms.html']);
+    for(const url of urls.slice(1)){
+      const legal = fs.readFileSync(path.join(out, new URL(url).pathname.slice(1)), 'utf8');
+      assert.doesNotMatch(legal, /<meta name="robots"[^>]*noindex/i);
+    }
+    const card = fs.readFileSync(path.join(out, 'og-image.png'));
+    assert.equal(card.toString('ascii', 12, 16), 'IHDR');
+    assert.deepEqual([card.readUInt32BE(16), card.readUInt32BE(20)], [1200, 630]);
+    assert.ok(fs.existsSync(path.join(out, 'app/icons/icon-512.png')));
+    assert.equal(fs.readFileSync(path.join(out, 'fonts/fonts.css'), 'utf8'), read('landing/fonts/fonts.css'));
     assert.equal(fs.readFileSync(path.join(out, 'sw.js'), 'utf8'), read('landing/sw.js'), 'ρίζα: ο φρουρός, όχι ο service worker της εφαρμογής');
     assert.equal(fs.readFileSync(path.join(out, 'app/sw.js'), 'utf8'), read('sw.js'));
     const html = fs.readFileSync(path.join(out, 'app/index.html'), 'utf8');
+    assert.match(html, /<meta name="robots" content="noindex">/);
     assert.match(html, /src="src\/app\.js\?v=abcdef1"/);
     assert.match(html, /id="build">abcdef1</);
     assert.match(fs.readFileSync(path.join(out, 'app/src/app.js'), 'utf8'), /from '\.\/config\.js\?v=abcdef1'/);

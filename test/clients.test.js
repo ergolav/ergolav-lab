@@ -31,7 +31,7 @@ afterEach(() => { c.setViewer(null); h.setViewer(null); });
 
 test('flag: CLIENTS_ENABLED κλειστό στο repo, μόνο μέσω FLAGS και ΠΟΤΕ στο demo', () => {
   assert.equal(CONFIG.CLIENTS_ENABLED, false);
-  assert.ok(!('CLIENTS_ENABLED' in CONFIG.MAX_FLAGS));
+  assert.equal(CONFIG.MAX_FLAGS.CLIENTS_ENABLED, true, 'μόνο η ομάδα στο /max/ (απόφαση Άγγελου)');
   const app = read('src/app.js');
   assert.match(app, /const CLIENTS_ENABLED = FLAGS\.CLIENTS_ENABLED === true && !DEMO_MODE;/);
   assert.match(app, /const clientsUi = CLIENTS_ENABLED \? mountClients\(/);

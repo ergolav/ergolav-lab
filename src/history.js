@@ -65,7 +65,9 @@ export function clean(q){
   const s = q.sum || {};
   if(!['mat', 'lab', 'net', 'vat', 'total'].every(k => isCents(s[k])) || !Number.isFinite(q.vatRate) || !Array.isArray(q.rows)) return null;
   const rows = q.rows.filter(r => r && typeof r.name === 'string' && Number.isFinite(r.qty) && r.qty > 0 && isCents(r.mat))
-    .map(r => ({name: str(r.name), qty: r.qty, unit: str(r.unit, 20), mat: r.mat}));
+    .map(r => ({name: str(r.name), qty: r.qty, unit: str(r.unit, 20), mat: r.mat,
+      // «Τι χρεώνουν οι άλλοι» (MARKET_PRICES_ENABLED): είδος καταλόγου + εργασία της γραμμής, μόνο αν έγραψε δική του εργασία
+      ...(typeof r.work === 'string' && /^[a-z][a-z0-9-]{1,40}$/.test(r.work) && isCents(r.lab) && r.lab > 0 && {work: r.work, lab: r.lab})}));
   if(rows.length !== q.rows.length) return null;
   const p = q.profile || {};
   return {...(typeof q.id === 'string' && UUID.test(q.id) && {id: q.id}),

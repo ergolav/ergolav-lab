@@ -35,6 +35,8 @@ select migration, coalesce(applied, false) as applied from (values
   ('20261203000000_user_settings',
     to_regclass('public.user_settings') is not null),
   ('20261218000000_clients',
-    to_regclass('public.clients') is not null)
+    to_regclass('public.clients') is not null),
+  ('20261218000002_market_prices',
+    to_regclass('public.market_price_prefs') is not null and to_regprocedure('public.market_price_ranges(text[])') is not null)
 ) as m(migration, applied)
 order by migration;

@@ -485,7 +485,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .demo-basic #startNav,.demo-basic #s-history,.demo-basic #histBack,
 .demo-basic #anEntry,.demo-basic .installation-entry,.demo-basic #pfRules,.demo-basic #rulesOpen,.demo-basic #s-analysis,
 .demo-basic #clientSug,.demo-basic #clientMore,.demo-basic #todayBox,.demo-basic #clientsOpenRow,.demo-basic #s-clients,.demo-basic #s-client,
-.demo-basic #clientCardOpen{display:none!important}
+.demo-basic #clientCardOpen,.demo-basic #mktBox,.demo-basic .mkt{display:none!important}
 /* Καρτέλα πελάτη (CLIENTS_ENABLED) */
 .client-sug{margin-top:6px;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .client-sug .sug{display:block;width:100%;text-align:left;padding:12px 16px;font-size:15px;line-height:1.35;min-height:44px;border-bottom:1px solid var(--line)}
@@ -767,6 +767,16 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
         <div class="field" id="techRegionWrap" hidden><label for="techRegion">Περιφέρεια (προαιρετικό)</label>
           <select id="techRegion"><option value="">Να μη φαίνεται</option></select></div>
         <p class="privacy" id="techStatus" role="status"></p>
+      </div>
+
+      <!-- «Τι χρεώνουν οι άλλοι» (MARKET_PRICES_ENABLED): συμμετοχή (ανοιχτή από προεπιλογή) και περιφέρεια. Λογική: src/market-prices.js -->
+      <div class="card acct-box" id="mktBox" hidden>
+        <b>Τι χρεώνουν οι άλλοι</b>
+        <p class="privacy" id="mktText"></p>
+        <label class="acct-wipe"><input type="checkbox" id="mktOn" checked> Συμμετοχή στα ανώνυμα στατιστικά τιμών</label>
+        <div class="field"><label for="mktRegion">Περιφέρεια</label>
+          <select id="mktRegion"><option value="">Δεν έχω διαλέξει</option></select></div>
+        <p class="privacy" id="mktStatus" role="status"></p>
       </div>
 
       <button class="ghost wide" id="acctPwOpen" type="button">Κωδικός πρόσβασης</button>

@@ -43,6 +43,7 @@
 | 12 | `20261203000000_user_settings` | Ρυθμίσεις και μνήμη του τεχνίτη στον λογαριασμό (ΦΠΑ, μνήμη τιμών, εκδοχές αναλύσεων, κανόνες ύφους, ανάλυση ανά προσφορά) | `settings-rls.sql` | ✗ | ✗ | Συγχρονισμός σε όλες τις συσκευές (`docs/sync-audit.md`). Πρώτα dev (Φίλιππος), μετά prod |
 | 13 | `20261218000000_clients` | Καρτέλα πελάτη: πίνακας `clients` (μόνο του τεχνικού, RLS), `quotes.client_id` χωρίς σύνδεση με πελάτη άλλου, καθάρισμα σβησμένων σε 30 μέρες | `clients-rls.sql` | ✗ | ✗ | `CLIENTS_ENABLED` μένει false. Ο συγχρονισμός πελατών θέλει και `QUOTES_SYNC_ENABLED` |
 | 14 | `20261218000001_quote_signatures` | Υπογραφή πελάτη: στήλες `signature_png`, `signed_name`, `signed_at`, `signed_hash` στο `quotes` (ίδιο RLS: μόνο ο τεχνικός), όλα μαζί ή κανένα, μόνο PNG ≤ 40.000 χαρακτήρες, καμία σε σβησμένη | `signatures-rls.sql` | ✗ | ✗ | `SIGNATURE_ENABLED` μένει false. Ο συγχρονισμός της υπογραφής θέλει και `QUOTES_SYNC_ENABLED` |
+| 15 | `20261218000002_market_prices` | «Τι χρεώνουν οι άλλοι»: `market_price_prefs` (μόνο του τεχνικού, RLS) και `market_price_ranges()` (SECURITY DEFINER, μόνο εύρος με ≥ 5 τεχνικούς) | `market-prices.sql` | ✗ | ✗ | `MARKET_PRICES_ENABLED` μένει false μέχρι νομικό έλεγχο και «ναι» του Άγγελου. Θέλει `QUOTES_SYNC_ENABLED` |
 
 ## Έλεγχος 27/11/2026
 

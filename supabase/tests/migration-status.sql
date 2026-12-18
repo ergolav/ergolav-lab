@@ -38,6 +38,8 @@ select migration, coalesce(applied, false) as applied from (values
     to_regclass('public.clients') is not null),
   ('20261218000001_quote_signatures',
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'quotes'
-            and column_name = 'signature_png'))
+            and column_name = 'signature_png')),
+  ('20261218000002_market_prices',
+    to_regclass('public.market_price_prefs') is not null and to_regprocedure('public.market_price_ranges(text[])') is not null)
 ) as m(migration, applied)
 order by migration;

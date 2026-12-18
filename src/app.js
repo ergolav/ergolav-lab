@@ -28,6 +28,7 @@ import { mountSignaturePad } from './signature-ui.js';
 import { mountClients } from './clients-ui.js';
 import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients } from './clients.js';
 import { syncClients, pendingCount as clientsPending, forgetClientSync } from './clients-sync.js';
+import * as market from './market-prices.js';
 import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
@@ -46,6 +47,8 @@ const DEMO_MODE = FLAGS.DEMO_MODE !== false;
 const SIGNATURE_ENABLED = FLAGS.SIGNATURE_ENABLED === true && !DEMO_MODE;
 // Καρτέλα πελάτη (src/config.js, src/clients-ui.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
 const CLIENTS_ENABLED = FLAGS.CLIENTS_ENABLED === true && !DEMO_MODE;
+// «Τι χρεώνουν οι άλλοι» (src/market-prices.js): μόνο Pro/Max, μόνο με λογαριασμό. ΚΛΕΙΣΤΟ μέχρι το «ναι» του Άγγελου (νομικός έλεγχος).
+const MARKET_PRICES_ENABLED = FLAGS.MARKET_PRICES_ENABLED === true && !DEMO_MODE;
 import { guardStorage, askPersist } from './storage-guard.js';
 import { mountOfflineUi } from './offline-ui.js';
 import { esc } from './html.js';
@@ -99,7 +102,7 @@ function show(id, step){
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id===id));
   // Η «Αναίρεση» αφορά μόνο την οθόνη ελέγχου: σε άλλη οθόνη (π.χ. PDF που ήδη φτιάχτηκε) δεν μένει.
   if(id !== 's-lines') $('toast').hidden = true;
-  if(id === 's-account') techAccount();
+  if(id === 's-account'){ techAccount(); mktAccount(); }
   $('step').textContent = step;
   window.scrollTo({top:0});
   syncBack(id);
@@ -559,6 +562,7 @@ function buildLines(text, warning){
   renderLines();
 }
 function renderLines(){
+  mktWant();
   // Υλικά από υπολογισμό (κόλλα, αρμόστοκος) ακολουθούν την πηγή τους, εκτός αν ο χρήστης έγραψε δική του ποσότητα.
   // Πρόταση που υπήρχε μόνο λόγω της πηγής της (κόλλα για πλακάκια): αν η πηγή σβήστηκε, φεύγει κι αυτή.
   // Αν την είχε κρατήσει ο χρήστης, μένει (με «Ποσότητα 0» θα κλειδώσει, για να την αφαιρέσει ο ίδιος).
@@ -637,6 +641,7 @@ function renderLines(){
         <div class="ln-top"><span class="ln-name">${esc(l.desc || l.name)}</span><span class="ln-sum num">${l.mat > 0 ? eur(matOf(l)) : 'στην εργασία'}</span></div>
         <div class="ln-meta">${l.desc ? `${esc(l.name)} · ` : ''}${esc(l.code)} <button class="linkbtn" data-a="desc-edit">Άλλαξε περιγραφή</button>${l.added ? ` <button class="linkbtn" data-a="remove-line">Σβήσε</button>` : ''}</div>
         ${needsPrice(l) ? `<div class="ask">Δεν είναι στον κατάλογο — βάλε τιμή ή σβήσ' το</div>` : ''}
+        ${mktHtml(l)}
         ${l.ownAt && l.tier === 'custom' && !l.customOpen ? ownHtml(l) : ''}
         ${l.added && l.lab > 0 && !l.customOpen ? `<p class="hint">Εργασία: ${fmtQty(l.qty)} × ${eur(l.lab)} = ${eur(Math.round(l.qty * l.lab))} · μπαίνει στην «Εργασία για όλη τη δουλειά»${LABOR != null ? ' (εκεί έχεις γράψει δικό σου ποσό· δες την πρόταση)' : ''}</p>` : ''}
         ${l.descOpen ? `
@@ -870,9 +875,18 @@ function renderTotals(){
 let SHOWN = null;
 // Ημερομηνία (δεν τυπώνεται στο PDF): ό,τι έδειχνε το «Πότε πας;» όταν έφυγε από την αρχική οθόνη. Κατάσταση: «Πρόχειρη»
 // μέχρι να σταλεί· νέο PDF της ίδιας προσφοράς κρατά την κατάσταση που είχε.
+// Οι γραμμές του PDF. Με MARKET_PRICES_ENABLED και ΔΙΚΗ του εργασία: και το είδος του καταλόγου με την εργασία της γραμμής
+// (για τα ανώνυμα στατιστικά· στο PDF δεν φαίνονται). Χωρίς το flag: ακριβώς όπως πριν.
+function quoteRows(){
+  const lines = okLines(), shares = MARKET_PRICES_ENABLED ? market.laborShares(lines, LABOR) : [];
+  return lines.map((l, i) => {
+    const row = {name: l.desc || l.name, qty: l.qty, unit: l.unit, mat: matOf(l)};
+    return MARKET_PRICES_ENABLED ? market.withLabor(row, shares[i]) : row;
+  });
+}
 function quoteData(){
   return {id: quoteId, no: quoteNo, at: Date.now(), title: TITLE, client: $('client').value.trim(), vatRate, sum: sums(),
-    rows: okLines().map(l => ({name: l.desc || l.name, qty: l.qty, unit: l.unit, mat: matOf(l)})),
+    rows: quoteRows(),
     profile: {name: PROFILE.name, trade: PROFILE.trade, phone: PROFILE.phone, ...(PROFILE.logo && {logo: PROFILE.logo})},
     ...when.value(), status: getQuote(quoteId)?.status ?? 'draft',
     // Η υπογραφή μένει με την προσφορά: αν άλλαξε το περιεχόμενο, το αποτύπωμα δεν ταιριάζει πια → «άκυρη».
@@ -1056,6 +1070,43 @@ function techHtml(l, per){
   return `<div class="refp tech"><div class="refp-top"><span>Μέση τιμή από τεχνικούς</span><span class="num"><b>${eur(st.cents)}</b><small>/${per} χωρίς ΦΠΑ</small></span></div>
     <small class="refp-st">${esc(tech.BAND_TEXT[st.band] || '')}${st.region ? ' · ' + esc(tech.regionName(st.region)) : ''}${when ? ' · τιμή από ' + esc(when) : ''}</small>
     <div class="refp-act">${l.tier === 'custom' && l.mat === st.cents ? '<small>Τη χρησιμοποιείς σε αυτή τη γραμμή.</small>' : '<button class="linkbtn" data-a="tech-use">Βάλ’ αυτή την τιμή</button>'}</div></div>`;
+}
+// ── «Τι χρεώνουν οι άλλοι» (MARKET_PRICES_ENABLED): εύρος εργασίας κάτω από κάθε γραμμή του καταλόγου ──
+// Μόνο συνδεδεμένοι με περιφέρεια· το εύρος το βγάζει η βάση (≥ 5 τεχνικοί). Χωρίς το flag: καμία κλήση, τίποτα δεν φαίνεται.
+var mktCache = null, mktPrefs = null, mktUser = null;   // var: η show()/renderLines() μπορεί να κληθούν πριν από αυτή τη γραμμή
+function mktReady(){
+  const uid = MARKET_PRICES_ENABLED ? authUi?.userId?.() : null;
+  if(!uid) return null;
+  if(uid !== mktUser){ mktUser = uid; mktCache = null; mktPrefs = null; }        // άλλος λογαριασμός: τίποτα από τον προηγούμενο
+  return mktCache ??= market.createMarketPrices({getDb: () => authUi.db(),
+    onUpdate: () => { if($('s-lines').classList.contains('on')) renderLines(); }});
+}
+function mktWant(){ const m = mktReady(); if(m && online()) m.want(LINES.filter(l => !l.added).map(l => l.id)); }
+function mktHtml(l){
+  const r = !l.added && mktReady()?.get(l.id);
+  return r ? `<p class="hint mkt">${esc(market.rangeText(r, l.unit))}</p>` : '';
+}
+async function mktAccount(){
+  const box = $('mktBox');
+  box.hidden = !mktReady();
+  if(box.hidden) return;
+  const sel = $('mktRegion');
+  if(sel.options.length === 1) for(const [code, name] of market.REGIONS) sel.add(new Option(name, code));
+  $('mktText').textContent = market.PREFS_TEXT;
+  const paint = p => { $('mktOn').checked = p.participate; sel.value = p.region || '';
+    $('mktStatus').textContent = p.region ? '' : 'Διάλεξε περιφέρεια για να βλέπεις τις τιμές της περιοχής σου.'; };
+  paint(mktPrefs ?? market.DEFAULT_PREFS);
+  try { const db = await authUi.db(); if(db){ mktPrefs = await market.loadPrefs(db); paint(mktPrefs); } } catch {}
+  const save = async () => {
+    const next = {participate: $('mktOn').checked, region: sel.value || null};
+    $('mktStatus').textContent = 'Αποθήκευση…';
+    try {
+      const db = await authUi.db(); if(!db) throw new Error('offline');
+      mktPrefs = await market.savePrefs(db, next); mktCache?.forget(); paint(mktPrefs);
+      $('mktStatus').textContent = next.participate ? 'Αποθηκεύτηκε.' : 'Αποθηκεύτηκε. Η εργασία σου δεν μετράει πια στα στατιστικά.';
+    } catch { paint(mktPrefs ?? market.DEFAULT_PREFS); $('mktStatus').textContent = 'Δεν έγινε: χρειάζεται σήμα και σύνδεση.'; }
+  };
+  $('mktOn').onchange = save; sel.onchange = save;
 }
 function techAccount(){
   const box = $('techBox');

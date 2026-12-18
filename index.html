@@ -484,6 +484,22 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .demo-basic #when,.demo-basic #historyOpen,.demo-basic #statsOpen,.demo-basic #calViews,.demo-basic #calMonth,.demo-basic #calStats,
 .demo-basic #startNav,.demo-basic #s-history,.demo-basic #histBack,
 .demo-basic #anEntry,.demo-basic .installation-entry,.demo-basic #pfRules,.demo-basic #rulesOpen,.demo-basic #s-analysis,
+.demo-basic #clientSug,.demo-basic #clientMore,.demo-basic #todayBox,.demo-basic #clientsOpenRow,.demo-basic #s-clients,.demo-basic #s-client,
+.demo-basic #clientCardOpen{display:none!important}
+/* Καρτέλα πελάτη (CLIENTS_ENABLED) */
+.client-sug{margin-top:6px;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.client-sug .sug{display:block;width:100%;text-align:left;padding:12px 16px;font-size:15px;line-height:1.35;min-height:44px;border-bottom:1px solid var(--line)}
+.client-sug .sug:last-child{border-bottom:none}
+.client-more .field{margin-top:10px}
+.field textarea{width:100%;border:none;background:none;font:inherit;color:var(--ink);font-size:16px;resize:vertical}
+.field textarea:focus{outline:none}
+.today .today-job{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.today .today-job:first-child{border-top:none;margin-top:6px;padding-top:0}
+.nav-row{display:flex;gap:8px;margin-top:8px}
+.nav-btn{flex:1;text-align:center;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center}
+.client-row,.today .q-open,#cQuotes .q-open{width:100%}
+#cCall{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
+#s-client .primary{margin-top:16px}
 .demo-basic #signEntry,.demo-basic #signPad{display:none!important}
 /* Υπογραφή πελάτη (SIGNATURE_ENABLED) */
 .sign-pad{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;flex-direction:column;gap:10px;
@@ -854,6 +870,12 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
         <label for="client">Πελάτης</label>
         <input id="client" value="" placeholder="Όνομα πελάτη, περιοχή" autocomplete="off">
       </div>
+      <!-- Καρτέλα πελάτη (CLIENTS_ENABLED, μόνο Pro/Max): προτάσεις από τους πελάτες σου, τηλέφωνο, διεύθυνση. src/clients-ui.js -->
+      <div class="client-sug" id="clientSug" role="listbox" aria-label="Οι πελάτες σου" hidden></div>
+      <div class="client-more" id="clientMore" hidden>
+        <div class="field"><label for="clientPhone">Τηλέφωνο πελάτη</label><input id="clientPhone" type="tel" inputmode="tel" autocomplete="off" maxlength="30"></div>
+        <div class="field"><label for="clientAddress">Διεύθυνση</label><input id="clientAddress" autocomplete="off" maxlength="200" placeholder="Οδός και αριθμός"></div>
+      </div>
       <div class="when" id="when"></div>
       <div class="mic-wrap">
         <button class="mic" id="mic" aria-label="Ξεκίνα να μιλάς">
@@ -862,10 +884,13 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
         <div class="mic-hint">Πάτα και μίλα</div>
         <div class="mic-note" id="micNote">π.χ. «δώδεκα μέτρα σωλήνα, μια λεκάνη κρεμαστή και δέκα τετραγωνικά πλακάκι λευκό»</div>
       </div>
+      <!-- «Σήμερα» (CLIENTS_ENABLED): οι σημερινές δουλειές με διεύθυνση και πλοήγηση. src/clients-ui.js -->
+      <div class="card today" id="todayBox" hidden></div>
       <!-- Κάτω από το μικρόφωνο: το ημερολόγιο (μήνας) και οι προσφορές (λίστα) — ίδια οθόνη, άλλη προβολή. -->
       <div class="start-nav" id="startNav" hidden>
         <button class="ghost" id="historyOpen">📅 Ημερολόγιο</button><button class="ghost" id="quotesOpen">📋 Προσφορές</button>
       </div>
+      <div class="alt" id="clientsOpenRow" hidden><button class="ghost" id="clientsOpen" type="button">👥 Πελάτες</button></div>
       <div class="alt" id="productCatalogRow" hidden><button class="ghost" id="productCatalogOpen" type="button" hidden>Κατάλογος προϊόντων</button></div>
       <div class="alt"><button class="ghost" id="statsOpen">📊 Στατιστικά επιχείρησης</button></div>
       <div class="alt"><button class="ghost" id="installApp" type="button" hidden>📲 Βάλ’ το στην αρχική οθόνη</button></div>
@@ -918,6 +943,30 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
       <div class="alt" id="calNewWrap" style="margin-top:22px"><button class="ghost" id="histNew">Νέα προσφορά</button></div>
     </section>
 
+    <!-- ΠΕΛΑΤΕΣ (CLIENTS_ENABLED): λίστα και καρτέλα. Κώδικας: src/clients-ui.js -->
+    <section class="screen" id="s-clients">
+      <h1>Πελάτες</h1>
+      <div class="field"><label for="clientsSearch">Αναζήτηση</label>
+        <input id="clientsSearch" type="search" maxlength="120" placeholder="Όνομα, περιοχή ή τηλέφωνο" autocomplete="off"></div>
+      <div class="quotes clients-list" id="clientsList"></div>
+      <p class="privacy" id="clientsEmpty" hidden>Δεν έχεις ακόμα πελάτες. Μπαίνουν μόνοι τους όταν φτιάχνεις προσφορά.</p>
+    </section>
+    <section class="screen" id="s-client">
+      <h1 id="cTitle">Πελάτης</h1>
+      <div class="row-alt"><a class="ghost" id="cCall" href="#" hidden>📞 Κλήση</a></div>
+      <div id="cNav"></div>
+      <div class="field"><label for="cName">Όνομα</label><input id="cName" autocomplete="off"></div>
+      <div class="field"><label for="cPhone">Τηλέφωνο</label><input id="cPhone" type="tel" inputmode="tel" autocomplete="off"></div>
+      <div class="field"><label for="cAddress">Διεύθυνση</label><input id="cAddress" autocomplete="off" placeholder="Οδός και αριθμός"></div>
+      <div class="field"><label for="cArea">Περιοχή</label><input id="cArea" autocomplete="off" placeholder="π.χ. Χαλάνδρι"></div>
+      <div class="field"><label for="cNotes">Σημειώσεις</label><textarea id="cNotes" rows="3"></textarea></div>
+      <p class="privacy" id="cMsg" role="status" hidden></p>
+      <button class="primary" id="cSave" type="button">Αποθήκευση</button>
+      <h2 class="cal-gh">Προσφορές και δουλειές</h2>
+      <div class="quotes" id="cQuotes"></div>
+      <div class="alt" style="margin-top:22px"><button class="linkbtn danger" id="cDel" type="button">Σβήσε τον πελάτη</button></div>
+    </section>
+
     <!-- 2 LISTEN -->
     <section class="screen" id="s-listen">
       <div class="wave" id="wave" aria-hidden="true"></div>
@@ -967,6 +1016,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
     <!-- 4 PDF -->
     <section class="screen" id="s-pdf">
       <button class="linkbtn" id="histBack" hidden>← Ημερολόγιο</button>
+      <button class="linkbtn" id="clientCardOpen" type="button" hidden>👤 Καρτέλα πελάτη</button>
       <h1 id="pdfTitle">Έτοιμη για τον πελάτη</h1>
       <p class="lede">Έτσι θα τη δει ο πελάτης στο κινητό του.</p>
       <div class="pdf" id="pdf"></div>

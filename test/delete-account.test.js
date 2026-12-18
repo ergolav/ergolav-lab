@@ -37,12 +37,12 @@ test('διαγραφή: σβήνει ΜΟΝΟ τον χρήστη του JWT, π
   assert.deepEqual(admin.log.removed, [`logos:${A}/logo-1.jpg`, `logos:${A}/logo-2.png`]);
 });
 
-test('διαγραφή: σβήνει και τις προσφορές (quotes) και τις ρυθμίσεις του (user_settings) — ΜΟΝΟ του ίδιου χρήστη, πριν από τον λογαριασμό', async () => {
+test('διαγραφή: σβήνει τις προσφορές (quotes), τις ρυθμίσεις του (user_settings) και τους πελάτες του (clients) — ΜΟΝΟ του ίδιου χρήστη, πριν από τον λογαριασμό', async () => {
   const admin = fakeAdmin();
   const res = await handleAt(req({headers: {Authorization: `Bearer ${FRESH}`}, body: JSON.stringify({user_id: 'άλλος'})}), admin);
   assert.equal(res.status, 200);
-  assert.deepEqual(admin.log.quotes, [`quotes:user_id=${A}`, `user_settings:user_id=${A}`]);
-  assert.deepEqual(admin.log.order, ['files', 'quotes', 'user_settings', 'forget_tech_prices', 'user']);
+  assert.deepEqual(admin.log.quotes, [`quotes:user_id=${A}`, `user_settings:user_id=${A}`, `clients:user_id=${A}`]);
+  assert.deepEqual(admin.log.order, ['files', 'quotes', 'user_settings', 'clients', 'forget_tech_prices', 'user']);
 });
 
 test('ρυθμίσεις που δεν σβήνονται → 500 και ο λογαριασμός ΔΕΝ σβήνεται', async () => {

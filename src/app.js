@@ -25,6 +25,9 @@ import { mountAccount } from './account-ui.js';
 import { mountProductCatalog } from './product-catalog-ui.js';
 import { makeSignature, signatureState, acceptanceHtml, signedWhen } from './signature.js';
 import { mountSignaturePad } from './signature-ui.js';
+import { mountClients } from './clients-ui.js';
+import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients } from './clients.js';
+import { syncClients, pendingCount as clientsPending, forgetClientSync } from './clients-sync.js';
 import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
@@ -41,6 +44,8 @@ const FLAGS = flagsFor(TEAM);
 const DEMO_MODE = FLAGS.DEMO_MODE !== false;
 // Υπογραφή πελάτη (src/config.js, src/signature.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
 const SIGNATURE_ENABLED = FLAGS.SIGNATURE_ENABLED === true && !DEMO_MODE;
+// Καρτέλα πελάτη (src/config.js, src/clients-ui.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
+const CLIENTS_ENABLED = FLAGS.CLIENTS_ENABLED === true && !DEMO_MODE;
 import { guardStorage, askPersist } from './storage-guard.js';
 import { mountOfflineUi } from './offline-ui.js';
 import { esc } from './html.js';
@@ -313,7 +318,7 @@ if(!micSupported) $('micNote').textContent = 'Ο browser σου δεν έχει 
 const when = DEMO_MODE
   ? {value: () => ({scheduled_date: null, scheduled_time: null, duration_days: 1}), refresh(){}}
   : mountWhen($('when'));
-document.addEventListener('visibilitychange', () => { if(!document.hidden) when.refresh(); });
+document.addEventListener('visibilitychange', () => { if(!document.hidden){ when.refresh(); clientsUi?.renderToday(); } });
 setInterval(() => when.refresh(), 30000);
 
 // Πρώτη φορά (δεν υπάρχουν αποθηκευμένα στοιχεία): «Τα στοιχεία σου» πριν από το μικρόφωνο. Μετά, ποτέ ξανά.
@@ -935,7 +940,8 @@ function buildPdf(){
   // Χωρίς στοιχεία επιχείρησης δεν βγαίνει PDF: πρώτα η φόρμα, μετά το PDF.
   if(!PROFILE) return openProfile(buildPdf);
   if(quoteNo == null){ quoteNo = takeQuoteNo(); quoteId = newId(); }
-  SHOWN = quoteData();
+  // Καρτέλα πελάτη: ο πελάτης της προσφοράς (νέος, αν δεν υπάρχει) και τα στοιχεία του μπαίνουν στην προσφορά.
+  SHOWN = {...quoteData(), ...(clientsUi?.commit() ?? {})};
   SHOWN.unsaved = !saveQuote(SHOWN);
   if(!SHOWN.unsaved) quoteSync?.changed(quoteId);   // ανεβαίνει στον λογαριασμό στο παρασκήνιο
   if(!SHOWN.unsaved) askPersist();           // μία φορά: «μη σβήνεις τα δεδομένα» (docs/offline.md)
@@ -943,6 +949,7 @@ function buildPdf(){
   pdfMode(false);
   renderPdf(SHOWN);
   preparePdf();
+  clientsUi?.refresh();
 }
 // Προσφορά από το ιστορικό: ίδιο PDF (ίδιος αριθμός, ημερομηνία, στοιχεία), για να το ξαναδεί ή να το ξαναστείλει.
 // Η «Ανάλυση εργασιών με AI» αφορά την προσφορά που φτιάχνεται τώρα, γι' αυτό εδώ δεν εμφανίζεται.
@@ -961,6 +968,8 @@ function openSaved(key){
 }
 function pdfMode(fromHistory){
   $('histBack').hidden = !fromHistory;
+  // Καρτέλα πελάτη: από την προσφορά στον πελάτη της (μόνο αν υπάρχει ακόμα στη συσκευή).
+  $('clientCardOpen').hidden = !clientsUi || !getClient(SHOWN?.client_id);
   $('pdfTitle').textContent = fromHistory ? `Προσφορά Αρ. ${SHOWN.no}` : 'Έτοιμη για τον πελάτη';
   document.querySelector('#s-pdf .installation-entry').hidden = fromHistory || !AI_ANALYSIS_ENABLED;
   // Η ανάλυση εργασιών βγαίνει από τις γραμμές της προσφοράς που φτιάχνεται τώρα (το ιστορικό κρατά μόνο το PDF).
@@ -1140,12 +1149,26 @@ const syncHistoryButton = () => {
   $('startNav').hidden = !n;
   $('quotesOpen').textContent = `📋 Προσφορές (${n})`;
 };
-const calendar = mountCalendar({show, cta, onOpen: key => { $('histBack').textContent = calendar.view === 'list' ? '← Προσφορές' : '← Ημερολόγιο'; openSaved(key); }, onNew: () => fresh(),
-  onChange: () => { syncHistoryButton(); quoteSync?.changed(); }});
+// histReturn: πού γυρίζει το «←» του PDF (ημερολόγιο, ή η καρτέλα πελάτη από όπου άνοιξε).
+let histReturn = null;
+const calendar = mountCalendar({show, cta, onOpen: key => { histReturn = null; $('histBack').textContent = calendar.view === 'list' ? '← Προσφορές' : '← Ημερολόγιο'; openSaved(key); }, onNew: () => fresh(),
+  onChange: () => { syncHistoryButton(); quoteSync?.changed(); clientsUi?.refresh(); }});
 $('historyOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'month'}); };
 $('quotesOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'list'}); };
 $('statsOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'stats'}); };
-$('histBack').onclick = () => calendar.open({reset: false});     // πίσω εκεί που ήταν (μήνας, μέρα, προβολή)
+$('histBack').onclick = () => histReturn ? histReturn() : calendar.open({reset: false});     // πίσω εκεί που ήταν (μήνας, μέρα, προβολή)
+// ─── Καρτέλα πελάτη (CLIENTS_ENABLED, μόνο Pro/Max): με το flag κλειστό δεν στήνεται τίποτα ───
+const clientsUi = CLIENTS_ENABLED ? mountClients({show, cta, quotes: () => listQuotes(), home: () => toStart(),
+  onChange: () => quoteSync?.changed(),
+  onOpenQuote: key => {
+    const back = document.querySelector('.screen.on')?.id === 's-client' ? 'card' : 'home';
+    const id = SHOWN?.client_id;
+    openSaved(key);
+    const cid = SHOWN?.client_id ?? id;
+    histReturn = back === 'card' && cid ? () => clientsUi.openCard(cid) : () => toStart();
+    $('histBack').textContent = back === 'card' ? '← Πελάτης' : '← Αρχική';
+  }}) : null;
+$('clientCardOpen').onclick = () => { const id = SHOWN?.client_id, from = SHOWN; if(id) clientsUi?.openCard(id, () => from?.fromHistory ? openSaved(from.id ?? from.no) : (show('s-pdf', 'Προεπισκόπηση'), pdfMode(false), renderPdf(SHOWN), quoteCta())); };
 $('histNew').onclick = () => fresh();
 syncHistoryButton();
 
@@ -1276,9 +1299,9 @@ const account = authUi = mountAccount({show, cta, here: returnHere, home: () => 
   // Κάθε κλήση στη βάση (συγχρονισμοί, τιμές, κατάλογος) περνά από εδώ: ποτέ δεδομένα άλλου λογαριασμού προς τα πάνω.
   onDb: uid => { if(QUOTES_SYNC_ENABLED) ownDevice(uid); },
   quotes: QUOTES_SYNC_ENABLED ? {
-    pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) : 0); },
+    pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) + (CLIENTS_ENABLED ? clientsPending(uid) : 0) : 0); },
     flush: () => syncAccount({full: true}),
-    wipe: uid => { wipeAccountData(uid); refreshAccountData(); },
+    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } refreshAccountData(); },
   } : null,
   onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); teamRecheck(); },
   onProfileChange: () => {
@@ -1301,10 +1324,15 @@ function teamRecheck(){
 function viewerChanged(){
   if(!authUi?.enabled) return;
   const uid = authUi.userId?.() ?? storedSession()?.user?.id ?? null;
-  if(uid) claimUnowned(uid);
+  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); }
   syncHistoryButton();
+  clientsUi?.refresh();
 }
-if(account.enabled){ setViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); viewerChanged(); }
+if(account.enabled){
+  setViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
+  if(CLIENTS_ENABLED) setClientViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
+  viewerChanged();
+}
 
 // ─── Συγχρονισμός προσφορών (Φάση 3, μόνο με QUOTES_SYNC_ENABLED· docs/sync.md) ───
 // Η οθόνη διαβάζει πάντα το localStorage· εδώ μόνο το παρασκήνιο: στο άνοιγμα, όταν γυρίσει το σήμα, όταν ο τεχνίτης
@@ -1316,6 +1344,7 @@ function refreshAccountData(){
   renderBrand();
   syncHistoryButton();
   syncRulesButton();
+  clientsUi?.refresh();
 }
 function ownDevice(uid){ if(uid && claimDevice(uid) === 'reset') refreshAccountData(); }
 
@@ -1330,7 +1359,10 @@ quoteSync = QUOTES_SYNC_ENABLED && account.enabled ? createQuoteSync({
   },
   onError: syncFailed('quotes'),
   signatureColumns: SIGNATURE_ENABLED,      // η υπογραφή στις δικές της στήλες (μόνο ο ιδιοκτήτης, RLS του quotes)
+  // Καρτέλα πελάτη: οι πελάτες ανεβαίνουν ΠΡΙΝ από τις προσφορές τους, και η προσφορά κρατά τον πελάτη της (client_id).
+  before: CLIENTS_ENABLED ? db => syncClients(db) : null, clientColumn: CLIENTS_ENABLED,
   onPulled: () => {
+    clientsUi?.refresh();
     syncHistoryButton();
     if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false});
   },
@@ -1380,12 +1412,13 @@ $('productCatalogOpen').onclick = () => {
   cta(null);
   if(!authLocked) void productCatalog.open();
 };
-function toStart(){ show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); }
+function toStart(){ show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
 function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
   if(signPad && !$('signPad').hidden) return signPad.close();     // ανοιχτό πεδίο υπογραφής: κλείνει, τίποτα άλλο
   if(account.back()) return;      // οθόνες λογαριασμού
+  if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη
   if(cur === 's-listen'){
     const t = (mic.listening ? await mic.stop() : transcript.textContent || '').trim();
     // Πάντα στην αρχική με το μικρόφωνο — όχι ξανά στον έλεγχο. Αν έχει ήδη βγει PDF (έχει αριθμό, ίσως και στάλθηκε),

@@ -45,6 +45,9 @@ psql=("$bin/psql" -h "$dir" -p "$port" -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${psql[@]}" -f "$here/../migrations/20261203000000_user_settings.sql"
 "${psql[@]}" -f "$here/../migrations/20261203000000_user_settings.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/settings-rls.sql" | tail -1
+"${psql[@]}" -f "$here/../migrations/20261218000000_clients.sql"
+"${psql[@]}" -f "$here/../migrations/20261218000000_clients.sql"   # ξανατρέξιμο
+"${psql[@]}" -t -A -f "$here/clients-rls.sql" | tail -1
 "${psql[@]}" -f "$here/../migrations/20261218000001_quote_signatures.sql"
 "${psql[@]}" -f "$here/../migrations/20261218000001_quote_signatures.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/signatures-rls.sql" | tail -1

@@ -34,6 +34,8 @@ select migration, coalesce(applied, false) as applied from (values
           and obj_description('public.price_runs'::regclass, 'pg_class') = 'RLS χωρίς policies σκόπιμα: μόνο service_role' end),
   ('20261203000000_user_settings',
     to_regclass('public.user_settings') is not null),
+  ('20261218000000_clients',
+    to_regclass('public.clients') is not null),
   ('20261218000001_quote_signatures',
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'quotes'
             and column_name = 'signature_png'))

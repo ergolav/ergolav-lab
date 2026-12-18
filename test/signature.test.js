@@ -39,7 +39,7 @@ test('flag: SIGNATURE_ENABLED κλειστό, μόνο μέσω FLAGS, ΠΟΤΕ 
   assert.doesNotMatch(app, /CONFIG\.SIGNATURE_ENABLED/);
   assert.match(app, /const signPad = SIGNATURE_ENABLED \? mountSignaturePad\(/);
   const html = read('index.html');
-  const hidden = html.match(/(\.demo-basic[^{}]+)\{\s*display:\s*none\s*!important\s*\}/)[1].split(',').map(x => x.trim());
+  const hidden = [...html.matchAll(/([^{}]*\.demo-basic[^{}]+)\{\s*display:\s*none\s*!important\s*\}/g)].flatMap(m => m[1].split(',').map(x => x.trim()));
   for(const id of ['signEntry', 'signPad']){ assert.ok(hidden.includes(`.demo-basic #${id}`), id); assert.match(html, new RegExp(`id="${id}"[^>]*hidden`), id); }
 });
 
@@ -170,4 +170,23 @@ test('migration: στήλες στο quotes (ίδιο RLS), όλα μαζί ή �
   assert.match(sql, /\^data:image\/png;base64,/);
   assert.doesNotMatch(sql, /storage\.|grant /i, 'κανένα νέο δικαίωμα, κανένα δημόσιο αρχείο');
   assert.match(read('supabase/tests/run-local.sh'), /signatures-rls\.sql/);
+});
+
+test('συγχρονισμός: καρτέλα πελάτη + υπογραφή μαζί — καθένα στη στήλη του, τίποτα από τα δύο μέσα στο data', async () => {
+  const C = '11111111-1111-4111-8111-111111111111';
+  h.saveQuote({...signed(), client_id: C});
+  const db = fakeDb();
+  await qs.syncQuotes({client: db.client, userId: A}, {signatureColumns: true, clientColumn: true});
+  const row = db.log.upsert[0][0];
+  assert.equal(row.client_id, C);
+  assert.equal(row.signature_png, PNG);
+  assert.ok(!('client_id' in row.data) && !('signature' in row.data));
+  assert.match(db.log.select[0], /client_id,signature_png/);
+  // μόνο το ένα από τα δύο: το άλλο μένει μέσα στο data, όπως πριν
+  env(); who = A; h.saveQuote({...signed(), client_id: C});
+  const one = fakeDb();
+  await qs.syncQuotes({client: one.client, userId: A}, {clientColumn: true});
+  assert.equal(one.log.upsert[0][0].client_id, C);
+  assert.equal(one.log.upsert[0][0].data.signature.png, PNG);
+  assert.ok(!('signature_png' in one.log.upsert[0][0]));
 });

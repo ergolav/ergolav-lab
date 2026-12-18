@@ -65,12 +65,14 @@ export const pendingCount = uid => { const p = pending(uid); return p.quotes.len
  */
 // signatureColumns (SIGNATURE_ENABLED, migration 20261218000001_quote_signatures): η υπογραφή ανεβαίνει στις στήλες
 // signature_png, signed_name, signed_at, signed_hash (όχι μέσα στο data) και κατεβαίνει από εκεί. Χωρίς αυτό: όπως πριν.
+// clientColumn (CLIENTS_ENABLED, migration 20261218000000_clients): ο πελάτης της προσφοράς ανεβαίνει στη στήλη client_id
+// (όχι μέσα στο data) και κατεβαίνει από εκεί. Χωρίς αυτό: ακριβώς όπως πριν (ούτε η στήλη δεν ζητιέται).
 const SIG_COLS = 'signature_png,signed_name,signed_at,signed_hash';
 const sigOf = r => r?.signature_png ? {png: r.signature_png, name: r.signed_name, at: Date.parse(r.signed_at), hash: r.signed_hash} : undefined;
 const sigRow = s => ({signature_png: s?.png ?? null, signed_name: s?.name ?? null, signed_at: s ? iso(s.at) : null, signed_hash: s?.hash ?? null});
-export async function syncQuotes({client, userId}, {signatureColumns = false} = {}){
+export async function syncQuotes({client, userId}, {signatureColumns = false, clientColumn = false} = {}){
   const out = {pulled: 0, pushed: 0, deleted: 0};
-  const cols = 'id,data,updated_at,deleted_at,synced_at' + (signatureColumns ? ',' + SIG_COLS : '');
+  const cols = 'id,data,updated_at,deleted_at,synced_at' + (clientColumn ? ',client_id' : '') + (signatureColumns ? ',' + SIG_COLS : '');
   // ── pull ──
   const st = userState(userId);
   for(let guard = 0; guard < 100; guard++){
@@ -79,7 +81,8 @@ export async function syncQuotes({client, userId}, {signatureColumns = false} = 
     if(error) throw error;
     const rows = Array.isArray(data) ? data : [];
     const remote = rows.map(r => ({id: r?.id, updated: Date.parse(r?.updated_at),
-      data: signatureColumns && r?.data && typeof r.data === 'object' ? {...r.data, signature: sigOf(r)} : r?.data,
+      data: r?.data && typeof r.data === 'object' && (clientColumn || signatureColumns)
+        ? {...r.data, ...(clientColumn && {client_id: r.client_id ?? undefined}), ...(signatureColumns && {signature: sigOf(r)})} : r?.data,
       deleted: r?.deleted_at ? Date.parse(r.deleted_at) || 1 : null}));
     const r = applyRemote(remote);
     if(!r.ok) throw new Error('local write failed');
@@ -100,11 +103,12 @@ export async function syncQuotes({client, userId}, {signatureColumns = false} = 
   // ── push ──
   const {quotes, deleted} = pending(userId);
   const rows = [
-    ...quotes.map(q => { const {signature, ...data} = payload(q);
-      return {id: q.id, user_id: userId, data: signatureColumns ? data : payload(q), updated_at: iso(stamp(q)), deleted_at: null,
-        ...(signatureColumns && sigRow(signature)), _at: stamp(q)}; }),
+    ...quotes.map(q => { const {client_id, signature, ...rest} = payload(q);
+      const data = {...rest, ...(!clientColumn && client_id !== undefined && {client_id}), ...(!signatureColumns && signature !== undefined && {signature})};
+      return {id: q.id, user_id: userId, data, updated_at: iso(stamp(q)), deleted_at: null,
+        ...(clientColumn && {client_id: client_id ?? null}), ...(signatureColumns && sigRow(signature)), _at: stamp(q)}; }),
     ...deleted.map(d => ({id: d.id, user_id: userId, data: null, updated_at: iso(d.at), deleted_at: iso(d.at),
-      ...(signatureColumns && sigRow(null)), _at: d.at, _del: true})),
+      ...(clientColumn && {client_id: null}), ...(signatureColumns && sigRow(null)), _at: d.at, _del: true})),
   ];
   for(let i = 0; i < rows.length; i += CHUNK){
     const part = rows.slice(i, i + CHUNK);
@@ -145,7 +149,8 @@ const withTimeout = (p, ms) => { let t; return Promise.race([p, new Promise((_, 
  * onPulled(): ήρθαν αλλαγές (η οθόνη ξαναζωγραφίζει).
  */
 // onError(e): ο γύρος απέτυχε ΜΕ σύνδεση (σφάλμα βάσης/δικτύου, όχι «χωρίς σήμα»)· για το monitoring.
-export function createQuoteSync({getDb, userId = () => null, onState = () => {}, onPulled = () => {}, onError = () => {}, delayMs = 1500, timeoutMs = SYNC_TIMEOUT_MS, signatureColumns = false} = {}){
+// before(db): ό,τι πρέπει να ανέβει πριν από τις προσφορές (οι πελάτες τους, CLIENTS_ENABLED)· clientColumn, signatureColumns: βλ. syncQuotes.
+export function createQuoteSync({getDb, userId = () => null, onState = () => {}, onPulled = () => {}, onError = () => {}, delayMs = 1500, timeoutMs = SYNC_TIMEOUT_MS, before = null, clientColumn = false, signatureColumns = false} = {}){
   let running = null, again = false, timer = 0, state = '';
   const set = s => { if(s !== state){ state = s; try { onState(s); } catch {} } };
   const settle = () => { const uid = userId(); set(!uid ? 'off' : pendingCount(uid) ? 'waiting' : 'ok'); };
@@ -157,7 +162,7 @@ export function createQuoteSync({getDb, userId = () => null, onState = () => {},
       try { db = await getDb?.(); } catch {}
       if(!db){ settle(); return null; }
       try {
-        const r = await withTimeout(syncQuotes(db, {signatureColumns}), timeoutMs);
+        const r = await withTimeout((async () => { if(before) await before(db); return syncQuotes(db, {clientColumn, signatureColumns}); })(), timeoutMs);
         if(r.pulled) try { onPulled(r); } catch {}
         return r;
       } catch(e) { try { onError(e); } catch {} return null; }

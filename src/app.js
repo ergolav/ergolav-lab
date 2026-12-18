@@ -16,13 +16,15 @@ import { tiers, priceKey, history, remember, ageLabel, isStale, ageDays, loadAll
 import { registerCustom, migrateCustom, refFor, refStatus, offersFor, createPriceSync, priceDate, ownPrice, CHECK_DAYS } from './price-watch.js';
 import { loadProfile, saveProfile, initials, takeQuoteNo, getLogo } from './profile.js';
 import { fitImage } from './image.js';
-import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned } from './history.js';
+import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned, signQuote } from './history.js';
 import { createQuoteSync } from './sync.js';
 import { createSettingsSync, claimDevice, wipeAccountData, pendingCount as settingsPending, loadVat, saveVat, SYNCED_KEYS } from './settings-sync.js';
 import { mountWhen } from './when-ui.js';
 import { mountCalendar } from './calendar-ui.js';
 import { mountAccount } from './account-ui.js';
 import { mountProductCatalog } from './product-catalog-ui.js';
+import { makeSignature, signatureState, acceptanceHtml, signedWhen } from './signature.js';
+import { mountSignaturePad } from './signature-ui.js';
 import { mountClients } from './clients-ui.js';
 import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients } from './clients.js';
 import { syncClients, pendingCount as clientsPending, forgetClientSync } from './clients-sync.js';
@@ -41,6 +43,8 @@ const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.use
 const FLAGS = flagsFor(TEAM);
 // Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
 const DEMO_MODE = FLAGS.DEMO_MODE !== false;
+// Υπογραφή πελάτη (src/config.js, src/signature.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
+const SIGNATURE_ENABLED = FLAGS.SIGNATURE_ENABLED === true && !DEMO_MODE;
 // Καρτέλα πελάτη (src/config.js, src/clients-ui.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
 const CLIENTS_ENABLED = FLAGS.CLIENTS_ENABLED === true && !DEMO_MODE;
 // «Τι χρεώνουν οι άλλοι» (src/market-prices.js): μόνο Pro/Max, μόνο με λογαριασμό. ΚΛΕΙΣΤΟ μέχρι το «ναι» του Άγγελου (νομικός έλεγχος).
@@ -884,7 +888,9 @@ function quoteData(){
   return {id: quoteId, no: quoteNo, at: Date.now(), title: TITLE, client: $('client').value.trim(), vatRate, sum: sums(),
     rows: quoteRows(),
     profile: {name: PROFILE.name, trade: PROFILE.trade, phone: PROFILE.phone, ...(PROFILE.logo && {logo: PROFILE.logo})},
-    ...when.value(), status: getQuote(quoteId)?.status ?? 'draft'};
+    ...when.value(), status: getQuote(quoteId)?.status ?? 'draft',
+    // Η υπογραφή μένει με την προσφορά: αν άλλαξε το περιεχόμενο, το αποτύπωμα δεν ταιριάζει πια → «άκυρη».
+    ...(SIGNATURE_ENABLED && getQuote(quoteId)?.signature && {signature: getQuote(quoteId).signature})};
 }
 // Κεφαλίδα του PDF (λογότυπο, στοιχεία, αριθμός, ημερομηνία): ίδια στην προσφορά και στην ανάλυση εργασιών.
 function pdfHead(q){
@@ -913,8 +919,33 @@ function renderPdf(q){
       <div><span>ΦΠΑ ${q.vatRate}%</span><span>${eur(s.vat)}</span></div>
       <div class="g"><span>Σύνολο</span><span>${eur(s.total)}</span></div>
     </div>
-    <p class="foot">Η προσφορά ισχύει για 15 ημέρες. Περιλαμβάνει υλικά και εργασία τοποθέτησης.</p>`;
+    <p class="foot">Η προσφορά ισχύει για 15 ημέρες. Περιλαμβάνει υλικά και εργασία τοποθέτησης.</p>
+    ${SIGNATURE_ENABLED ? acceptanceHtml(q, eur) : ''}`;
+  syncSign();
 }
+// ─── Υπογραφή πελάτη (SIGNATURE_ENABLED): κάρτα κάτω από την προεπισκόπηση + πεδίο πλήρους οθόνης ───
+const signPad = SIGNATURE_ENABLED ? mountSignaturePad({onSave: ({png, name}) => {
+  const r = makeSignature(SHOWN, {png, name});
+  if(r.error) return r.error;
+  if(SHOWN.unsaved || !signQuote(SHOWN.id ?? SHOWN.no, r.signature)) return 'Δεν αποθηκεύτηκε σε αυτή τη συσκευή.';
+  SHOWN.signature = r.signature;
+  quoteSync?.changed(SHOWN.id);
+  renderPdf(SHOWN);
+  preparePdf();                       // το PDF ξαναφτιάχνεται με την «Αποδοχή»
+}}) : null;
+function syncSign(){
+  const box = $('signEntry');
+  box.hidden = !signPad || !SHOWN;
+  if(box.hidden) return;
+  const st = signatureState(SHOWN), s = SHOWN.signature;
+  $('signState').innerHTML = SHOWN.unsaved ? 'Η προσφορά δεν αποθηκεύτηκε σε αυτή τη συσκευή· δεν μπορεί να υπογραφεί.'
+    : st === 'valid' ? `Υπέγραψε: <b>${esc(s.name)}</b>, ${esc(signedWhen(s.at))}. Μπαίνει στο PDF («Αποδοχή»).`
+    : st === 'changed' ? `<span class="bad">Υπογραφή άκυρη – η προσφορά άλλαξε.</span> Χρειάζεται νέα υπογραφή.`
+    : 'Ο πελάτης υπογράφει στο κινητό σου ότι αποδέχεται την προσφορά.';
+  $('signOpen').disabled = !!SHOWN.unsaved;
+  $('signOpen').textContent = st ? '✍️ Νέα υπογραφή πελάτη' : '✍️ Υπογραφή πελάτη';
+}
+$('signOpen').onclick = () => { if(signPad && SHOWN && !SHOWN.unsaved) signPad.open(SHOWN, eur); };
 // Νέα προσφορά → PDF, και μπαίνει (ή ενημερώνεται, ίδιος αριθμός) στο ιστορικό.
 function buildPdf(){
   companionFile=null;shareSelection=[];
@@ -1378,6 +1409,7 @@ quoteSync = QUOTES_SYNC_ENABLED && account.enabled ? createQuoteSync({
     el.textContent = st === 'ok' ? '✓ Συγχρονίστηκε' : 'Θα συγχρονιστεί όταν έχεις σήμα';
   },
   onError: syncFailed('quotes'),
+  signatureColumns: SIGNATURE_ENABLED,      // η υπογραφή στις δικές της στήλες (μόνο ο ιδιοκτήτης, RLS του quotes)
   // Καρτέλα πελάτη: οι πελάτες ανεβαίνουν ΠΡΙΝ από τις προσφορές τους, και η προσφορά κρατά τον πελάτη της (client_id).
   before: CLIENTS_ENABLED ? db => syncClients(db) : null, clientColumn: CLIENTS_ENABLED,
   onPulled: () => {
@@ -1435,6 +1467,7 @@ function toStart(){ show('s-start', 'Νέα προσφορά'); cta(null); when.
 function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
+  if(signPad && !$('signPad').hidden) return signPad.close();     // ανοιχτό πεδίο υπογραφής: κλείνει, τίποτα άλλο
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη
   if(cur === 's-listen'){

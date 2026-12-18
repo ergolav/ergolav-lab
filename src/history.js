@@ -7,6 +7,7 @@
 // μπορεί να επαναληφθεί. updated = πότε άλλαξε τελευταία (ms), για «η νεότερη αλλαγή κερδίζει». Οι συναρτήσεις που
 // δέχονται «κλειδί» παίρνουν id (string) ή no (αριθμό· για ό,τι δεν έχει ακόμα id).
 import { athensDate, isDate, isTime, isDays } from './dates.js';
+import { cleanSignature } from './signature.js';
 
 export const STORE = 'ergolav.quotes';
 export const MAX_QUOTES = 500;      // οι παλαιότερες φεύγουν πρώτες
@@ -75,7 +76,7 @@ export function clean(q){
     no: q.no, at: q.at, title: str(q.title), client: str(q.client), rows,
     sum: {mat: s.mat, lab: s.lab, net: s.net, vat: s.vat, total: s.total}, vatRate: q.vatRate,
     profile: {name: str(p.name, 80), trade: str(p.trade, 80), phone: str(p.phone, 30), ...(/^[0-9a-f]{8}$/.test(p.logo) && {logo: p.logo})},
-    ...cleanSchedule(q), ...cleanClient(q)};
+    ...cleanSchedule(q), ...cleanClient(q), ...(cleanSignature(q.signature) && {signature: cleanSignature(q.signature)})};
 }
 
 // Όπως είναι αποθηκευμένες (καθαρισμένες), η νεότερη πρώτη.
@@ -134,9 +135,12 @@ export function removeOwned(uid){
 
 /** Όλες οι προσφορές που βλέπει ο συνδεδεμένος, η νεότερη πρώτη. Κάθε μία έχει ημερομηνία: όσες δεν πέρασαν ακόμα
  *  μετάπτωση (π.χ. δεν χώρεσε το αντίγραφο) φαίνονται στη μέρα δημιουργίας τους, όπως θα τις έβαζε η μετάπτωση. */
-export function listQuotes(){
+function seenBy(){
   const uid = viewer(), o = uid === undefined ? null : owners();
-  const seen = !o ? () => true : q => (q.id && o[q.id] || null) === uid;
+  return !o ? () => true : q => (q.id && o[q.id] || null) === uid;
+}
+export function listQuotes(){
+  const seen = seenBy();
   return stored().filter(seen).map(q => has(q, 'scheduled_date') ? q : {...q, ...fromCreated(q)});
 }
 
@@ -164,6 +168,18 @@ export function saveQuote(q, now = Date.now()){
   const ok = write([c, ...list.filter(x => x.id !== c.id && !(c.id && same(x)) && !(prev && x === prev))].sort((a, b) => b.no - a.no));
   if(ok) claimIds([c.id], viewer());             // νέα προσφορά: ανήκει σε όποιον είναι συνδεδεμένος
   return ok;
+}
+
+/** Υπογραφή πελάτη (SIGNATURE_ENABLED, src/signature.js): μπαίνει στην προσφορά χωρίς να αλλάξει τίποτα άλλο.
+ *  Νέα υπογραφή αντικαθιστά την παλιά (π.χ. την «άκυρη – η προσφορά άλλαξε»). false αν δεν υπάρχει ή δεν αποθηκεύτηκε. */
+export function signQuote(key, signature, now = Date.now()){
+  const seen = seenBy(), m = match(key);
+  const list = stored(), i = list.findIndex(q => m(q) && seen(q)), sig = cleanSignature(signature);   // μόνο δική του
+  if(i < 0 || !sig) return false;
+  const c = clean({...list[i], signature: sig, updated: after(list[i].updated ?? list[i].at, now)});
+  if(!c) return false;
+  list[i] = c;
+  return write(list);
 }
 
 /** Σβήνει από τη συσκευή· ο λογαριασμός το μαθαίνει στον επόμενο συγχρονισμό (deleted_at). */

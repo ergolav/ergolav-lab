@@ -67,6 +67,11 @@ export const CLIENTS_ENABLED = false;
 // ανταλλαγή πληροφοριών τιμών). true μόνο αφού: τρέξει η 20261218000002_market_prices.sql (dev, μετά prod), είναι ανοιχτό
 // το QUOTES_SYNC_ENABLED, μπει στο Απόρρητο, και αναπτυχθεί η νέα delete-account. Μόνο Pro/Max, ποτέ στο demo.
 export const MARKET_PRICES_ENABLED = false;
+// Υπογραφή πελάτη (src/signature.js): «Υπογραφή πελάτη» στην προσφορά, υπογραφή με το δάχτυλο, ενότητα «Αποδοχή» στο PDF,
+// «άκυρη – η προσφορά άλλαξε» αν αλλάξει μετά. Μόνο Pro/Max: στο demo (DEMO_MODE) δεν φαίνεται. false: τίποτα δεν φαίνεται.
+// Η υπογραφή μένει στη συσκευή· ανεβαίνει στον λογαριασμό ΜΟΝΟ με QUOTES_SYNC_ENABLED ΚΑΙ αφού τρέξει η migration
+// 20261218000001_quote_signatures.sql (dev, μετά prod). Πριν: ενημέρωση του Απορρήτου (υπογραφές πελατών).
+export const SIGNATURE_ENABLED = false;
 // Εσωτερική έκδοση «max» (ergolav.app/max/, docs/max.md). Στο repo ΠΑΝΤΑ false· το tools/build-pages.mjs το κάνει true
 // μόνο στο αντίγραφο του /max/. Εκεί: η ομάδα (TEAM_EMAIL_HASHES) βλέπει την εφαρμογή με τους διακόπτες του MAX_FLAGS
 // και τη μπάρα «Εσωτερική έκδοση»· όλοι οι άλλοι ακριβώς ό,τι και στο /app/. Στο /app/ δεν αλλάζει τίποτα.

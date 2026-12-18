@@ -27,11 +27,16 @@ import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
+import { isTeam, flagsFor } from './team.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
+// Εσωτερική έκδοση /max/ (docs/max.md, src/team.js): η ομάδα βλέπει τους διακόπτες του MAX_FLAGS. Αποφασίζεται στο
+// άνοιγμα από την αποθηκευμένη συνεδρία· στη σύνδεση/αποσύνδεση η σελίδα ξαναφορτώνει. Στο /app/ πάντα false.
+const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.user?.email);
+const FLAGS = flagsFor(TEAM);
 // Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
-const DEMO_MODE = CONFIG.DEMO_MODE !== false;
+const DEMO_MODE = FLAGS.DEMO_MODE !== false;
 import { guardStorage, askPersist } from './storage-guard.js';
 import { mountOfflineUi } from './offline-ui.js';
 import { esc } from './html.js';
@@ -1236,7 +1241,7 @@ syncRulesButton();
 const account = authUi = mountAccount({show, cta, here: returnHere, home: () => toStart(), busy: () => mic.listening,
   needProfile: () => openProfile(null),
   // Η συσκευή περνά στον λογαριασμό που συνδέθηκε ΠΡΙΝ από τον έλεγχο των στοιχείων: αν τα τοπικά ήταν άλλου, σβήνονται.
-  onLogin: () => { if(QUOTES_SYNC_ENABLED) ownDevice(account.userId?.()); viewerChanged(); offlineUi.iosHint(); syncAccount(); },
+  onLogin: () => { if(QUOTES_SYNC_ENABLED) ownDevice(account.userId?.()); viewerChanged(); offlineUi.iosHint(); syncAccount(); teamRecheck(); },
   // Κάθε κλήση στη βάση (συγχρονισμοί, τιμές, κατάλογος) περνά από εδώ: ποτέ δεδομένα άλλου λογαριασμού προς τα πάνω.
   onDb: uid => { if(QUOTES_SYNC_ENABLED) ownDevice(uid); },
   quotes: QUOTES_SYNC_ENABLED ? {
@@ -1244,13 +1249,19 @@ const account = authUi = mountAccount({show, cta, here: returnHere, home: () => 
     flush: () => syncAccount({full: true}),
     wipe: uid => { wipeAccountData(uid); refreshAccountData(); },
   } : null,
-  onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); },
+  onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); teamRecheck(); },
   onProfileChange: () => {
     PROFILE = loadProfile();
     renderBrand();
     // Πρώτο άνοιγμα σε νέο κινητό: η φόρμα στοιχείων δεν χρειάζεται πια.
     if(document.querySelector('.screen.on')?.id === 's-profile' && PROFILE && !profileBack) toStart();
   }});
+
+// /max/: άλλαξε ο λογαριασμός (σύνδεση, αποσύνδεση) και μαζί το αν είναι της ομάδας → ξαναφόρτωμα με τους σωστούς διακόπτες.
+function teamRecheck(){
+  if(CONFIG.INTERNAL_BUILD !== true) return;
+  isTeam(storedSession()?.user?.email).then(t => { if(t !== TEAM) location.reload(); });
+}
 
 // ─── Κοινή συσκευή (εύρημα H4): κάθε λογαριασμός βλέπει μόνο τις δικές του προσφορές ───
 // Ο συνδεδεμένος: από τη βιβλιοθήκη, ή (στο άνοιγμα, πριν φορτώσει) από την αποθηκευμένη συνεδρία. Όσες προσφορές δεν
@@ -1325,6 +1336,11 @@ if(quoteSync){
 const productCatalog = PRODUCT_CATALOG_ENABLED ? mountProductCatalog({screen: $('s-product-catalog'), db: () => authUi?.db() ?? null}) : null;
 $('productCatalogRow').hidden = $('productCatalogOpen').hidden = !productCatalog;
 $('demoBar').hidden = !DEMO_MODE;
+// Εσωτερική έκδοση /max/ (docs/max.md): η ίδια μπάρα, με άλλο κείμενο, για να ξέρουμε πάντα σε ποια έκδοση είμαστε.
+if(TEAM){
+  $('demoBar').textContent = '🔧 Εσωτερική έκδοση (max): μόνο για την ομάδα';
+  $('demoBar').hidden = false;
+}
 document.documentElement.classList.toggle('demo-basic', DEMO_MODE);
 $('productCatalogOpen').onclick = () => {
   if(!productCatalog) return;

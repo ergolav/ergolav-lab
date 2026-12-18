@@ -1,0 +1,28 @@
+// Η ομάδα στην εσωτερική έκδοση /max/ (docs/max.md). Τα email ΔΕΝ γράφονται πουθενά: μόνο το SHA-256 του
+// «ergolav-team-v1:<email με μικρά, χωρίς κενά>» στο CONFIG.TEAM_EMAIL_HASHES (φτιάχνεται με το tools/team-hash.mjs).
+// Δεν είναι κλειδαριά ασφαλείας: τα δεδομένα τα προστατεύει η Supabase (RLS). Αποφασίζει μόνο ποιες οθόνες φαίνονται.
+import * as CONFIG from './config.js';
+
+export const TEAM_SALT = 'ergolav-team-v1:';
+export const normEmail = e => String(e || '').trim().toLowerCase();
+
+/** SHA-256 (hex) του email, ίδιο στον browser και στο Node (crypto.subtle). '' για κενό email. */
+export async function emailHash(email){
+  const e = normEmail(email);
+  if(!e) return '';
+  const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(TEAM_SALT + e));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** true μόνο στο /max/ (INTERNAL_BUILD) και για email της ομάδας. Ποτέ σφάλμα: σε αμφιβολία, false (= demo). */
+export async function isTeam(email, cfg = CONFIG){
+  try {
+    if(cfg.INTERNAL_BUILD !== true) return false;
+    const list = Array.isArray(cfg.TEAM_EMAIL_HASHES) ? cfg.TEAM_EMAIL_HASHES : [];
+    const h = await emailHash(email);
+    return !!h && list.includes(h);
+  } catch { return false; }
+}
+
+/** Οι διακόπτες που ισχύουν: για την ομάδα, το config με από πάνω το MAX_FLAGS· για όλους τους άλλους, το config. */
+export const flagsFor = (team, cfg = CONFIG) => team ? {...cfg, ...(cfg.MAX_FLAGS || {})} : cfg;

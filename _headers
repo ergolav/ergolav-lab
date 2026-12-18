@@ -8,11 +8,23 @@
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(self), microphone=(self), geolocation=()
 
+# Η εσωτερική έκδοση (docs/max.md): ίδιοι κανόνες με το /app/.
+/max/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=()
+
 # Service worker και σελίδα: πάντα έλεγχος για νέα έκδοση (το GitHub Pages δεν διαβάζει αυτό το αρχείο· εκεί αρκεί το
 # updateViaCache:'none' του src/offline.js). Βλ. docs/offline.md.
 /app/sw.js
   Cache-Control: no-cache
 /app/index.html
+  Cache-Control: no-cache
+/max/sw.js
+  Cache-Control: no-cache
+/max/index.html
   Cache-Control: no-cache
 
 # Το site (landing/): ίδια CSP με το <meta> του landing/index.html, και ο φρουρός του παλιού service worker χωρίς cache.

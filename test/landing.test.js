@@ -108,7 +108,7 @@ test('build: το site στη ρίζα, η εφαρμογή στο app/, τίπ�
   const out = build({out: fs.mkdtempSync(path.join(os.tmpdir(), 'ergolav-pages-')), version: 'abcdef1'});
   try {
     const ls = d => fs.readdirSync(path.join(out, d)).sort();
-    assert.deepEqual(ls('.'), ['.nojekyll', 'CNAME', '_headers', 'app', 'fonts', 'go.js', 'index.html', 'landing.js',
+    assert.deepEqual(ls('.'), ['.nojekyll', 'CNAME', '_headers', 'app', 'fonts', 'go.js', 'index.html', 'landing.js', 'max',
       'og-image.png', 'robots.txt', 'sitemap.xml', 'sw.js']);
     assert.deepEqual(ls('app'), [...APP_FILES].sort());
     assert.equal(fs.readFileSync(path.join(out, 'CNAME'), 'utf8').trim(), 'ergolav.app');
@@ -187,7 +187,7 @@ test('demo: «Δοκιμαστική έκδοση» φαίνεται από τη
   assert.equal(CONFIG.DEMO_MODE, true);
   assert.match(read('index.html'), /<div class="topbar demo" id="demoBar" role="note">Δοκιμαστική έκδοση: οι τιμές είναι ενδεικτικές<\/div>/);
   const app = read('src/app.js');
-  assert.match(app, /const DEMO_MODE = CONFIG\.DEMO_MODE !== false;/);
+  assert.match(app, /const DEMO_MODE = FLAGS\.DEMO_MODE !== false;/);   // FLAGS = CONFIG εκτός από την ομάδα στο /max/ (test/max.test.js)
   assert.match(app, /\$\('demoBar'\)\.hidden = !DEMO_MODE;/);
   assert.match(app, /\$\{r\.id && !DEMO_MODE \? '<button class="linkbtn" data-a="ref-more"/);
   assert.equal((app.match(/data-a="ref-more"/g) || []).length, 2, 'το κουμπί υπάρχει μόνο σε αυτό το σημείο (+ querySelector)');

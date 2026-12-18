@@ -9,7 +9,7 @@
 // - Νέα έκδοση: περιμένει μέχρι να πατήσει ο τεχνίτης «Ανανέωση» (μήνυμα 'skipWaiting' από το src/offline.js).
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '251c1d025ace';
+const VERSION = '3921049a0195';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/ergolav-logo.jpg',
@@ -65,7 +65,10 @@ const FILES = [
   'src/rewrite-client.js',
   'src/service-client.js',
   'src/settings-sync.js',
+  'src/sha256.js',
   'src/share.js',
+  'src/signature-ui.js',
+  'src/signature.js',
   'src/similar.js',
   'src/statistics.js',
   'src/storage-guard.js',

@@ -55,6 +55,16 @@ export const PRODUCT_CATALOG_ENABLED = false;
 // πάνω σε κάθε οθόνη, και ΚΑΝΕΝΑ όνομα καταστήματος στην εφαρμογή (κρύβεται η «Σύγκριση» τιμών, που δείχνει κατάστημα
 // και σύνδεσμο ανά προϊόν). false μόνο όταν βγει η κανονική έκδοση και έχουμε άδειες από τα καταστήματα.
 export const DEMO_MODE = true;
+// Εσωτερική έκδοση «max» (ergolav.app/max/, docs/max.md). Στο repo ΠΑΝΤΑ false· το tools/build-pages.mjs το κάνει true
+// μόνο στο αντίγραφο του /max/. Εκεί: η ομάδα (TEAM_EMAIL_HASHES) βλέπει την εφαρμογή με τους διακόπτες του MAX_FLAGS
+// και τη μπάρα «Εσωτερική έκδοση»· όλοι οι άλλοι ακριβώς ό,τι και στο /app/. Στο /app/ δεν αλλάζει τίποτα.
+export const INTERNAL_BUILD = false;
+// Τα «αποτυπώματα» (SHA-256) των email της ομάδας: `node tools/team-hash.mjs`. ΠΟΤΕ email σε καθαρό κείμενο εδώ.
+export const TEAM_EMAIL_HASHES = [];
+// Οι διακόπτες που αλλάζουν ΜΟΝΟ για την ομάδα στο /max/. Νέο feature: κλειστό (false) πιο πάνω, ανοιχτό (true) εδώ.
+// ΠΟΤΕ εδώ διακόπτης που θέλει migration στη Supabase (QUOTES_SYNC_ENABLED, TECH_PRICES_ENABLED) ή άδειες καταστημάτων
+// (PRODUCT_CATALOG_ENABLED): το /max/ μιλά με την ΙΔΙΑ Supabase. Το test/max.test.js το ελέγχει.
+export const MAX_FLAGS = {DEMO_MODE: false};
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.
 export const SENTRY_DSN = '';

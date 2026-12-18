@@ -1,4 +1,5 @@
-# Δημοσίευση στο GitHub Pages: το site στο https://ergolav.app/ και η εφαρμογή στο https://ergolav.app/app/
+# Δημοσίευση στο GitHub Pages: το site στο https://ergolav.app/, η εφαρμογή στο https://ergolav.app/app/ και η εσωτερική
+# έκδοση στο https://ergolav.app/max/ (πλήρης μόνο για την ομάδα, docs/max.md)
 # (πριν από το custom domain: https://ergolav.github.io/ergolav-lab/ και …/app/). Βλ. docs/launch.md, «Demo launch».
 # Μία φορά: Settings → Pages → Build and deployment → Source: «GitHub Actions».
 name: Deploy to GitHub Pages

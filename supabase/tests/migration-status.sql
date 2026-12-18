@@ -33,6 +33,8 @@ select migration, coalesce(applied, false) as applied from (values
           and not has_function_privilege('authenticated', 'public.handle_new_user()', 'EXECUTE')
           and obj_description('public.price_runs'::regclass, 'pg_class') = 'RLS χωρίς policies σκόπιμα: μόνο service_role' end),
   ('20261203000000_user_settings',
-    to_regclass('public.user_settings') is not null)
+    to_regclass('public.user_settings') is not null),
+  ('20261218000000_clients',
+    to_regclass('public.clients') is not null)
 ) as m(migration, applied)
 order by migration;

@@ -41,6 +41,7 @@
 | 10 | `20261127000000_product_catalog_prices_report_read` | Ανάγνωση των προηγούμενων τιμών από την εβδομαδιαία εργασία | `product-catalog-prices-rls.sql` | ✓ | ✓ | Μετά την 9 |
 | 11 | `20261201000000_definer_grants` | SECURITY DEFINER: `handle_new_user` χωρίς εκτέλεση από το API· `has_password`, `bump_missing_item` μόνο authenticated· σχόλια στους πίνακες μόνο για service_role | `definer-grants.sql` | ✓ | ✓ | Security Advisor 1/12. Dev και prod 1/12: DEFINER GRANTS OK· έφυγαν οι 2 προειδοποιήσεις του `handle_new_user`, μένουν μόνο «authenticated can execute» για `has_password` και `bump_missing_item` (σκόπιμα) |
 | 12 | `20261203000000_user_settings` | Ρυθμίσεις και μνήμη του τεχνίτη στον λογαριασμό (ΦΠΑ, μνήμη τιμών, εκδοχές αναλύσεων, κανόνες ύφους, ανάλυση ανά προσφορά) | `settings-rls.sql` | ✗ | ✗ | Συγχρονισμός σε όλες τις συσκευές (`docs/sync-audit.md`). Πρώτα dev (Φίλιππος), μετά prod |
+| 13 | `20261218000000_clients` | Καρτέλα πελάτη: πίνακας `clients` (μόνο του τεχνικού, RLS), `quotes.client_id` χωρίς σύνδεση με πελάτη άλλου, καθάρισμα σβησμένων σε 30 μέρες | `clients-rls.sql` | ✗ | ✗ | `CLIENTS_ENABLED` μένει false. Ο συγχρονισμός πελατών θέλει και `QUOTES_SYNC_ENABLED` |
 
 ## Έλεγχος 27/11/2026
 

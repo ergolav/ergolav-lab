@@ -50,6 +50,14 @@ function fromCreated(q){
   return Object.fromEntries(Object.entries(add).filter(([k]) => !has(q, k)));
 }
 
+// Καρτέλα πελάτη (CLIENTS_ENABLED, src/clients.js): ο πελάτης της προσφοράς, τηλέφωνο και διεύθυνση. Μόνο όσα υπάρχουν:
+// προσφορά χωρίς αυτά (παλιά, ή με το flag κλειστό) μένει ακριβώς όπως ήταν.
+function cleanClient(q){
+  return {...(typeof q.client_id === 'string' && UUID.test(q.client_id) && {client_id: q.client_id}),
+    ...(str(q.client_phone, 30) && {client_phone: str(q.client_phone, 30)}),
+    ...(str(q.client_address, 200) && {client_address: str(q.client_address, 200)})};
+}
+
 /** Καθαρισμένη εγγραφή ή null αν δεν στέκει (ποτέ μισή προσφορά στο ιστορικό). Χρησιμοποιείται και για ό,τι
  *  έρχεται από τον λογαριασμό (μη αξιόπιστο). */
 export function clean(q){
@@ -65,7 +73,7 @@ export function clean(q){
     no: q.no, at: q.at, title: str(q.title), client: str(q.client), rows,
     sum: {mat: s.mat, lab: s.lab, net: s.net, vat: s.vat, total: s.total}, vatRate: q.vatRate,
     profile: {name: str(p.name, 80), trade: str(p.trade, 80), phone: str(p.phone, 30), ...(/^[0-9a-f]{8}$/.test(p.logo) && {logo: p.logo})},
-    ...cleanSchedule(q)};
+    ...cleanSchedule(q), ...cleanClient(q)};
 }
 
 // Όπως είναι αποθηκευμένες (καθαρισμένες), η νεότερη πρώτη.

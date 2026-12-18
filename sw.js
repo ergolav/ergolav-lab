@@ -9,7 +9,7 @@
 // - Νέα έκδοση: περιμένει μέχρι να πατήσει ο τεχνίτης «Ανανέωση» (μήνυμα 'skipWaiting' από το src/offline.js).
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '251c1d025ace';
+const VERSION = '19c5e01fa4ad';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/ergolav-logo.jpg',
@@ -40,6 +40,9 @@ const FILES = [
   'src/cases-data.js',
   'src/catalog-tasks.js',
   'src/catalog.js',
+  'src/clients-sync.js',
+  'src/clients-ui.js',
+  'src/clients.js',
   'src/config.js',
   'src/dates.js',
   'src/history.js',
@@ -73,6 +76,7 @@ const FILES = [
   'src/tasks.js',
   'src/team.js',
   'src/tech-prices.js',
+  'src/today.js',
   'src/turnstile.js',
   'src/when-ui.js',
   'vendor/anthropic-sdk-0.129.0.mjs',

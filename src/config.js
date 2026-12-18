@@ -85,7 +85,9 @@ export const TEAM_EMAIL_HASHES = [
 // Οι διακόπτες που αλλάζουν ΜΟΝΟ για την ομάδα στο /max/. Νέο feature: κλειστό (false) πιο πάνω, ανοιχτό (true) εδώ.
 // ΠΟΤΕ εδώ διακόπτης που θέλει migration στη Supabase (QUOTES_SYNC_ENABLED, TECH_PRICES_ENABLED) ή άδειες καταστημάτων
 // (PRODUCT_CATALOG_ENABLED): το /max/ μιλά με την ΙΔΙΑ Supabase. Το test/max.test.js το ελέγχει.
-export const MAX_FLAGS = {DEMO_MODE: false};
+// Καρτέλα πελάτη και υπογραφή (απόφαση Άγγελου, 18/12): χωρίς QUOTES_SYNC_ENABLED μένουν ΜΟΝΟ στη συσκευή, δεν μιλούν με
+// τη Supabase, άρα δεν θέλουν migration. Το MARKET_PRICES_ENABLED ΟΧΙ: θέλει migration (και νομικό έλεγχο).
+export const MAX_FLAGS = {DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true};
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.
 export const SENTRY_DSN = '';

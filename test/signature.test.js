@@ -33,7 +33,7 @@ afterEach(() => h.setViewer(null));
 
 test('flag: SIGNATURE_ENABLED κλειστό, μόνο μέσω FLAGS, ΠΟΤΕ στο demo', () => {
   assert.equal(CONFIG.SIGNATURE_ENABLED, false);
-  assert.ok(!('SIGNATURE_ENABLED' in CONFIG.MAX_FLAGS));
+  assert.equal(CONFIG.MAX_FLAGS.SIGNATURE_ENABLED, true, 'μόνο η ομάδα στο /max/ (απόφαση Άγγελου)');
   const app = read('src/app.js');
   assert.match(app, /const SIGNATURE_ENABLED = FLAGS\.SIGNATURE_ENABLED === true && !DEMO_MODE;/);
   assert.doesNotMatch(app, /CONFIG\.SIGNATURE_ENABLED/);

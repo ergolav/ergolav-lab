@@ -60,7 +60,11 @@ export const DEMO_MODE = true;
 // και τη μπάρα «Εσωτερική έκδοση»· όλοι οι άλλοι ακριβώς ό,τι και στο /app/. Στο /app/ δεν αλλάζει τίποτα.
 export const INTERNAL_BUILD = false;
 // Τα «αποτυπώματα» (SHA-256) των email της ομάδας: `node tools/team-hash.mjs`. ΠΟΤΕ email σε καθαρό κείμενο εδώ.
-export const TEAM_EMAIL_HASHES = [];
+export const TEAM_EMAIL_HASHES = [
+  'fd8269c301a2afa75750634437ae3d7e6a7211b5979e6a1d7f9cbe002a0f08e1',
+  'e1b65c2fcbfdc5791950d642819126f8094568df0f6b39739a8bb7cd421bec53',
+  '4cc1de7ab75f71a1521033a56ca0f12e233e0b1c757fadd688aca3cc98824605',
+];
 // Οι διακόπτες που αλλάζουν ΜΟΝΟ για την ομάδα στο /max/. Νέο feature: κλειστό (false) πιο πάνω, ανοιχτό (true) εδώ.
 // ΠΟΤΕ εδώ διακόπτης που θέλει migration στη Supabase (QUOTES_SYNC_ENABLED, TECH_PRICES_ENABLED) ή άδειες καταστημάτων
 // (PRODUCT_CATALOG_ENABLED): το /max/ μιλά με την ΙΔΙΑ Supabase. Το test/max.test.js το ελέγχει.

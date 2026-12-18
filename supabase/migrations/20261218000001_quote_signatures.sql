@@ -21,3 +21,15 @@ alter table public.quotes add constraint quotes_signature_shape check (
       and length(signature_png) <= 40000 and signature_png ~ '^data:image/png;base64,[A-Za-z0-9+/]+={0,2}$'
       and length(btrim(signed_name)) between 1 and 120
       and signed_hash ~ '^[0-9a-f]{64}$'));
+
+-- Σβήσιμο προσφοράς = σβήσιμο υπογραφής, και από συσκευή που δεν στέλνει τις στήλες (π.χ. με το flag κλειστό ξανά):
+-- αλλιώς ο έλεγχος πιο πάνω θα απέρριπτε το σβήσιμο.
+create or replace function public.quotes_drop_signature() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.deleted_at is not null then
+    new.signature_png := null; new.signed_name := null; new.signed_at := null; new.signed_hash := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists quotes_drop_signature on public.quotes;
+create trigger quotes_drop_signature before insert or update on public.quotes for each row execute function public.quotes_drop_signature();

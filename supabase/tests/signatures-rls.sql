@@ -71,19 +71,14 @@ exception when insufficient_privilege then null;
 end $$;
 reset role;
 
--- ── Ως Α: σβησμένη προσφορά = χωρίς υπογραφή ──
+-- ── Ως Α: σβησμένη προσφορά = χωρίς υπογραφή (το trigger τη σβήνει, και αν η συσκευή δεν στείλει τις στήλες) ──
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000d1","role":"authenticated"}', true);
 set local role authenticated;
 do $$ declare r record; begin
-  begin
-    update public.quotes set deleted_at = now(), data = null, updated_at = now() + interval '3 hours' where id = 'dddddddd-0000-4000-8000-0000000000a1';
-    raise exception 'FAIL: σβησμένη προσφορά κράτησε την υπογραφή';
-  exception when check_violation then null;
-  end;
-  update public.quotes set deleted_at = now(), data = null, signature_png = null, signed_name = null, signed_at = null, signed_hash = null,
-    updated_at = now() + interval '3 hours' where id = 'dddddddd-0000-4000-8000-0000000000a1';
-  select deleted_at, signature_png into r from public.quotes where id = 'dddddddd-0000-4000-8000-0000000000a1';
-  if r.deleted_at is null or r.signature_png is not null then raise exception 'FAIL: το σβήσιμο δεν έγινε σωστά'; end if;
+  update public.quotes set deleted_at = now(), data = null, updated_at = now() + interval '3 hours' where id = 'dddddddd-0000-4000-8000-0000000000a1';
+  select deleted_at, signature_png, signed_name, signed_at, signed_hash into r from public.quotes where id = 'dddddddd-0000-4000-8000-0000000000a1';
+  if r.deleted_at is null then raise exception 'FAIL: το σβήσιμο δεν έγινε'; end if;
+  if coalesce(r.signature_png, r.signed_name, r.signed_hash, r.signed_at::text) is not null then raise exception 'FAIL: σβησμένη προσφορά κράτησε την υπογραφή'; end if;
 end $$;
 reset role;
 

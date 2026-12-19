@@ -54,6 +54,10 @@ psql=("$bin/psql" -h "$dir" -p "$port" -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${psql[@]}" -f "$here/../migrations/20261218000001_quote_signatures.sql"
 "${psql[@]}" -f "$here/../migrations/20261218000001_quote_signatures.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/signatures-rls.sql" | tail -1
+"${psql[@]}" -f "$here/../migrations/20261219000000_client_locations.sql"
+"${psql[@]}" -f "$here/../migrations/20261219000000_client_locations.sql"   # ξανατρέξιμο
+"${psql[@]}" -t -A -f "$here/locations-rls.sql" | tail -1
+"${psql[@]}" -t -A -f "$here/definer-grants.sql" | tail -1   # και για τις νέες SECURITY DEFINER
 # Όλες οι migrations εφαρμοσμένες: το migration-status.sql (που τρέχει και σε dev/prod) πρέπει να δώσει μόνο true.
 status="$("${psql[@]}" -t -A -F '|' -f "$here/migration-status.sql")"
 if grep -q '|f$' <<<"$status"; then echo "FAIL: migration-status"; grep '|f$' <<<"$status"; exit 1; fi

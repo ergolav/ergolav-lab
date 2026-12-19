@@ -75,7 +75,8 @@ test('PDF: η ενότητα «Αποδοχή» έχει την υπογραφή
   const app = read('src/app.js');
   const render = app.slice(app.indexOf('function renderPdf(q){'), app.indexOf('// ─── Υπογραφή πελάτη'));
   assert.match(render, /\$\('pdf'\)\.innerHTML = `/);
-  assert.match(render, /\$\{SIGNATURE_ENABLED \? acceptanceHtml\(q, eur\) : ''\}`;/);
+  // κάτω δεξιά (η υπογραφή/σφραγίδα του τεχνικού κάτω αριστερά: test/pdf-parts.test.js)
+  assert.match(render, /\$\{SIGNATURE_ENABLED \? signsHtml\(\{stamp: getStamp\(\), techName: q\.profile\.name, acceptance: acceptanceHtml\(q, eur\)\}\) : ''\}`;/);
   // Μετά την αποθήκευση το PDF ξαναφτιάχνεται.
   assert.match(app, /renderPdf\(SHOWN\);\s*preparePdf\(\);\s*\/\/ το PDF ξαναφτιάχνεται με την «Αποδοχή»/);
 });

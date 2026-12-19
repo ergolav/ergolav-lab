@@ -75,12 +75,12 @@ export function mountSignaturePad({onSave}){
   };
 
   return {
-    /** Ανοίγει για την προσφορά q. eur: μορφή ποσού της εφαρμογής. */
-    open(q, eur){
+    /** Ανοίγει για την προσφορά q. eur: μορφή ποσού της εφαρμογής. name: έτοιμο όνομα (ο πελάτης της προσφοράς). */
+    open(q, eur, {name = ''} = {}){
       box = q;
       strokes = []; cur = null;
       $('signText').textContent = acceptText(q, eur);
-      $('signName').value = '';
+      $('signName').value = name;
       $('signErr').hidden = true;
       pad.hidden = false;
       document.documentElement.classList.add('sign-open');

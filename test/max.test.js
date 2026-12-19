@@ -27,7 +27,9 @@ test('MAX_FLAGS: μόνο υπαρκτοί διακόπτες, ποτέ όσοι
     'SUPABASE_ANON_KEY', 'INTERNAL_BUILD', 'TEAM_EMAIL_HASHES', 'MARKET_PRICES_ENABLED']) assert.ok(!(name in CONFIG.MAX_FLAGS), name);
   for(const name of Object.keys(CONFIG.MAX_FLAGS)) assert.ok(name in CONFIG, name);
   // Καρτέλα πελάτη/υπογραφή στο /max/ ΜΟΝΟ όσο ο συγχρονισμός είναι κλειστός (αλλιώς θα ζητούσαν στήλες/πίνακες στη βάση).
-  if(CONFIG.MAX_FLAGS.CLIENTS_ENABLED || CONFIG.MAX_FLAGS.SIGNATURE_ENABLED) assert.equal(CONFIG.QUOTES_SYNC_ENABLED, false);
+  if(CONFIG.MAX_FLAGS.CLIENTS_ENABLED || CONFIG.MAX_FLAGS.SIGNATURE_ENABLED || CONFIG.MAX_FLAGS.MAP_ENABLED) assert.equal(CONFIG.QUOTES_SYNC_ENABLED, false);
+  // Ο χάρτης θέλει την καρτέλα πελάτη (οι τοποθεσίες ανήκουν σε πελάτη).
+  if(CONFIG.MAX_FLAGS.MAP_ENABLED) assert.equal(CONFIG.MAX_FLAGS.CLIENTS_ENABLED, true);
 });
 
 test('team.js: αποτύπωμα ανεξάρτητο από κεφαλαία/κενά· ομάδα μόνο στο /max/ και μόνο για τη λίστα', async () => {

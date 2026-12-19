@@ -19,6 +19,12 @@ export const EXCLUDE = new Map([
   ['src/material-prices.json', 'τιμές λιστών υλικών: μόνο με MATERIALS_V2_ENABLED (αλλιώς δεν το ζητά η εφαρμογή)'],
   ['src/product-catalog.json.gz', 'πλήρης κατάλογος (~3,3 MB): ποτέ στο precache. Μόνο με PRODUCT_CATALOG_ENABLED, και τότε στο άνοιγμα της οθόνης'],
   ['src/material-keys.json', 'αντιστοίχιση γραμμής → παραλλαγή: μόνο με TECH_PRICES_ENABLED (αλλιώς δεν το ζητά η εφαρμογή)'],
+  // Χάρτης (MAP_ENABLED): ΤΙΠΟΤΑ στο precache — με το flag κλειστό δεν κατεβαίνει ούτε η βιβλιοθήκη· με ανοιχτό φορτώνεται
+  // όταν ανοίξει ο χάρτης (θέλει έτσι κι αλλιώς σήμα για τα tiles, που ΠΟΤΕ δεν μπαίνουν στην cache).
+  ['vendor/leaflet-1.9.4/leaflet.js', 'Leaflet: μόνο με MAP_ENABLED, όταν ανοίξει ο χάρτης'],
+  ['vendor/leaflet-1.9.4/leaflet.css', 'Leaflet: μόνο με MAP_ENABLED, όταν ανοίξει ο χάρτης'],
+  ['vendor/leaflet-1.9.4/LICENSE', 'άδεια του Leaflet (BSD-2)'],
+  ['src/map-ui.js', 'χάρτης: μόνο με MAP_ENABLED, όταν ανοίξει ο χάρτης'],
 ]);
 const NOT_APP = new Set(['.nojekyll', '_headers', 'sw.js']);
 export const BEGIN = '// <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.';

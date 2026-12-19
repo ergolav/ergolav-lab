@@ -55,6 +55,7 @@ function fromCreated(q){
 // προσφορά χωρίς αυτά (παλιά, ή με το flag κλειστό) μένει ακριβώς όπως ήταν.
 function cleanClient(q){
   return {...(typeof q.client_id === 'string' && UUID.test(q.client_id) && {client_id: q.client_id}),
+    ...(typeof q.location_id === 'string' && UUID.test(q.location_id) && {location_id: q.location_id}),
     ...(str(q.client_phone, 30) && {client_phone: str(q.client_phone, 30)}),
     ...(str(q.client_address, 200) && {client_address: str(q.client_address, 200)})};
 }

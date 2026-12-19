@@ -26,7 +26,16 @@ import { mountProductCatalog } from './product-catalog-ui.js';
 import { makeSignature, signatureState, acceptanceHtml, signedWhen } from './signature.js';
 import { mountSignaturePad } from './signature-ui.js';
 import { mountClients } from './clients-ui.js';
-import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients } from './clients.js';
+import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients, listClients, saveClient } from './clients.js';
+import { setViewer as setLocationViewer, claimUnowned as claimLocations, wipeLocations, migrateLegacy, deleteLocationsOf, listLocations,
+  getLocation, placeText, biasOf, PIN } from './locations.js';
+import { syncLocations, pendingCount as locationsPending, forgetLocationSync } from './locations-sync.js';
+import { createGeocoder, typeahead } from './geocode.js';
+import { mountLocations } from './locations-ui.js';
+import { recipient, recipientHtml, techContact, signsHtml, titleCase } from './pdf-parts.js';
+import { getStamp, setStamp, setViewer as setStampViewer, wipeStamp } from './stamp.js';
+import { suggest as suggestClients } from './clients.js';
+import { dayPlan } from './day-map.js';
 import { syncClients, pendingCount as clientsPending, forgetClientSync } from './clients-sync.js';
 import * as market from './market-prices.js';
 import { authGate, storedSession } from './account.js';
@@ -47,6 +56,9 @@ const DEMO_MODE = FLAGS.DEMO_MODE !== false;
 const SIGNATURE_ENABLED = FLAGS.SIGNATURE_ENABLED === true && !DEMO_MODE;
 // Καρτέλα πελάτη (src/config.js, src/clients-ui.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
 const CLIENTS_ENABLED = FLAGS.CLIENTS_ENABLED === true && !DEMO_MODE;
+// Χάρτης και τοποθεσίες πελατών (src/locations.js, src/map-ui.js): μόνο Pro/Max, και μόνο μαζί με την καρτέλα πελάτη
+// (οι τοποθεσίες ανήκουν σε πελάτη). Κλειστό: ούτε η βιβλιοθήκη του χάρτη, ούτε tiles, ούτε αναζήτηση διεύθυνσης.
+const MAP_ENABLED = FLAGS.MAP_ENABLED === true && CLIENTS_ENABLED;
 // «Τι χρεώνουν οι άλλοι» (src/market-prices.js): μόνο Pro/Max, μόνο με λογαριασμό. ΚΛΕΙΣΤΟ μέχρι το «ναι» του Άγγελου (νομικός έλεγχος).
 const MARKET_PRICES_ENABLED = FLAGS.MARKET_PRICES_ENABLED === true && !DEMO_MODE;
 import { guardStorage, askPersist } from './storage-guard.js';
@@ -144,6 +156,7 @@ function openProfile(back){
   const p = PROFILE || {};
   $('pfName').value = p.name || ''; $('pfTrade').value = p.trade || ''; $('pfPhone').value = p.phone || '';
   pfLogo = p.logo || ''; syncLogoPreview();
+  if(SIGNATURE_ENABLED){ pfStamp = getStamp(); syncStampPreview(); }
   $('pfError').hidden = true;
   $('pfRules').hidden = !PROFILE;
   show('s-profile', 'Τα στοιχεία σου');
@@ -168,6 +181,26 @@ $('pfLogoInput').onchange = async e => {
   syncLogoPreview();
 };
 $('pfLogoRemove').onclick = () => { pfLogo = ''; syncLogoPreview(); };
+// Υπογραφή/σφραγίδα του τεχνικού (SIGNATURE_ENABLED): μία φορά εδώ, σε κάθε PDF κάτω αριστερά.
+let pfStamp = '';
+function syncStampPreview(){
+  $('pfStampWrap').hidden = false;
+  $('pfStampPreview').innerHTML = pfStamp ? `<img src="${esc(pfStamp)}" alt="Η υπογραφή σου">` : '<small class="hint">Καμία</small>';
+  $('pfStampRemove').hidden = !pfStamp;
+  $('pfStampPick').textContent = pfStamp ? 'Άλλαξε εικόνα' : 'Διάλεξε εικόνα';
+}
+if(SIGNATURE_ENABLED){
+  $('pfStampPick').onclick = () => $('pfStampInput').click();
+  $('pfStampInput').onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if(!file) return;
+    try { pfStamp = (await fitImage(file, {max: 480, type: 'image/png'})).url; $('pfError').hidden = true; }
+    catch(err){ $('pfError').hidden = false; $('pfError').textContent = err.message; }
+    syncStampPreview();
+  };
+  $('pfStampRemove').onclick = () => { pfStamp = ''; syncStampPreview(); };
+}
 $('pfName').addEventListener('input', () => { if(!pfLogo) syncLogoPreview(); });
 $('pfSave').onclick = () => {
   const r = saveProfile({name: $('pfName').value, trade: $('pfTrade').value, phone: $('pfPhone').value, logo: pfLogo});
@@ -177,6 +210,7 @@ $('pfSave').onclick = () => {
     return;
   }
   PROFILE = r.profile;
+  if(SIGNATURE_ENABLED && !setStamp(pfStamp)){ $('pfError').hidden = false; $('pfError').textContent = 'Η υπογραφή είναι πολύ μεγάλη ή δεν είναι PNG/JPEG. Διάλεξε μικρότερη εικόνα.'; return; }
   account.profileSaved();      // συνδεδεμένος: τα στοιχεία ανεβαίνουν και στον λογαριασμό (χωρίς ίντερνετ: αργότερα)
   // Η συσκευή δεν χώρεσε το λογότυπο: ισχύει τώρα (μόνο στη μνήμη) και το λέμε.
   if(r.logoLost) PROFILE.logo = pfLogo;
@@ -321,7 +355,7 @@ if(!micSupported) $('micNote').textContent = 'Ο browser σου δεν έχει 
 const when = DEMO_MODE
   ? {value: () => ({scheduled_date: null, scheduled_time: null, duration_days: 1}), refresh(){}}
   : mountWhen($('when'));
-document.addEventListener('visibilitychange', () => { if(!document.hidden){ when.refresh(); clientsUi?.renderToday(); } });
+document.addEventListener('visibilitychange', () => { if(!document.hidden) when.refresh(); });
 setInterval(() => when.refresh(), 30000);
 
 // Πρώτη φορά (δεν υπάρχουν αποθηκευμένα στοιχεία): «Τα στοιχεία σου» πριν από το μικρόφωνο. Μετά, ποτέ ξανά.
@@ -895,7 +929,7 @@ function quoteData(){
 // Κεφαλίδα του PDF (λογότυπο, στοιχεία, αριθμός, ημερομηνία): ίδια στην προσφορά και στην ανάλυση εργασιών.
 function pdfHead(q){
   const p = q.profile;
-  const contact = p.phone ? `Τηλ. ${p.phone}` : '';
+  const contact = techContact(p);          // ΜΟΝΟ το τηλέφωνο του τεχνικού (του πελάτη πάει στο «Προς»)
   return `
     <div class="pdf-head">
       <div style="display:flex;gap:10px;align-items:center"><div class="logo">${logoHtml(p.name, p.logo)}</div>
@@ -907,7 +941,7 @@ function renderPdf(q){
   const s = q.sum;
   $('pdf').innerHTML = `${pdfHead(q)}
     <h2>Προσφορά: ${esc(q.title)}</h2>
-    <div class="who">Προς: ${q.client ? esc(q.client) : '—'}</div>
+    <div class="who">${recipientHtml(q, recipientCtx(q))}</div>
     <table>
       <tr><th>Περιγραφή</th><th class="r">Υλικό</th></tr>
       ${q.rows.map(r=>`<tr><td>${esc(r.name)}<div class="q">${fmtQty(r.qty)} ${esc(r.unit)}</div></td><td class="num">${r.mat > 0 ? eur(r.mat) : 'στην εργασία'}</td></tr>`).join('')}
@@ -920,9 +954,12 @@ function renderPdf(q){
       <div class="g"><span>Σύνολο</span><span>${eur(s.total)}</span></div>
     </div>
     <p class="foot">Η προσφορά ισχύει για 15 ημέρες. Περιλαμβάνει υλικά και εργασία τοποθέτησης.</p>
-    ${SIGNATURE_ENABLED ? acceptanceHtml(q, eur) : ''}`;
+    ${SIGNATURE_ENABLED ? signsHtml({stamp: getStamp(), techName: q.profile.name, acceptance: acceptanceHtml(q, eur)}) : ''}`;
   syncSign();
 }
+// Ο πελάτης και η τοποθεσία της προσφοράς (μόνο με τα αντίστοιχα flags) για το «Προς» και την υπογραφή.
+const recipientCtx = q => ({client: CLIENTS_ENABLED && q.client_id ? getClient(q.client_id) : null,
+  location: MAP_ENABLED && q.location_id ? getLocation(q.location_id) : null});
 // ─── Υπογραφή πελάτη (SIGNATURE_ENABLED): κάρτα κάτω από την προεπισκόπηση + πεδίο πλήρους οθόνης ───
 const signPad = SIGNATURE_ENABLED ? mountSignaturePad({onSave: ({png, name}) => {
   const r = makeSignature(SHOWN, {png, name});
@@ -945,7 +982,8 @@ function syncSign(){
   $('signOpen').disabled = !!SHOWN.unsaved;
   $('signOpen').textContent = st ? '✍️ Νέα υπογραφή πελάτη' : '✍️ Υπογραφή πελάτη';
 }
-$('signOpen').onclick = () => { if(signPad && SHOWN && !SHOWN.unsaved) signPad.open(SHOWN, eur); };
+// Το όνομα του πελάτη της προσφοράς μπαίνει έτοιμο (με κεφαλαίο πρώτο γράμμα)· ο πελάτης το διορθώνει αν θέλει.
+$('signOpen').onclick = () => { if(signPad && SHOWN && !SHOWN.unsaved) signPad.open(SHOWN, eur, {name: titleCase(recipient(SHOWN, recipientCtx(SHOWN)).name)}); };
 // Νέα προσφορά → PDF, και μπαίνει (ή ενημερώνεται, ίδιος αριθμός) στο ιστορικό.
 function buildPdf(){
   companionFile=null;shareSelection=[];
@@ -1203,7 +1241,8 @@ const syncHistoryButton = () => {
 // histReturn: πού γυρίζει το «←» του PDF (ημερολόγιο, ή η καρτέλα πελάτη από όπου άνοιξε).
 let histReturn = null;
 const calendar = mountCalendar({show, cta, onOpen: key => { histReturn = null; $('histBack').textContent = calendar.view === 'list' ? '← Προσφορές' : '← Ημερολόγιο'; openSaved(key); }, onNew: () => fresh(),
-  onChange: () => { syncHistoryButton(); quoteSync?.changed(); clientsUi?.refresh(); }});
+  onChange: () => { syncHistoryButton(); quoteSync?.changed(); clientsUi?.refresh(); },
+  dayMap: MAP_ENABLED ? (el, jobs, day) => renderDayMap(el, jobs, day) : null});
 $('historyOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'month'}); };
 $('quotesOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'list'}); };
 $('statsOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'stats'}); };
@@ -1211,6 +1250,8 @@ $('histBack').onclick = () => histReturn ? histReturn() : calendar.open({reset: 
 // ─── Καρτέλα πελάτη (CLIENTS_ENABLED, μόνο Pro/Max): με το flag κλειστό δεν στήνεται τίποτα ───
 const clientsUi = CLIENTS_ENABLED ? mountClients({show, cta, quotes: () => listQuotes(), home: () => toStart(),
   onChange: () => quoteSync?.changed(),
+  ...(MAP_ENABLED && {onCard: id => locationsUi?.render(id), locationFor: (c, address) => locationsUi?.forQuote(c, address) ?? null,
+    onDeleted: id => deleteLocationsOf(id)}),
   onOpenQuote: key => {
     const back = document.querySelector('.screen.on')?.id === 's-client' ? 'card' : 'home';
     const id = SHOWN?.client_id;
@@ -1222,6 +1263,79 @@ const clientsUi = CLIENTS_ENABLED ? mountClients({show, cta, quotes: () => listQ
 $('clientCardOpen').onclick = () => { const id = SHOWN?.client_id, from = SHOWN; if(id) clientsUi?.openCard(id, () => from?.fromHistory ? openSaved(from.id ?? from.no) : (show('s-pdf', 'Προεπισκόπηση'), pdfMode(false), renderPdf(SHOWN), quoteCta())); };
 $('histNew').onclick = () => fresh();
 syncHistoryButton();
+
+// ─── Χάρτης και τοποθεσίες (MAP_ENABLED): με το flag κλειστό ΤΙΠΟΤΑ από εδώ δεν τρέχει ───
+// Αναζήτηση διεύθυνσης ΜΟΝΟ μέσω της Edge Function «geocode» (χρειάζεται σύνδεση)· ο χάρτης (Leaflet + tiles) φορτώνεται
+// μόνο όταν ανοίξει (import του src/map-ui.js). Χωρίς σήμα: λίστα και πλοήγηση κανονικά, χωρίς χάρτη, χωρίς σφάλμα.
+var locationsUi = null, geocoder = null;      // var: η show()/clientsUi μπορεί να τα ζητήσουν πριν από αυτή τη γραμμή
+if(MAP_ENABLED){
+  geocoder = createGeocoder({session: async () => {
+    const db = await authUi?.db?.();
+    if(!db) return null;
+    const {data} = await db.client.auth.getSession();
+    return {url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, token: data?.session?.access_token};
+  }});
+  locationsUi = mountLocations({geocoder, fix: openMapFix, getClient, saveClient, online,
+    onChange: () => { quoteSync?.changed(); if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false}); }});
+  migrateLegacy(listClients());                // οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση»
+}
+const noSearch = {input(){}, cancel(){}};
+async function openMapFix(loc, {onSaved} = {}){
+  if(!loc) return;
+  const map = await import('./map-ui.js').catch(() => null);
+  if(!map || !online()) return void alertNoMap();
+  const c = getClient(loc.client_id);
+  try {
+    await map.openFix($('mapFix'), {
+      title: [c?.name, loc.label].filter(Boolean).join(' · ') || 'Διόρθωση θέσης',
+      text: placeText(loc), start: PIN.has(loc.geo_status) ? {lat: loc.lat, lng: loc.lng} : null, bias: biasOf(),
+      typeahead: opts => geocoder ? typeahead({geocoder, bias: () => biasOf(), ...opts}) : noSearch,
+      onSave: ({lat, lng, result}) => {
+        if(result) locationsUi.choose(loc.id, result); else locationsUi.setPosition(loc.id, {lat, lng});
+        onSaved?.();
+      },
+    });
+  } catch { $('mapFix').hidden = true; document.documentElement.classList.remove('fix-open'); alertNoMap(); }
+}
+function alertNoMap(){ alert('Ο χάρτης θέλει σήμα. Η λίστα και η πλοήγηση δουλεύουν κανονικά.'); }
+
+// Χάρτης ημέρας στο Ημερολόγιο: πινέζες με τη σειρά της ώρας, κάρτα στο πάτημα, και από κάτω όσες θέλουν διόρθωση.
+let dayMapHandle = null;
+function renderDayMap(el, jobs, day){
+  dayMapHandle?.destroy(); dayMapHandle = null;
+  const plan = dayPlan(jobs, day, {getLocation, locationsOf: id => listLocations(id)});
+  const row = i => `<div class="day-item"><span><b>${i.n}.</b> ${i.time ? `${esc(i.time)} · ` : ''}${esc(i.name)}<small class="hint" style="display:block">${esc(i.place || 'Χωρίς διεύθυνση')}</small></span>
+    <button type="button" class="ghost" data-fix-q="${esc(i.q.id || String(i.q.no))}">${i.loc ? 'Διόρθωση' : 'Άνοιξε'}</button></div>`;
+  el.innerHTML = `${plan.pins.length ? '<div class="day-map" data-daymap></div>' : '<p class="privacy">Καμία δουλειά της μέρας δεν έχει θέση στον χάρτη ακόμα.</p>'}
+    <div class="day-card" data-daycard></div>
+    <div class="day-list">
+      ${plan.needsChoice.length ? `<h3>Χρειάζεται επιλογή περιοχής (${plan.needsChoice.length})</h3>${plan.needsChoice.map(row).join('')}` : ''}
+      ${plan.noPlace.length ? `<h3>Χωρίς θέση (${plan.noPlace.length})</h3>${plan.noPlace.map(row).join('')}` : ''}
+    </div>`;
+  const byKey = new Map([...plan.pins, ...plan.needsChoice, ...plan.noPlace].map(i => [i.q.id || String(i.q.no), i]));
+  el.querySelectorAll('[data-fix-q]').forEach(b => b.onclick = () => {
+    const i = byKey.get(b.dataset.fixQ);
+    if(i?.loc) openMapFix(i.loc, {onSaved: () => calendar.open({reset: false})});
+    else if(i?.q.client_id) clientsUi.openCard(i.q.client_id, () => calendar.open({reset: false}));
+    else if(i) openSaved(i.q.id ?? i.q.no);
+  });
+  const card = el.querySelector('[data-daycard]');
+  const showCard = items => {
+    card.innerHTML = items.map(i => `<div class="card"><b>${i.n}. ${i.time ? esc(i.time) + ' · ' : ''}${esc(i.name)}</b>
+      <div>${esc(i.place)}</div><small class="hint" style="display:block">${esc(i.q.title || '')} · Αρ. ${i.q.no}</small>
+      ${i.loc?.access_notes ? `<small class="loc-notes">🔑 ${esc(i.loc.access_notes)}</small>` : ''}
+      <div class="nav-row"><button type="button" class="ghost" data-nav="${esc(i.loc.id)}">🧭 Πλοήγηση</button>
+        <button type="button" class="ghost" data-fix="${esc(i.loc.id)}">Διόρθωση θέσης</button></div></div>`).join('');
+    card.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => locationsUi.navigate(getLocation(b.dataset.nav)));
+    card.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => openMapFix(getLocation(b.dataset.fix), {onSaved: () => calendar.open({reset: false})}));
+    card.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  };
+  const box = el.querySelector('[data-daymap]');
+  if(!box) return;
+  if(!online()){ box.outerHTML = '<p class="privacy">Ο χάρτης θέλει σήμα· η λίστα και η πλοήγηση δουλεύουν κανονικά.</p>'; return; }
+  import('./map-ui.js').then(m => m.dayMap(box, plan.pins, {onPick: showCard})).then(h => { dayMapHandle = h; })
+    .catch(() => { box.outerHTML = '<p class="privacy">Ο χάρτης δεν φόρτωσε τώρα· η λίστα και η πλοήγηση δουλεύουν κανονικά.</p>'; });
+}
 
 // ─── 5 : αποστολή ────────────────────────────────────────────
 // Το PDF φτιάχνεται μόλις ανοίξει η προεπισκόπηση, ώστε το «Στείλε» να ανοίγει αμέσως το μενού
@@ -1273,6 +1387,9 @@ function markSent(){
 }
 async function sendPdf(){
   if(!pdfFile)return;
+  // Χωρίς πελάτη («Προς: —»): πρώτα πρόταση να διαλέξει (μόνο σε νέα προσφορά· μια παλιά ξαναστέλνεται όπως ήταν).
+  if(CLIENTS_ENABLED && !SHOWN.fromHistory && !noClientOk && !recipient(SHOWN, recipientCtx(SHOWN)).name) return askClient();
+  noClientOk = false;
   shareSelection=companionFile?[pdfFile,companionFile]:[pdfFile];
   const extra=shareSelection.length===2;
   const res=await shareFiles(shareSelection,{title:`Προσφορά ${SHOWN.no} — ${clientName()}`,text:shareText()+(extra?' Μαζί επισυνάπτεται η αναλυτική περιγραφή εργασιών.':'')});
@@ -1280,6 +1397,32 @@ async function sendPdf(){
   else if(res==='unsupported')openSheet();
 }
 
+// «Η προσφορά δεν έχει πελάτη»: διάλεξε από τους πελάτες σου (ή γράψε όνομα) και το PDF ξαναφτιάχνεται· ή «Στείλε χωρίς».
+let noClientOk = false;
+function askClient(){
+  const box = $('noClientAsk');
+  box.hidden = false;
+  $('ncInput').value = '';
+  renderNc();
+  $('ncInput').focus();
+}
+function renderNc(){
+  const q = $('ncInput').value.trim();
+  const list = q ? suggestClients(q, listQuotes()) : [];
+  $('ncList').innerHTML = list.map(x => `<button type="button" class="sug" data-nc="${esc(x.client.id)}"><b>${esc(x.client.name)}</b>${esc(x.text.slice(x.client.name.length))}</button>`).join('');
+  $('ncUse').hidden = !q;
+}
+function useClient(set){
+  $('noClientAsk').hidden = true;
+  set();
+  buildPdf();               // ίδια προσφορά (ίδιος αριθμός), τώρα με πελάτη στο «Προς»
+}
+if(CLIENTS_ENABLED){
+  $('ncInput').addEventListener('input', renderNc);
+  $('ncList').addEventListener('click', e => { const id = e.target.closest('[data-nc]')?.dataset.nc; if(id) useClient(() => clientsUi.choose(id)); });
+  $('ncUse').onclick = () => { const v = $('ncInput').value.trim(); if(v) useClient(() => { $('client').value = v; }); };
+  $('ncSkip').onclick = () => { $('noClientAsk').hidden = true; noClientOk = true; sendPdf(); };
+}
 function openSheet(){
  const extra=shareSelection.length===2;
  $('shareSheetTitle').textContent=extra?'Αποστολή δύο PDF στον πελάτη':'Αποστολή PDF στον πελάτη';
@@ -1350,9 +1493,9 @@ const account = authUi = mountAccount({show, cta, here: returnHere, home: () => 
   // Κάθε κλήση στη βάση (συγχρονισμοί, τιμές, κατάλογος) περνά από εδώ: ποτέ δεδομένα άλλου λογαριασμού προς τα πάνω.
   onDb: uid => { if(QUOTES_SYNC_ENABLED) ownDevice(uid); },
   quotes: QUOTES_SYNC_ENABLED ? {
-    pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) + (CLIENTS_ENABLED ? clientsPending(uid) : 0) : 0); },
+    pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) + (CLIENTS_ENABLED ? clientsPending(uid) : 0) + (MAP_ENABLED ? locationsPending(uid) : 0) : 0); },
     flush: () => syncAccount({full: true}),
-    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } refreshAccountData(); },
+    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED){ wipeLocations(uid); forgetLocationSync(uid); } if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
   } : null,
   onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); teamRecheck(); },
   onProfileChange: () => {
@@ -1375,13 +1518,15 @@ function teamRecheck(){
 function viewerChanged(){
   if(!authUi?.enabled) return;
   const uid = authUi.userId?.() ?? storedSession()?.user?.id ?? null;
-  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); }
+  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); migrateLegacy(listClients()); } }
   syncHistoryButton();
   clientsUi?.refresh();
 }
 if(account.enabled){
   setViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(CLIENTS_ENABLED) setClientViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
+  if(MAP_ENABLED) setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
+  if(SIGNATURE_ENABLED) setStampViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   viewerChanged();
 }
 
@@ -1411,7 +1556,8 @@ quoteSync = QUOTES_SYNC_ENABLED && account.enabled ? createQuoteSync({
   onError: syncFailed('quotes'),
   signatureColumns: SIGNATURE_ENABLED,      // η υπογραφή στις δικές της στήλες (μόνο ο ιδιοκτήτης, RLS του quotes)
   // Καρτέλα πελάτη: οι πελάτες ανεβαίνουν ΠΡΙΝ από τις προσφορές τους, και η προσφορά κρατά τον πελάτη της (client_id).
-  before: CLIENTS_ENABLED ? db => syncClients(db) : null, clientColumn: CLIENTS_ENABLED,
+  before: CLIENTS_ENABLED ? async db => { await syncClients(db); if(MAP_ENABLED) await syncLocations(db); } : null, clientColumn: CLIENTS_ENABLED,
+  locationColumn: MAP_ENABLED,             // η τοποθεσία της προσφοράς (location_id), μετά τους πελάτες και τις τοποθεσίες
   onPulled: () => {
     clientsUi?.refresh();
     syncHistoryButton();
@@ -1468,6 +1614,8 @@ function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
   if(signPad && !$('signPad').hidden) return signPad.close();     // ανοιχτό πεδίο υπογραφής: κλείνει, τίποτα άλλο
+  if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
+  if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη
   if(cur === 's-listen'){

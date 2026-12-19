@@ -1,8 +1,8 @@
 // Καρτέλα πελάτη (CLIENTS_ENABLED, μόνο Pro/Max): προτάσεις στο «Πελάτης», τηλέφωνο και διεύθυνση, λίστα πελατών,
-// καρτέλα (στοιχεία που διορθώνονται + οι προσφορές του) και «Σήμερα» (οι σημερινές δουλειές με πλοήγηση).
+// καρτέλα (στοιχεία που διορθώνονται + οι προσφορές του). Οι δουλειές της ημέρας φαίνονται μόνο στο Ημερολόγιο.
 // Με το flag κλειστό το mountClients ΔΕΝ καλείται: τίποτα δεν φαίνεται, τίποτα δεν αποθηκεύεται.
 import { listClients, getClient, saveClient, deleteClient, suggest, clientField, commitClient, quotesOf, placeOf, matches, LIMITS } from './clients.js';
-import { todayJobs, navLinks } from './today.js';
+import { navUrlText } from './nav.js';
 import { splitClient } from './calendar.js';
 import { STATUS } from './calendar-ui.js';
 import { esc } from './html.js';
@@ -10,18 +10,20 @@ import { esc } from './html.js';
 const $ = id => document.getElementById(id);
 const eur = c => (c / 100).toLocaleString('el-GR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
 const dmy = s => `${+s.slice(8, 10)}/${+s.slice(5, 7)}/${s.slice(0, 4)}`;
-const navHtml = (place, label = '') => {
-  const n = navLinks(place);
-  return n ? `<div class="nav-row">
-    <a class="ghost nav-btn" href="${esc(n.google)}" target="_blank" rel="noopener noreferrer" aria-label="Πλοήγηση${label} με Google Maps">🧭 Πλοήγηση</a>
-    <a class="ghost nav-btn" href="${esc(n.waze)}" target="_blank" rel="noopener noreferrer" aria-label="Πλοήγηση${label} με Waze">Waze</a></div>` : '';
+const navHtml = place => {
+  const url = navUrlText(place);
+  return url ? `<div class="nav-row">
+    <a class="ghost nav-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">🧭 Πλοήγηση</a></div>` : '';
 };
 
 /**
  * show/cta: της εφαρμογής. quotes(): οι προσφορές του συνδεδεμένου. onOpenQuote(id): το PDF της προσφοράς.
  * onChange(): άλλαξε πελάτης (για τον συγχρονισμό). home(): πίσω στην αρχική. now(): η ώρα (για τα τεστ).
+ * Τοποθεσίες (MAP_ENABLED, src/locations-ui.js): onCard(id) στο άνοιγμα της καρτέλας, locationFor(client, address) → location_id
+ * της προσφοράς, onDeleted(id) όταν σβηστεί ο πελάτης. Χωρίς αυτά: όπως πριν.
  */
-export function mountClients({show, cta, quotes, onOpenQuote, onChange = () => {}, home, now = Date.now}){
+export function mountClients({show, cta, quotes, onOpenQuote, onChange = () => {}, home, now = Date.now,
+  onCard = () => {}, locationFor = null, onDeleted = () => {}}){
   const input = $('client');
   let picked = null, pickedText = '', cardId = null, cardBack = null;
   $('clientMore').hidden = false;
@@ -64,27 +66,9 @@ export function mountClients({show, cta, quotes, onOpenQuote, onChange = () => {
     onChange();
     syncButton();
     const phone = $('clientPhone').value.trim() || c.phone, address = $('clientAddress').value.trim() || c.address;
-    return {client_id: c.id, ...(phone && {client_phone: phone}), ...(address && {client_address: address})};
+    const location_id = locationFor ? locationFor(c, $('clientAddress').value.trim()) : null;
+    return {client_id: c.id, ...(phone && {client_phone: phone}), ...(address && {client_address: address}), ...(location_id && {location_id})};
   }
-
-  // ── «Σήμερα» στην αρχική ──
-  function renderToday(){
-    const jobs = todayJobs(quotes(), now()), box = $('todayBox');
-    box.hidden = !jobs.length;
-    if(!jobs.length){ box.innerHTML = ''; return; }
-    box.innerHTML = `<b>Σήμερα</b><div class="today-list">${jobs.map(q => {
-      const c = q.client_id ? getClient(q.client_id) : null;
-      const {name, area} = splitClient(q.client);
-      const place = [q.client_address || c?.address || '', area || c?.area || ''].filter(Boolean).join(', ');
-      return `<div class="today-job">
-        <button type="button" class="q-open" data-open="${esc(q.id || '')}">
-          ${q.scheduled_time && q.scheduled_date ? `<span class="cal-time num">${esc(q.scheduled_time)}</span>` : ''}
-          <span class="cal-main"><b>${esc(name || 'Χωρίς όνομα πελάτη')}</b><small>${esc(q.title)} · Αρ. ${q.no}</small>
-          <small>${place ? esc(place) : 'Χωρίς διεύθυνση'}</small></span></button>
-        ${navHtml(place, ` στη δουλειά ${q.no}`)}</div>`;
-    }).join('')}</div>`;
-  }
-  $('todayBox').addEventListener('click', e => { const id = e.target.closest('[data-open]')?.dataset.open; if(id) onOpenQuote(id); });
 
   // ── Λίστα πελατών ──
   function syncButton(){
@@ -119,6 +103,7 @@ export function mountClients({show, cta, quotes, onOpenQuote, onChange = () => {
     $('cMsg').hidden = true;
     $('cDel').classList.remove('sure'); $('cDel').textContent = 'Σβήσε τον πελάτη';
     renderCard(c);
+    onCard(id);
     show('s-client', 'Πελάτης'); cta(null);
   }
   function renderCard(c){
@@ -145,14 +130,15 @@ export function mountClients({show, cta, quotes, onOpenQuote, onChange = () => {
   $('cDel').onclick = () => {
     const b = $('cDel');
     if(!b.classList.contains('sure')){ b.classList.add('sure'); b.textContent = 'Σίγουρα; Οι προσφορές του μένουν.'; return; }
-    deleteClient(cardId); onChange(); syncButton(); cardBack?.();
+    deleteClient(cardId); onDeleted(cardId); onChange(); syncButton(); cardBack?.();
   };
   $('cQuotes').addEventListener('click', e => { const id = e.target.closest('[data-open]')?.dataset.open; if(id) onOpenQuote(id); });
 
   syncButton();
-  renderToday();
   return {
-    commit, renderToday, syncButton, openCard, open,
+    commit, syncButton, openCard, open,
+    /** Ο πελάτης id μπαίνει στη νέα προσφορά (όπως το πάτημα σε πρόταση). */
+    choose(id){ const c = getClient(id); if(c) pick(c); },
     /** «Πίσω» της εφαρμογής: true αν το χειρίστηκε. */
     back(){
       const cur = document.querySelector('.screen.on')?.id;
@@ -161,6 +147,6 @@ export function mountClients({show, cta, quotes, onOpenQuote, onChange = () => {
       return false;
     },
     /** Νέα προσφορά από την αρχή (ή ήρθαν δεδομένα από τον λογαριασμό). */
-    refresh(){ syncButton(); renderToday(); },
+    refresh(){ syncButton(); },
   };
 }

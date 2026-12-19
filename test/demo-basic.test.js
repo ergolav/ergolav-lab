@@ -17,3 +17,12 @@ test('demo mode toggles demo-basic and provides an unscheduled job', () => {
   assert.match(app, /document\.documentElement\.classList\.toggle\('demo-basic', DEMO_MODE\)/);
   assert.match(app, /const when = DEMO_MODE\s*\?\s*\{value: \(\) => \(\{scheduled_date: null,/);
 });
+
+test('αρχική: Ημερολόγιο, Προσφορές, Πελάτες, Στατιστικά σε ένα πλέγμα 2 στηλών με ίσα κουμπιά', () => {
+  const grid = html.slice(html.indexOf('<div class="start-grid" id="startGrid">'), html.indexOf('<div class="alt" id="productCatalogRow"'));
+  for(const id of ['startNav', 'historyOpen', 'quotesOpen', 'clientsOpenRow', 'clientsOpen', 'statsOpen']) assert.match(grid, new RegExp(`id="${id}"`), id);
+  assert.match(html, /\.start-grid\{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;/);
+  // Κρυμμένη γραμμή = κανένα κενό στο πλέγμα (το display:contents δεν πρέπει να ακυρώνει το hidden).
+  assert.match(html, /\.start-grid>div:not\(\[hidden\]\)\{display:contents\}/);
+  assert.match(html, /#clientsOpenRow\[hidden\]~div #statsOpen\{grid-column:1\/-1\}/);
+});

@@ -20,6 +20,8 @@ export const PER_MINUTE = 40;        // και ανά λεπτό (με 400 ms κ
 export const CACHE_DAYS = 30;
 export const MIN_CHARS = 3, MAX_CHARS = 200, LIMIT = 5;
 export const PROVIDER_URL = 'https://api.geoapify.com/v1/geocode/autocomplete';
+// Ταυτότητα προς τον πάροχο (κανένα στοιχείο χρήστη).
+export const USER_AGENT = 'ergolav-geocode/1.0 (+https://ergolav.app)';
 
 type Admin = {
   auth: { getUser(jwt: string): Promise<{ data: { user: { id: string } | null }; error: unknown }> };
@@ -32,6 +34,7 @@ export function corsHeaders(origin: string | null, allowed: string[] = ALLOWED_O
   const h: Record<string, string> = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
   };
   if (origin && allowed.includes(origin)) h['Access-Control-Allow-Origin'] = origin;
@@ -50,7 +53,7 @@ export function providerUrl(text: string, bias: Bias | null, apiKey: string): st
 async function search(text: string, bias: Bias | null, deps: Deps): Promise<{ results: Result[]; approx: boolean }> {
   const list = variants(text);
   for (let i = 0; i < list.length; i++) {
-    const res = await deps.fetch(providerUrl(list[i], bias, deps.apiKey), { headers: { Accept: 'application/json' } });
+    const res = await deps.fetch(providerUrl(list[i], bias, deps.apiKey), { headers: { Accept: 'application/json', 'User-Agent': USER_AGENT } });
     if (!res.ok) throw new Error(`provider_${res.status}`);
     const body = await res.json().catch(() => null);
     const rows = Array.isArray(body?.results) ? body.results : [];

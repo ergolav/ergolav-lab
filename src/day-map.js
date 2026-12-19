@@ -5,6 +5,7 @@
 // - Ομαδοποίηση: πινέζες που πέφτουν πιο κοντά από radius pixels γίνονται μία ομάδα (χωρίς νέα εξάρτηση).
 import { splitClient } from './calendar.js';
 import { PIN, placeText } from './locations.js';
+import { MIN_ZOOM } from './cities.js';
 
 /** Η τοποθεσία μιας προσφοράς. getLocation(id), locationsOf(clientId) από το src/locations.js. */
 export function locationOf(q, {getLocation, locationsOf}){
@@ -52,3 +53,38 @@ export const groupLabel = items => {
 
 /** Πάνω από τόσα μέτρα ακρίβεια: προτείνουμε διόρθωση με το σταυρόνημα. */
 export const GPS_OK_METERS = 30;
+
+// ── Αφετηρία και zoom χαρτών (καθαρές συναρτήσεις· το Leaflet μόνο τις εφαρμόζει) ──
+export const PIN_ZOOM = 17;                           // μία θέση πελάτη: επίπεδο δρόμου
+
+/**
+ * Πού ανοίγει ένας χάρτης με πινέζες. city: η πόλη του τεχνικού ({lat, lng, zoom}). points: [{lat, lng}].
+ * fitZoom(points): το zoom που τις χωράει όλες (από τον χάρτη). Πλησιάζει όσο χρειάζεται, αλλά ΠΟΤΕ πιο μακριά από το
+ * zoom της πόλης (και ποτέ κάτω από MIN_ZOOM): αν οι πινέζες δεν χωράνε, μένει στην πόλη.
+ */
+export function viewFor(city, points, fitZoom){
+  const home = {lat: city.lat, lng: city.lng, zoom: Math.max(MIN_ZOOM, city.zoom)};
+  if(!points.length) return home;
+  const z = Math.min(PIN_ZOOM, points.length === 1 ? PIN_ZOOM - 2 : fitZoom(points));
+  if(!(z >= home.zoom)) return home;
+  const lats = points.map(p => p.lat), lngs = points.map(p => p.lng);
+  return {lat: (Math.min(...lats) + Math.max(...lats)) / 2, lng: (Math.min(...lngs) + Math.max(...lngs)) / 2, zoom: z};
+}
+
+/**
+ * «Διόρθωση θέσης»: α) η τρέχουσα θέση του πελάτη, zoom 17 · β) αλλιώς το πρώτο αποτέλεσμα της αναζήτησης της διεύθυνσής
+ * του (ήδη με σειρά απόστασης από την πόλη), zoom 17 · γ) αλλιώς η πόλη του τεχνικού, στο zoom της πόλης.
+ */
+export function fixStart({loc = null, first = null, city}){
+  if(loc && PIN.has(loc.geo_status) && Number.isFinite(loc.lat)) return {lat: loc.lat, lng: loc.lng, zoom: PIN_ZOOM, from: 'a'};
+  if(first && Number.isFinite(first.lat) && Number.isFinite(first.lng)) return {lat: first.lat, lng: first.lng, zoom: PIN_ZOOM, from: 'b'};
+  return {lat: city.lat, lng: city.lng, zoom: Math.max(MIN_ZOOM, city.zoom), from: 'c'};
+}
+
+/** «Είμαι εδώ τώρα» ΜΟΝΟ σε κινητό: οθόνη αφής (δάχτυλο, όχι ποντίκι) και τοποθεσία στη συσκευή. */
+export function canLocateHere(env = globalThis){
+  const nav = env.navigator || {};
+  const touch = (nav.maxTouchPoints || 0) > 0;
+  const coarse = !!env.matchMedia?.('(pointer: coarse)').matches && !env.matchMedia?.('(any-pointer: fine)').matches;
+  return touch && coarse && !!nav.geolocation;
+}

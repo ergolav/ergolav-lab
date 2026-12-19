@@ -28,7 +28,7 @@ import { mountSignaturePad } from './signature-ui.js';
 import { mountClients } from './clients-ui.js';
 import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients, listClients, saveClient } from './clients.js';
 import { setViewer as setLocationViewer, claimUnowned as claimLocations, wipeLocations, migrateLegacy, deleteLocationsOf, listLocations,
-  getLocation, placeText, biasOf, PIN } from './locations.js';
+  getLocation, placeText } from './locations.js';
 import { syncLocations, pendingCount as locationsPending, forgetLocationSync } from './locations-sync.js';
 import { createGeocoder, typeahead } from './geocode.js';
 import { mountLocations } from './locations-ui.js';
@@ -36,6 +36,10 @@ import { recipient, recipientHtml, techContact, signsHtml, titleCase } from './p
 import { getStamp, setStamp, setViewer as setStampViewer, wipeStamp } from './stamp.js';
 import { suggest as suggestClients } from './clients.js';
 import { dayPlan } from './day-map.js';
+import { getWorkArea, reference, hasCity, setCity, setShop, setViewer as setAreaViewer, wipeWorkArea } from './work-area.js';
+import { findCities, cityById } from './cities.js';
+import { mountMapSection } from './map-section.js';
+import { messageFor, CREDIT_HTML } from './geocode.js';
 import { syncClients, pendingCount as clientsPending, forgetClientSync } from './clients-sync.js';
 import * as market from './market-prices.js';
 import { authGate, storedSession } from './account.js';
@@ -156,6 +160,7 @@ function openProfile(back){
   const p = PROFILE || {};
   $('pfName').value = p.name || ''; $('pfTrade').value = p.trade || ''; $('pfPhone').value = p.phone || '';
   pfLogo = p.logo || ''; syncLogoPreview();
+  if(MAP_ENABLED) openProfileArea();
   if(SIGNATURE_ENABLED){ pfStamp = getStamp(); syncStampPreview(); }
   $('pfError').hidden = true;
   $('pfRules').hidden = !PROFILE;
@@ -203,6 +208,8 @@ if(SIGNATURE_ENABLED){
 }
 $('pfName').addEventListener('input', () => { if(!pfLogo) syncLogoPreview(); });
 $('pfSave').onclick = () => {
+  // Πόλη (MAP_ENABLED): υποχρεωτική, πριν αποθηκευτεί οτιδήποτε.
+  if(MAP_ENABLED && !pfCity){ $('pfError').hidden = false; $('pfError').textContent = 'Διάλεξε την πόλη όπου δουλεύεις.'; $('pfCity').focus(); return; }
   const r = saveProfile({name: $('pfName').value, trade: $('pfTrade').value, phone: $('pfPhone').value, logo: pfLogo});
   if(r.error){
     $('pfError').hidden = false; $('pfError').textContent = r.error;
@@ -210,6 +217,7 @@ $('pfSave').onclick = () => {
     return;
   }
   PROFILE = r.profile;
+  if(MAP_ENABLED){ setCity(pfCity); setShop(pfShop); }
   if(SIGNATURE_ENABLED && !setStamp(pfStamp)){ $('pfError').hidden = false; $('pfError').textContent = 'Η υπογραφή είναι πολύ μεγάλη ή δεν είναι PNG/JPEG. Διάλεξε μικρότερη εικόνα.'; return; }
   account.profileSaved();      // συνδεδεμένος: τα στοιχεία ανεβαίνουν και στον λογαριασμό (χωρίς ίντερνετ: αργότερα)
   // Η συσκευή δεν χώρεσε το λογότυπο: ισχύει τώρα (μόνο στη μνήμη) και το λέμε.
@@ -1275,9 +1283,86 @@ if(MAP_ENABLED){
     const {data} = await db.client.auth.getSession();
     return {url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, token: data?.session?.access_token};
   }});
-  locationsUi = mountLocations({geocoder, fix: openMapFix, getClient, saveClient, online,
+  locationsUi = mountLocations({geocoder, fix: openMapFix, getClient, saveClient, online, bias: () => reference(),
     onChange: () => { quoteSync?.changed(); if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false}); }});
   migrateLegacy(listClients());                // οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση»
+  mapSection = mountMapSection({show, cta, quotes: () => listQuotes(), clients: () => listClients(),
+    deps: {getLocation, locationsOf: id => listLocations(id)}, city: () => reference(), shop: () => getWorkArea().shop, hasCity,
+    askCity, mapUi: () => import('./map-ui.js'), navigate: loc => locationsUi.navigate(loc),
+    fix: (loc, then) => openMapFix(loc, {onSaved: then}), online,
+    openClient: (id, back, q) => id ? clientsUi.openCard(id, back) : q && openSaved(q.id ?? q.no)});
+  $('mapOpenRow').hidden = false;
+  $('mapOpen').onclick = () => mapSection.open();
+  // Αρχική: 2 στήλες· με μονό αριθμό κουμπιών, το τελευταίο πιάνει όλο το πλάτος (inline: πάνω από τους κανόνες CSS).
+  const syncGrid = () => {
+    const btns = [...document.querySelectorAll('#startGrid > div:not([hidden]) > .ghost')].filter(b => !b.hidden);
+    btns.forEach((b, i) => { b.style.gridColumn = btns.length % 2 && i === btns.length - 1 ? '1 / -1' : 'auto'; });
+  };
+  new MutationObserver(syncGrid).observe($('startGrid'), {attributes: true, subtree: true, attributeFilter: ['hidden']});
+  syncGrid();
+}
+var mapSection;      // ΧΩΡΙΣ αρχική τιμή: το ορίζει το if(MAP_ENABLED) πιο πάνω (ένα «= null» εδώ θα το μηδένιζε)
+
+// «Σε ποια πόλη δουλεύεις;» — μία φορά στο άνοιγμα του Χάρτη (χωρίς πόλη), ή από το «Αλλαγή πόλης».
+function askCity(onDone){
+  const box = $('cityAsk');
+  const list = () => {
+    $('caList').innerHTML = findCities($('caInput').value).map(c => `<button type="button" class="sug" data-city="${esc(c.id)}">${esc(c.name)}</button>`).join('');
+  };
+  box.hidden = false; $('caInput').value = ''; list();
+  $('caInput').oninput = list;
+  $('caList').onclick = e => {
+    const id = e.target.closest('[data-city]')?.dataset.city;
+    if(!id || !setCity(id)) return;
+    box.hidden = true; onDone?.();
+  };
+  $('caLater').onclick = () => { box.hidden = true; };
+}
+
+// Πόλη και συνεργείο στο «Τα στοιχεία σου» (MAP_ENABLED).
+var pfCity = null, pfShop = null, shopTa = null;      // var: η φόρμα στοιχείων μπορεί να ανοίξει πριν από αυτή τη γραμμή
+function openProfileArea(){
+  const a = getWorkArea();
+  pfCity = a.city?.id ?? null; pfShop = a.shop;
+  $('pfAreaWrap').hidden = false;
+  $('pfCity').value = a.city?.name ?? '';
+  $('pfShop').value = a.shop ? [a.shop.address, a.shop.area].filter(Boolean).join(', ') : '';
+  $('pfCitySug').hidden = true; $('pfShopSug').hidden = true;
+  $('pfShopHint').textContent = 'Άφησέ το κενό αν δουλεύεις χωρίς μαγαζί.';
+}
+if(MAP_ENABLED){
+  const citySug = () => {
+    const list = findCities($('pfCity').value);
+    $('pfCitySug').hidden = !list.length;
+    $('pfCitySug').innerHTML = list.map(c => `<button type="button" class="sug" data-city="${esc(c.id)}">${esc(c.name)}</button>`).join('');
+  };
+  $('pfCity').addEventListener('input', () => { pfCity = null; citySug(); });
+  $('pfCity').addEventListener('focus', citySug);
+  $('pfCitySug').addEventListener('pointerdown', e => e.preventDefault());
+  $('pfCitySug').addEventListener('click', e => {
+    const c = cityById(e.target.closest('[data-city]')?.dataset.city);
+    if(!c) return;
+    pfCity = c.id; $('pfCity').value = c.name; $('pfCitySug').hidden = true; $('pfError').hidden = true;
+  });
+  shopTa = geocoder ? typeahead({geocoder, bias: () => cityById(pfCity) ?? reference(),
+    onResults(list){
+      $('pfShopSug').hidden = !list.length;
+      $('pfShopSug').innerHTML = list.map((r, i) => `<button type="button" class="sug" data-r="${i}">${esc(r.label)}</button>`).join('') + (list.length ? CREDIT_HTML : '');
+      $('pfShopSug').querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+        const r = list[+b.dataset.r];
+        pfShop = {address: [r.street, r.housenumber].filter(Boolean).join(' ') || r.label, area: r.area, lat: r.lat, lng: r.lng};
+        $('pfShop').value = r.label; $('pfShopSug').hidden = true;
+        $('pfShopHint').textContent = 'Η θέση του συνεργείου βρέθηκε: θα φαίνεται στον χάρτη.';
+      });
+    },
+    onError(code){ $('pfShopSug').hidden = true; $('pfShopHint').textContent = messageFor(code); },
+  }) : null;
+  $('pfShop').addEventListener('input', () => {
+    pfShop = null;
+    if(!$('pfShop').value.trim()){ $('pfShopHint').textContent = 'Άφησέ το κενό αν δουλεύεις χωρίς μαγαζί.'; shopTa?.cancel(); $('pfShopSug').hidden = true; return; }
+    shopTa ? shopTa.input($('pfShop').value) : ($('pfShopHint').textContent = messageFor('signed_out'));
+  });
+  $('pfShopSug').addEventListener('pointerdown', e => e.preventDefault());
 }
 const noSearch = {input(){}, cancel(){}};
 async function openMapFix(loc, {onSaved} = {}){
@@ -1288,8 +1373,8 @@ async function openMapFix(loc, {onSaved} = {}){
   try {
     await map.openFix($('mapFix'), {
       title: [c?.name, loc.label].filter(Boolean).join(' · ') || 'Διόρθωση θέσης',
-      text: placeText(loc), start: PIN.has(loc.geo_status) ? {lat: loc.lat, lng: loc.lng} : null, bias: biasOf(),
-      typeahead: opts => geocoder ? typeahead({geocoder, bias: () => biasOf(), ...opts}) : noSearch,
+      text: placeText(loc), loc, city: reference(),
+      typeahead: opts => geocoder ? typeahead({geocoder, bias: () => reference(), ...opts}) : {input(){ opts.onError?.('signed_out'); }, cancel(){}},
       onSave: ({lat, lng, result}) => {
         if(result) locationsUi.choose(loc.id, result); else locationsUi.setPosition(loc.id, {lat, lng});
         onSaved?.();
@@ -1333,7 +1418,7 @@ function renderDayMap(el, jobs, day){
   const box = el.querySelector('[data-daymap]');
   if(!box) return;
   if(!online()){ box.outerHTML = '<p class="privacy">Ο χάρτης θέλει σήμα· η λίστα και η πλοήγηση δουλεύουν κανονικά.</p>'; return; }
-  import('./map-ui.js').then(m => m.dayMap(box, plan.pins, {onPick: showCard})).then(h => { dayMapHandle = h; })
+  import('./map-ui.js').then(m => m.dayMap(box, plan.pins, {onPick: showCard, city: reference(), shop: getWorkArea().shop})).then(h => { dayMapHandle = h; })
     .catch(() => { box.outerHTML = '<p class="privacy">Ο χάρτης δεν φόρτωσε τώρα· η λίστα και η πλοήγηση δουλεύουν κανονικά.</p>'; });
 }
 
@@ -1495,7 +1580,7 @@ const account = authUi = mountAccount({show, cta, here: returnHere, home: () => 
   quotes: QUOTES_SYNC_ENABLED ? {
     pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) + (CLIENTS_ENABLED ? clientsPending(uid) : 0) + (MAP_ENABLED ? locationsPending(uid) : 0) : 0); },
     flush: () => syncAccount({full: true}),
-    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED){ wipeLocations(uid); forgetLocationSync(uid); } if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
+    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED){ wipeLocations(uid); forgetLocationSync(uid); wipeWorkArea(uid); } if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
   } : null,
   onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); teamRecheck(); },
   onProfileChange: () => {
@@ -1525,7 +1610,7 @@ function viewerChanged(){
 if(account.enabled){
   setViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(CLIENTS_ENABLED) setClientViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
-  if(MAP_ENABLED) setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
+  if(MAP_ENABLED){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
   if(SIGNATURE_ENABLED) setStampViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   viewerChanged();
 }
@@ -1616,6 +1701,8 @@ async function goBack(){
   if(signPad && !$('signPad').hidden) return signPad.close();     // ανοιχτό πεδίο υπογραφής: κλείνει, τίποτα άλλο
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
+  if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
+  if(cur === 's-map'){ mapSection?.leave(); return toStart(); }
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη
   if(cur === 's-listen'){

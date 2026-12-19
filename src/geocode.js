@@ -15,11 +15,35 @@ export function payload(text, bias = null){
   return ok ? {q, bias: {lat: Math.round(bias.lat * 100) / 100, lng: Math.round(bias.lng * 100) / 100}} : {q};
 }
 
+// Το μήνυμα για κάθε σφάλμα: η ΠΡΑΓΜΑΤΙΚΗ αιτία. Παλιότερα κάθε αποτυχία του fetch (π.χ. function που δεν υπάρχει
+// → 404 χωρίς CORS) έβγαινε «θέλει σήμα», ενώ το κινητό είχε σύνδεση.
+export const MESSAGES = {
+  not_found: 'Δεν βρέθηκε η διεύθυνση.',
+  unavailable: 'Η υπηρεσία δεν απαντά, δοκίμασε ξανά.',
+  offline: 'Χωρίς σύνδεση.',
+  too_many: 'Πολλές αναζητήσεις σε λίγο χρόνο· δοκίμασε σε ένα λεπτό.',
+  signed_out: 'Η αναζήτηση θέλει σύνδεση στον λογαριασμό σου.',
+};
+export const messageFor = code => MESSAGES[code] || MESSAGES.unavailable;
+
+/** Απόσταση σε χλμ. (κατά προσέγγιση, αρκεί για ταξινόμηση). */
+export function km(a, b){
+  const rad = d => d * Math.PI / 180, x = rad(b.lng - a.lng) * Math.cos(rad((a.lat + b.lat) / 2)), y = rad(b.lat - a.lat);
+  return Math.hypot(x, y) * 6371;
+}
+/** Τα αποτελέσματα με σειρά απόστασης από την πόλη του τεχνικού (ίδια απόσταση: όπως ήρθαν). */
+export function byDistance(results, center){
+  if(!center || !Number.isFinite(center.lat)) return results;
+  return results.map((r, i) => ({r, i, d: km(center, r)})).sort((a, b) => a.d - b.d || a.i - b.i).map(x => x.r);
+}
+
 /**
  * session(): {url, anonKey, token} του συνδεδεμένου ή null. Επιστρέφει search(text, {bias, signal}) → {results, approx}.
- * Σφάλματα (μόνο κωδικοί): 'signed_out', 'offline', 'too_many', 'not_configured', 'failed', και AbortError όταν ακυρώνεται.
+ * Σφάλματα (μόνο κωδικοί, βλ. MESSAGES): 'signed_out', 'offline' (το κινητό δεν έχει σύνδεση), 'unavailable' (η υπηρεσία
+ * δεν απαντά: δίκτυο/CORS με σύνδεση, 404 χωρίς deploy, 5xx, χωρίς κλειδί παρόχου), 'too_many', και AbortError.
+ * online(): έχει σύνδεση το κινητό (navigator.onLine).
  */
-export function createGeocoder({session, fetchImpl = (...a) => globalThis.fetch(...a)}){
+export function createGeocoder({session, fetchImpl = (...a) => globalThis.fetch(...a), online = () => globalThis.navigator?.onLine !== false}){
   return {
     async search(text, {bias = null, signal} = {}){
       const body = payload(text, bias);
@@ -32,15 +56,16 @@ export function createGeocoder({session, fetchImpl = (...a) => globalThis.fetch(
           headers: {'Content-Type': 'application/json', Authorization: `Bearer ${s.token}`, apikey: s.anonKey}, body: JSON.stringify(body)});
       } catch(e){
         if(e?.name === 'AbortError') throw e;
-        throw new Error('offline');
+        // Το fetch απέτυχε: χωρίς σύνδεση ΜΟΝΟ αν το κινητό είναι εκτός δικτύου· αλλιώς η υπηρεσία δεν απάντησε (ή την
+        // έκοψε ο browser, π.χ. CORS σε function που δεν υπάρχει).
+        throw new Error(online() ? 'unavailable' : 'offline');
       }
       if(res.status === 429) throw new Error('too_many');
-      if(res.status === 503) throw new Error('not_configured');
       if(res.status === 401) throw new Error('signed_out');
-      if(!res.ok) throw new Error('failed');
+      if(!res.ok) throw new Error('unavailable');
       const data = await res.json().catch(() => null);
-      const results = (Array.isArray(data?.results) ? data.results : []).filter(r => r && typeof r.label === 'string'
-        && Number.isFinite(r.lat) && Number.isFinite(r.lng)).slice(0, 5);
+      const results = byDistance((Array.isArray(data?.results) ? data.results : []).filter(r => r && typeof r.label === 'string'
+        && Number.isFinite(r.lat) && Number.isFinite(r.lng)), bias).slice(0, 5);
       return {results, approx: data?.approx === true};
     },
   };
@@ -64,7 +89,7 @@ export function typeahead({geocoder, bias = () => null, onResults, onError = () 
         const mine = ctrl = new AbortController();
         try {
           const r = await geocoder.search(q, {bias: bias(), signal: mine.signal});
-          if(ctrl === mine) onResults(r.results, {approx: r.approx, text: q});
+          if(ctrl === mine) r.results.length ? onResults(r.results, {approx: r.approx, text: q}) : (onResults([], {approx: false, text: q}), onError('not_found'));
         } catch(e){
           if(e?.name !== 'AbortError' && ctrl === mine) onError(e?.message || 'failed');
         }

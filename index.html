@@ -165,8 +165,14 @@ h1{font-size:30px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:
 .mic{width:132px;height:132px;border-radius:50%;background:var(--pen);color:#fff;display:grid;place-items:center;
   box-shadow:0 0 0 10px var(--pen-soft);transition:transform .15s}
 .mic:active{transform:scale(.96)}
-.start-nav{display:flex;gap:10px;justify-content:center;margin:0 0 18px}
-.start-nav .ghost{flex:1;max-width:190px;padding:12px 8px;white-space:nowrap}
+/* Αρχική: τα κουμπιά κάτω από το μικρόφωνο σε πλέγμα 2 στηλών, ίδιο ύψος και πλάτος. Μόνο ορατά κουμπιά πιάνουν θέση·
+   ένα μόνο του στην τελευταία σειρά (π.χ. «Στατιστικά» χωρίς «Πελάτες») απλώνεται σε όλο το πλάτος. */
+.start-grid{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:10px;width:100%;max-width:400px;margin:0 auto 18px}
+.start-grid>div:not([hidden]){display:contents}
+.start-grid .ghost{width:100%;min-height:58px;padding:10px 12px;display:flex;align-items:center;justify-content:center;
+  text-align:center;line-height:1.25;font-size:15px;border-radius:14px}
+.start-grid .ghost:active{transform:scale(.98)}
+#clientsOpenRow[hidden]~div #statsOpen{grid-column:1/-1}
 .mic-note{font-size:13px;color:var(--dim);text-align:center;max-width:30ch}
 .mic svg{width:46px;height:46px}
 .mic-hint{font-size:16px;font-weight:600}
@@ -896,13 +902,16 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
       </div>
       <!-- «Σήμερα» (CLIENTS_ENABLED): οι σημερινές δουλειές με διεύθυνση και πλοήγηση. src/clients-ui.js -->
       <div class="card today" id="todayBox" hidden></div>
-      <!-- Κάτω από το μικρόφωνο: το ημερολόγιο (μήνας) και οι προσφορές (λίστα) — ίδια οθόνη, άλλη προβολή. -->
-      <div class="start-nav" id="startNav" hidden>
-        <button class="ghost" id="historyOpen">📅 Ημερολόγιο</button><button class="ghost" id="quotesOpen">📋 Προσφορές</button>
+      <!-- Κάτω από το μικρόφωνο: πλέγμα 2 στηλών με ίσα κουμπιά — ημερολόγιο (μήνας) και προσφορές (λίστα), πελάτες,
+           στατιστικά. Οι γραμμές μένουν (κρύβονται ανεξάρτητα)· στο πλέγμα μπαίνουν μόνο τα κουμπιά (display:contents). -->
+      <div class="start-grid" id="startGrid">
+        <div class="start-nav" id="startNav" hidden>
+          <button class="ghost" id="historyOpen">📅 Ημερολόγιο</button><button class="ghost" id="quotesOpen">📋 Προσφορές</button>
+        </div>
+        <div class="alt" id="clientsOpenRow" hidden><button class="ghost" id="clientsOpen" type="button">👥 Πελάτες</button></div>
+        <div class="alt"><button class="ghost" id="statsOpen">📊 Στατιστικά επιχείρησης</button></div>
       </div>
-      <div class="alt" id="clientsOpenRow" hidden><button class="ghost" id="clientsOpen" type="button">👥 Πελάτες</button></div>
       <div class="alt" id="productCatalogRow" hidden><button class="ghost" id="productCatalogOpen" type="button" hidden>Κατάλογος προϊόντων</button></div>
-      <div class="alt"><button class="ghost" id="statsOpen">📊 Στατιστικά επιχείρησης</button></div>
       <div class="alt"><button class="ghost" id="installApp" type="button" hidden>📲 Βάλ’ το στην αρχική οθόνη</button></div>
       <div class="alt"><button class="ghost" id="photo">📷 Ή φωτογράφισε τις σημειώσεις σου</button></div>
       <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>

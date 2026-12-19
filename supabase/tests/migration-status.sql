@@ -40,6 +40,8 @@ select migration, coalesce(applied, false) as applied from (values
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'quotes'
             and column_name = 'signature_png')),
   ('20261218000002_market_prices',
-    to_regclass('public.market_price_prefs') is not null and to_regprocedure('public.market_price_ranges(text[])') is not null)
+    to_regclass('public.market_price_prefs') is not null and to_regprocedure('public.market_price_ranges(text[])') is not null),
+  ('20261219000000_client_locations',
+    to_regclass('public.client_locations') is not null and to_regclass('public.geocode_cache') is not null)
 ) as m(migration, applied)
 order by migration;

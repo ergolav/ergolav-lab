@@ -56,7 +56,7 @@ export const PRODUCT_CATALOG_ENABLED = false;
 // και σύνδεσμο ανά προϊόν). false μόνο όταν βγει η κανονική έκδοση και έχουμε άδειες από τα καταστήματα.
 export const DEMO_MODE = true;
 // Καρτέλα πελάτη (src/clients-ui.js): προτάσεις πελατών στο «Πελάτης», τηλέφωνο/διεύθυνση, καρτέλα με τις προσφορές του,
-// «Σήμερα» με πλοήγηση (απλοί σύνδεσμοι Google Maps / Waze, κανένα API). Μόνο Pro/Max: στο demo (DEMO_MODE) δεν φαίνεται.
+// πλοήγηση με απλό σύνδεσμο Google Maps (κανένα API). Μόνο Pro/Max: στο demo (DEMO_MODE) δεν φαίνεται.
 // false: τίποτα δεν φαίνεται και τίποτα δεν αποθηκεύεται. Οι πελάτες μένουν στη συσκευή· ανεβαίνουν στον λογαριασμό
 // ΜΟΝΟ με QUOTES_SYNC_ENABLED ΚΑΙ αφού τρέξει η migration 20261218000000_clients.sql (dev, μετά prod) — αλλιώς ο
 // συγχρονισμός θα σκόνταφτε στη στήλη quotes.client_id που δεν υπάρχει. Πριν: ενημέρωση του Απορρήτου (πελάτες, διευθύνσεις).
@@ -67,6 +67,12 @@ export const CLIENTS_ENABLED = false;
 // ανταλλαγή πληροφοριών τιμών). true μόνο αφού: τρέξει η 20261218000002_market_prices.sql (dev, μετά prod), είναι ανοιχτό
 // το QUOTES_SYNC_ENABLED, μπει στο Απόρρητο, και αναπτυχθεί η νέα delete-account. Μόνο Pro/Max, ποτέ στο demo.
 export const MARKET_PRICES_ENABLED = false;
+// Χάρτης και τοποθεσίες πελατών (src/locations.js, src/map-ui.js, Edge Function «geocode»): πολλές διευθύνσεις ανά πελάτη,
+// αναζήτηση διεύθυνσης (μόνο μέσω της function, με όριο ανά χρήστη), διόρθωση θέσης με σταυρόνημα, χάρτης ημέρας στο
+// Ημερολόγιο, πλοήγηση με lat,lng. Χρειάζεται και την καρτέλα πελάτη (CLIENTS_ENABLED). false: δεν φορτώνεται ΤΙΠΟΤΑ από
+// τον χάρτη (ούτε το Leaflet, ούτε tiles) και δεν γίνεται καμία αναζήτηση. Ανοιχτό μόνο στο /max/ (MAX_FLAGS).
+// Tiles: tile.openstreetmap.org (μόνο για μικρή χρήση): ΠΡΙΝ ανοίξει σε όλους, πάροχος tiles (TILES στο src/map-ui.js).
+export const MAP_ENABLED = false;
 // Υπογραφή πελάτη (src/signature.js): «Υπογραφή πελάτη» στην προσφορά, υπογραφή με το δάχτυλο, ενότητα «Αποδοχή» στο PDF,
 // «άκυρη – η προσφορά άλλαξε» αν αλλάξει μετά. Μόνο Pro/Max: στο demo (DEMO_MODE) δεν φαίνεται. false: τίποτα δεν φαίνεται.
 // Η υπογραφή μένει στη συσκευή· ανεβαίνει στον λογαριασμό ΜΟΝΟ με QUOTES_SYNC_ENABLED ΚΑΙ αφού τρέξει η migration
@@ -87,7 +93,9 @@ export const TEAM_EMAIL_HASHES = [
 // (PRODUCT_CATALOG_ENABLED): το /max/ μιλά με την ΙΔΙΑ Supabase. Το test/max.test.js το ελέγχει.
 // Καρτέλα πελάτη και υπογραφή (απόφαση Άγγελου, 18/12): χωρίς QUOTES_SYNC_ENABLED μένουν ΜΟΝΟ στη συσκευή, δεν μιλούν με
 // τη Supabase, άρα δεν θέλουν migration. Το MARKET_PRICES_ENABLED ΟΧΙ: θέλει migration (και νομικό έλεγχο).
-export const MAX_FLAGS = {DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true};
+// Χάρτης (απόφαση Άγγελου, 19/12): οι τοποθεσίες μένουν στη συσκευή (χωρίς QUOTES_SYNC_ENABLED)· η αναζήτηση διεύθυνσης
+// θέλει τη migration 20261219000000 και την Edge Function «geocode» — χωρίς αυτές απλώς δεν βρίσκει (ο χάρτης δουλεύει).
+export const MAX_FLAGS = {DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true};
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.
 export const SENTRY_DSN = '';

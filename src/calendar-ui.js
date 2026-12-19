@@ -16,16 +16,19 @@ const monthFmt = new Intl.DateTimeFormat('el-GR', {timeZone: 'UTC', month: 'long
 const wdFmt = new Intl.DateTimeFormat('el-GR', {timeZone: 'UTC', weekday: 'short'});
 const WEEKDAYS = Array.from({length: 7}, (_, i) => wdFmt.format(Date.UTC(2026, 10, 9 + i)));   // 9/11/2026 = Δευτέρα
 const VIEW = 'ergolav.calView';                 // Μήνας ή Λίστα: όπως το άφησε ο τεχνίτης σε αυτή τη συσκευή
+const DAY_VIEW = 'ergolav.calDayView';          // η μέρα ως Λίστα ή Χάρτης (MAP_ENABLED)
 const count = n => n === 1 ? '1 προσφορά' : `${n} προσφορές`;
 
 /**
  * show/cta: της εφαρμογής. onOpen(no): άνοιγμα του PDF της προσφοράς (ίδιο με το ιστορικό). onNew(): νέα προσφορά.
  * onChange(): άλλαξε κάτι (σβήσιμο, ημερομηνία, κατάσταση). now(): η ώρα (για τα τεστ).
+ * dayMap(el, jobs, day): χάρτης της μέρας (MAP_ENABLED)· με αυτό η μέρα έχει εναλλαγή «Λίστα / Χάρτης». null: όπως πριν.
  */
-export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, now = Date.now}){
+export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, now = Date.now, dayMap = null}){
   const root = $('s-history');
   let view = (() => { try { const saved = localStorage.getItem(VIEW); return ['list', 'stats'].includes(saved) ? saved : 'month'; } catch { return 'month'; } })();
   let y, m, sel, quotes = [], msgTimer = 0, swipedAt = 0, lastFocus = null;
+  let dayView = (() => { try { return dayMap && localStorage.getItem(DAY_VIEW) === 'map' ? 'map' : 'list'; } catch { return 'list'; } })();
   // Κλειδί προσφοράς: το id (σταθερό, μοναδικό και σε δύο κινητά)· ο αριθμός μόνο για ό,τι δεν έχει ακόμα id.
   const keyOf = q => q.id ?? q.no;
   const find = key => quotes.find(q => keyOf(q) === key);
@@ -61,9 +64,13 @@ export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, no
     $('calGrid').innerHTML = WEEKDAYS.map(w => `<span class="cal-wd" aria-hidden="true">${esc(w)}</span>`).join('') +
       weeks.flat().map(c => cell(c, map.get(c.date) || [], td)).join('');
     const day = sel >= from && sel <= to ? map.get(sel) || [] : byDay(quotes, sel, sel).get(sel) || [];
-    $('calDay').innerHTML = `<h2 class="cal-dh"><span>${esc(longDate(sel, now()))}${sel === td ? ' · σήμερα' : ''}</span>${day.length ? `<small>${count(day.length)}</small>` : ''}</h2>` +
-      (day.length ? `<div class="quotes">${day.map(q => item(q, {day: sel})).join('')}</div>`
+    const toggle = dayMap && day.length ? `<div class="seg day-view" role="group" aria-label="Η μέρα ως">
+      <button type="button" data-dayview="list" aria-pressed="${dayView === 'list'}">Λίστα</button><button type="button" data-dayview="map" aria-pressed="${dayView === 'map'}">Χάρτης</button></div>` : '';
+    const asMap = toggle && dayView === 'map';
+    $('calDay').innerHTML = `<h2 class="cal-dh"><span>${esc(longDate(sel, now()))}${sel === td ? ' · σήμερα' : ''}</span>${day.length ? `<small>${count(day.length)}</small>` : ''}</h2>${toggle}` +
+      (asMap ? '<div data-daymapview></div>' : day.length ? `<div class="quotes">${day.map(q => item(q, {day: sel})).join('')}</div>`
         : `<p class="privacy">Καμία προσφορά αυτή τη μέρα.</p>`);
+    if(asMap) dayMap($('calDay').querySelector('[data-daymapview]'), day, sel);
   }
   // Μέρα του πλέγματος: αριθμός, κουκκίδες με το χρώμα της κατάστασης (έως 3, μετά «+2»). Σήμερα τονισμένη.
   function cell(c, list, td){
@@ -167,6 +174,11 @@ export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, no
     if(b.dataset.day){
       if(Date.now() - swipedAt < 400) return;          // το δάχτυλο σηκώθηκε σε μέρα μετά από swipe: όχι πάτημα
       goTo(b.dataset.day); return renderMonth();
+    }
+    if(b.dataset.dayview){
+      dayView = b.dataset.dayview;
+      try { localStorage.setItem(DAY_VIEW, dayView); } catch {}
+      return renderMonth();
     }
     if(b.dataset.view){
       view = b.dataset.view;

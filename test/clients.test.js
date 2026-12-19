@@ -1,5 +1,5 @@
 // Καρτέλα πελάτη (CLIENTS_ENABLED): αυτόματη συμπλήρωση μόνο από τους πελάτες του ίδιου τεχνικού, δημιουργία στην
-// αποθήκευση της προσφοράς, καρτέλα, «Σήμερα» σε ώρα Ελλάδας, πλοήγηση χωρίς API, συγχρονισμός, και flag κλειστό =
+// αποθήκευση της προσφοράς, καρτέλα, πλοήγηση χωρίς API (χωρίς «Σήμερα» και Waze), συγχρονισμός, και flag κλειστό =
 // τίποτα. Ο έλεγχος RLS του πίνακα clients στη βάση: supabase/tests/clients-rls.sql (τρέχει με το run-local.sh).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ function env(initial = {}){
 }
 const c = await import('../src/clients.js');
 const h = await import('../src/history.js');
-const t = await import('../src/today.js');
+const nav = await import('../src/nav.js');
 const cs = await import('../src/clients-sync.js');
 const qs = await import('../src/sync.js');
 const CONFIG = await import('../src/config.js');
@@ -44,11 +44,11 @@ test('flag: CLIENTS_ENABLED κλειστό στο repo, μόνο μέσω FLAGS 
   }
   // Demo (δωρεάν): και η CSS κρύβει όλα τα στοιχεία της καρτέλας.
   const html = read('index.html');
-  const hidden = html.match(/(\.demo-basic[^{}]+)\{\s*display:\s*none\s*!important\s*\}/)[1].split(',').map(x => x.trim());
-  for(const id of ['clientSug', 'clientMore', 'todayBox', 'clientsOpenRow', 's-clients', 's-client', 'clientCardOpen'])
+  const hidden = [...html.matchAll(/([^{}]*\.demo-basic[^{}]+)\{\s*display:\s*none\s*!important\s*\}/g)].flatMap(m => m[1].split(',').map(x => x.trim()));
+  for(const id of ['clientSug', 'clientMore', 'clientsOpenRow', 's-clients', 's-client', 'clientCardOpen'])
     assert.ok(hidden.includes(`.demo-basic #${id}`), id);
   // Χωρίς το flag: κρυφά από την αρχή (το mountClients τα ανοίγει).
-  for(const id of ['clientSug', 'clientMore', 'todayBox', 'clientsOpenRow']) assert.match(html, new RegExp(`id="${id}"[^>]*hidden`), id);
+  for(const id of ['clientSug', 'clientMore', 'clientsOpenRow']) assert.match(html, new RegExp(`id="${id}"[^>]*hidden`), id);
 });
 
 test('αυτόματη συμπλήρωση: ΜΟΝΟ οι πελάτες του ίδιου τεχνικού, στη μορφή «όνομα · διεύθυνση · τελευταία δουλειά»', () => {
@@ -129,34 +129,22 @@ test('καρτέλα: οι προσφορές του πελάτη (ημερομ�
   assert.deepEqual(c.listDeleted(A).map(x => x.id), [p.id]);
 });
 
-test('«Σήμερα»: η μέρα στην Ελλάδα (όχι στο κινητό), και οι πολυήμερες· όχι οι «Χάθηκε»', () => {
-  const qs = [
-    quote(1, {scheduled_date: '2026-12-18', scheduled_time: '09:00'}),
-    quote(2, {scheduled_date: '2026-12-19'}),
-    quote(3, {scheduled_date: '2026-12-16', duration_days: 3}),          // 16, 17, 18
-    quote(4, {scheduled_date: '2026-12-18', status: 'lost'}),
-    quote(5, {scheduled_date: null}),
-    quote(6, {scheduled_date: '2026-12-17'}),
-  ].map(h.clean);
-  // 18/12 21:59 UTC = 23:59 Ελλάδας (χειμώνας, +2): ακόμα 18.
-  assert.deepEqual(t.todayJobs(qs, Date.UTC(2026, 11, 18, 21, 59)).map(q => q.no), [1, 3]);
-  // 18/12 22:30 UTC = 00:30 της 19ης στην Ελλάδα (ενώ σε UTC είναι ακόμα 18): οι δουλειές της 19ης.
-  assert.deepEqual(t.todayJobs(qs, Date.UTC(2026, 11, 18, 22, 30)).map(q => q.no), [2]);
-  // 17/12 22:00 UTC = 00:00 της 18ης.
-  assert.deepEqual(t.todayJobs(qs, Date.UTC(2026, 11, 17, 22, 0)).map(q => q.no), [1, 3]);
-  // Καλοκαίρι (+3): 30/6 21:30 UTC = 00:30 της 1/7.
-  const summer = [quote(7, {scheduled_date: '2027-07-01'}), quote(8, {scheduled_date: '2027-06-30'})].map(h.clean);
-  assert.deepEqual(t.todayJobs(summer, Date.UTC(2027, 5, 30, 21, 30)).map(q => q.no), [7]);
+test('αρχική: ΚΑΜΙΑ κάρτα «Σήμερα» και ΚΑΝΕΝΑ Waze· οι δουλειές της ημέρας μόνο στο Ημερολόγιο', () => {
+  const html = read('index.html'), ui = read('src/clients-ui.js'), app = read('src/app.js');
+  assert.doesNotMatch(html, /todayBox|class="card today"/);
+  assert.doesNotMatch(html + ui + app + read('src/nav.js'), /waze/i);
+  assert.doesNotMatch(ui + app, /todayJobs|renderToday|today\.js/);
+  assert.ok(!fs.existsSync(new URL('../src/today.js', import.meta.url)));
 });
 
-test('πλοήγηση: Google Maps και Waze με τη διεύθυνση URL-encoded, χωρίς κλειδί ή API· χωρίς διεύθυνση τίποτα', () => {
-  const n = t.navLinks(' Αγ. Παρασκευής 12,  Χαλάνδρι & Co ');
-  assert.equal(n.google, 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent('Αγ. Παρασκευής 12, Χαλάνδρι & Co'));
-  assert.equal(n.waze, 'https://waze.com/ul?q=' + encodeURIComponent('Αγ. Παρασκευής 12, Χαλάνδρι & Co') + '&navigate=yes');
-  assert.doesNotMatch(n.google + n.waze, /key=/);
-  assert.equal(t.navLinks('   '), null);
+test('πλοήγηση: ΕΝΑΣ σύνδεσμος Google Maps, χωρίς κλειδί ή API· με θέση lat,lng, αλλιώς το κείμενο', () => {
+  assert.equal(nav.navUrlText(' Αγ. Παρασκευής 12,  Χαλάνδρι & Co '),
+    'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent('Αγ. Παρασκευής 12, Χαλάνδρι & Co'));
+  assert.equal(nav.navUrlText('   '), null);
+  assert.equal(nav.navUrlAt(38.0412345678, 23.7998771), 'https://www.google.com/maps/dir/?api=1&destination=38.041235,23.799877');
+  for(const bad of [[NaN, 23], [38, null], [91, 23], [38, 181]]) assert.equal(nav.navUrlAt(...bad), null);
   // Κανένα fetch/API στο κομμάτι της πλοήγησης.
-  assert.doesNotMatch(read('src/today.js') + read('src/clients-ui.js'), /fetch\(|XMLHttpRequest|maps\/api|apiKey/i);
+  assert.doesNotMatch(read('src/nav.js') + read('src/clients-ui.js'), /fetch\(|XMLHttpRequest|maps\/api|apiKey|key=/i);
 });
 
 test('κοινή συσκευή: χωρίς σύνδεση οι πελάτες περνούν στον πρώτο που συνδέεται· αποσύνδεση σβήνει μόνο τους δικούς του', () => {

@@ -34,8 +34,9 @@ export function adminKey(get: (name: string) => string | undefined): {key: strin
 export const BUCKET = 'logos';
 // Πίνακες με δεδομένα του χρήστη που σβήνονται ρητά (και όχι μόνο με το «on delete cascade»), με αυτή τη σειρά.
 // clients: καρτέλα πελάτη (migration 20261218000000_clients). market_price_prefs: «Τι χρεώνουν οι άλλοι»
-// (20261218000002_market_prices). Χωρίς τον πίνακα ακόμα (PGRST205/42P01): συνεχίζει.
-export const USER_TABLES = ['quotes', 'user_settings', 'clients', 'market_price_prefs'];
+// (20261218000002_market_prices). client_locations, geocode_usage: τοποθεσίες πελατών και όριο αναζητήσεων
+// (20261219000000_client_locations). Χωρίς τον πίνακα ακόμα (PGRST205/42P01): συνεχίζει.
+export const USER_TABLES = ['quotes', 'user_settings', 'client_locations', 'clients', 'market_price_prefs', 'geocode_usage'];
 // «Ο πίνακας δεν υπάρχει»: PostgREST (PGRST205) ή Postgres (42P01).
 const NO_TABLE = ['PGRST205', '42P01'];
 // Η συνάρτηση δεν υπάρχει ακόμα (η migration των τιμών τεχνικών δεν έτρεξε): τίποτα να σβηστεί.
@@ -59,7 +60,7 @@ type Admin = {
     getUser(jwt: string): Promise<{ data: { user: { id: string } | null }; error: unknown }>;
     admin: { deleteUser(id: string): Promise<{ error: unknown }> };
   };
-  // Οι πίνακες του USER_TABLES (quotes, user_settings, clients, market_price_prefs): delete().eq('user_id', uid).
+  // Οι πίνακες του USER_TABLES (quotes, user_settings, client_locations, clients, …): delete().eq('user_id', uid).
   from(table: string): {
     delete(): { eq(column: string, value: string): Promise<{ error: { code?: string } | null }> };
   };

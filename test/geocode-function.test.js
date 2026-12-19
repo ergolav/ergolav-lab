@@ -1,0 +1,124 @@
+// Edge Function «geocode» με ψεύτικο admin client και ψεύτικο πάροχο (χωρίς Supabase, χωρίς δίκτυο).
+// Ελέγχει: μόνο συνδεδεμένοι, όριο ανά χρήστη, cache χωρίς user_id, μόνο Ελλάδα/ελληνικά, παραλλαγές (χωρίς αριθμό,
+// μόνο περιοχή), στον πάροχο ΜΟΝΟ το κείμενο (ποτέ σημειώσεις/όνομα), κανένα log με αναζήτηση ή θέση.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const g = await import('../supabase/functions/geocode/handler.ts');
+const a = await import('../supabase/functions/geocode/address.ts');
+
+const A = '00000000-0000-4000-8000-00000000000a';
+const ORIGIN = 'https://ergolav.app';
+const geo = (o = {}) => ({country_code: 'gr', street: 'Αγίας Παρασκευής', housenumber: '12', suburb: 'Χαλάνδρι', postcode: '152 32',
+  lat: 38.0213, lon: 23.7998, ...o});
+
+function fakes({allow = true, cache = {}, provider = () => [geo()], providerStatus = 200} = {}){
+  const log = {rpc: [], fetched: [], upserts: [], cacheReads: []};
+  const admin = {
+    auth: {getUser: async jwt => jwt === 'jwt-a' ? {data: {user: {id: A}}, error: null} : {data: {user: null}, error: {status: 401}}},
+    rpc: async (fn, args) => { log.rpc.push([fn, args]); return {data: allow, error: null}; },
+    from: table => {
+      const q = {key: null};
+      const chain = {select: () => chain, eq: (k, v) => { q.key = v; return chain; }, gt: () => chain,
+        maybeSingle: async () => { log.cacheReads.push([table, q.key]); return {data: cache[q.key] ? {results: cache[q.key]} : null, error: null}; },
+        upsert: async row => { log.upserts.push([table, row]); return {error: null}; }};
+      return chain;
+    },
+  };
+  const fetchImpl = async url => {
+    const u = new URL(url); log.fetched.push(u);
+    return new Response(JSON.stringify({results: provider(u.searchParams.get('text'))}), {status: providerStatus});
+  };
+  return {log, deps: {admin, fetch: fetchImpl, apiKey: 'test-key', now: () => Date.UTC(2026, 11, 19, 10)}};
+}
+const req = (body, {jwt = 'jwt-a', method = 'POST'} = {}) => new Request('https://x.supabase.co/functions/v1/geocode', {method,
+  headers: {Origin: ORIGIN, 'Content-Type': 'application/json', ...(jwt && {Authorization: `Bearer ${jwt}`})},
+  ...(method === 'POST' && {body: JSON.stringify(body)})});
+
+test('μόνο συνδεδεμένος, μόνο POST, 3–200 χαρακτήρες· χωρίς κλειδί παρόχου: 503 (όχι κλήση)', async () => {
+  const {deps, log} = fakes();
+  assert.equal((await g.handle(req({q: 'Ερμού 1'}, {jwt: ''}), deps)).status, 401);
+  assert.equal((await g.handle(req({q: 'Ερμού 1'}, {jwt: 'fake-jwt'}), deps)).status, 401);
+  assert.equal((await g.handle(req(null, {method: 'GET'}), deps)).status, 405);
+  assert.equal((await g.handle(req({q: 'Ερ'}), deps)).status, 400);
+  assert.equal((await g.handle(req({q: 'x'.repeat(201)}), deps)).status, 400);
+  assert.equal((await g.handle(req({q: 'Ερμού 1'}), {...deps, apiKey: ''})).status, 503);
+  assert.equal(log.fetched.length, 0);
+  assert.equal((await g.handle(req(null, {method: 'OPTIONS'}), deps)).headers.get('Access-Control-Allow-Origin'), ORIGIN);
+});
+
+test('όριο ανά χρήστη: πρώτα geocode_take(uid)· «όχι» → 429 χωρίς κλήση στον πάροχο', async () => {
+  const {deps, log} = fakes({allow: false});
+  const r = await g.handle(req({q: 'Ερμού 1, Αθήνα'}), deps);
+  assert.equal(r.status, 429);
+  assert.deepEqual(log.rpc, [['geocode_take', {p_user: A, p_per_day: g.PER_DAY, p_per_minute: g.PER_MINUTE}]]);
+  assert.equal(log.fetched.length, 0);
+});
+
+test('πάροχος: μόνο Ελλάδα, ελληνικά, έως 5, κέντρο στρογγυλεμένο· στον πάροχο ΜΟΝΟ το κείμενο', async () => {
+  const {deps, log} = fakes({provider: () => [geo(), geo({country_code: 'cy', lat: 35})]});
+  const r = await g.handle(req({q: 'Αγ. Παρασκευής 12, Χαλάνδρι', bias: {lat: 38.0412345, lng: 23.7998765}, notes: 'Κουδούνι 3', name: 'Γ.Π.'}), deps);
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.deepEqual(body.results, [{label: 'Αγίας Παρασκευής 12, Χαλάνδρι, 15232', street: 'Αγίας Παρασκευής', housenumber: '12',
+    area: 'Χαλάνδρι', postal_code: '15232', lat: 38.0213, lng: 23.7998}]);
+  const u = log.fetched[0];
+  assert.equal(u.origin + u.pathname, g.PROVIDER_URL);
+  assert.equal(u.searchParams.get('filter'), 'countrycode:gr');
+  assert.equal(u.searchParams.get('lang'), 'el');
+  assert.equal(u.searchParams.get('limit'), '5');
+  assert.equal(u.searchParams.get('bias'), 'proximity:23.8,38.04');
+  assert.equal(u.searchParams.get('text'), 'Αγίας Παρασκευής 12, Χαλάνδρι');
+  assert.deepEqual([...u.searchParams.keys()].sort(), ['apiKey', 'bias', 'filter', 'format', 'lang', 'limit', 'text']);
+  assert.doesNotMatch(u.href, /Κουδούνι|%CE%9A%CE%BF%CF%85%CE%B4|00000000-0000/);
+});
+
+test('δεν βρέθηκε: ξανά χωρίς αριθμό, μετά μόνο η περιοχή (approx = δεν μπαίνει στην cache)', async () => {
+  const {deps, log} = fakes({provider: t => t === 'Χαλάνδρι' ? [geo({street: '', housenumber: '', name: 'Χαλάνδρι'})] : []});
+  const body = await (await g.handle(req({q: 'Αγ. Παρασκευής 999, Χαλάνδρι'}), deps)).json();
+  assert.deepEqual(log.fetched.map(u => u.searchParams.get('text')), ['Αγίας Παρασκευής 999, Χαλάνδρι', 'Αγίας Παρασκευής, Χαλάνδρι', 'Χαλάνδρι']);
+  assert.equal(body.approx, true);
+  assert.equal(body.results.length, 1);
+  assert.equal(log.upserts.length, 0);
+});
+
+test('cache: χωρίς τόνους/κεφαλαία, ΧΩΡΙΣ user_id, με λήξη· δεύτερη ίδια αναζήτηση = καμία κλήση στον πάροχο', async () => {
+  const {deps, log} = fakes();
+  await g.handle(req({q: 'Αγ. Παρασκευής 12'}), deps);
+  const [table, row] = log.upserts[0];
+  assert.equal(table, 'geocode_cache');
+  assert.deepEqual(Object.keys(row).sort(), ['created_at', 'expires_at', 'key', 'results']);
+  assert.equal(row.key, 'αγιασ παρασκευησ 12|-');
+  assert.equal(Date.parse(row.expires_at) - Date.UTC(2026, 11, 19, 10), g.CACHE_DAYS * 86400e3);
+  assert.doesNotMatch(JSON.stringify(row), new RegExp(A));
+  const again = fakes({cache: {[row.key]: row.results}});
+  const body = await (await g.handle(req({q: 'αγ. ΠΑΡΑΣΚΕΥΉΣ 12'}), again.deps)).json();
+  assert.equal(body.cached, true);
+  assert.equal(again.log.fetched.length, 0);
+});
+
+test('συντομογραφίες, τόνοι, κέντρο προτίμησης μόνο μέσα στην Ελλάδα', () => {
+  assert.deepEqual(a.variants('Λεωφ. Κηφισίας 12, Μαρούσι'), ['Λεωφόρος Κηφισίας 12, Μαρούσι', 'Λεωφόρος Κηφισίας, Μαρούσι', 'Μαρούσι']);
+  assert.equal(a.expand('Αγ. Δημητρίου 5'), 'Αγίου Δημητρίου 5');
+  assert.equal(a.expand('Αγ. Αναργύρων 3'), 'Αγίων Αναργύρων 3');
+  assert.equal(a.expand('Πλ. Συντάγματος'), 'Πλατεία Συντάγματος');
+  assert.equal(a.fold('ΧΑΛΆΝΔΡΙ'), a.fold('χαλανδρι'));
+  assert.deepEqual(a.cleanBias({lat: 38.04123, lng: 23.79987}), {lat: 38.04, lng: 23.8});
+  assert.equal(a.cleanBias({lat: 48.85, lng: 2.35}), null, 'Παρίσι');
+  assert.equal(a.cleanBias(null), null);
+});
+
+test('κανένα log με αναζήτηση, θέση ή στοιχεία· σφάλμα παρόχου = μόνο κωδικός', async () => {
+  const logs = [], orig = console.error;
+  console.error = (...x) => logs.push(x.join(' '));
+  try {
+    const {deps} = fakes({providerStatus: 500});
+    const r = await g.handle(req({q: 'Αγ. Παρασκευής 12, Χαλάνδρι'}), deps);
+    assert.equal(r.status, 502);
+    assert.deepEqual(await r.json(), {error: 'geocode_failed'});
+  } finally { console.error = orig; }
+  assert.deepEqual(logs, ['geocode: provider_500']);
+  const src = fs.readFileSync(new URL('../supabase/functions/geocode/handler.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /console\.(log|error|warn)\([^)]*\b(q|text|bias|lat|lng|jwt|uid)\b/);
+  assert.doesNotMatch(src, /nominatim\.openstreetmap\.org/i, 'ποτέ το δημόσιο Nominatim');
+});

@@ -47,7 +47,8 @@ const results2 = q => /ερμου|ermou/i.test(q.normalize('NFD').replace(/[\u03
   : [{label: 'Κύπρου 7, Χαλάνδρι, 15233', street: 'Κύπρου', housenumber: '7', area: 'Χαλάνδρι', postal_code: '15233', lat: 38.0251, lng: 23.8012}];
 
 async function device(map, {seed = SEED} = {}){
-  const ctx = await b.newContext({viewport: {width: 390, height: 844}, permissions: ['geolocation'], geolocation: {latitude: 38.0215, longitude: 23.7995, accuracy: 45}});
+  // Κινητό (οθόνη αφής): εκεί μόνο εμφανίζεται το «Είμαι εδώ τώρα».
+  const ctx = await b.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, permissions: ['geolocation'], geolocation: {latitude: 38.0215, longitude: 23.7995, accuracy: 45}});
   const p = await ctx.newPage();
   Object.assign(p, {errs: [], tiles: [], geo: [], leaf: []});
   p.on('pageerror', e => p.errs.push(e.message));

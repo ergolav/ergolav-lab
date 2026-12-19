@@ -48,7 +48,13 @@ test('MAP_ENABLED=false: ΚΑΝΕΝΑ αίτημα σε tiles ή στη function
   // Ο χάρτης μόνο με δυναμικό import, μόνο μέσα από κώδικα που τρέχει με το flag.
   assert.doesNotMatch(app, /^import .*map-ui\.js/m);
   const imports = [...app.matchAll(/import\('\.\/map-ui\.js'\)/g)];
-  assert.equal(imports.length, 2);
+  assert.equal(imports.length, 3, 'διόρθωση, χάρτης ημέρας, ενότητα «Χάρτης»');
+  // Η ενότητα «Χάρτης» στήνεται ΜΟΝΟ μέσα στο if(MAP_ENABLED){…}, και δεν φέρνει μόνη της τη βιβλιοθήκη.
+  const mapBlock = app.slice(app.indexOf('if(MAP_ENABLED){\n  geocoder = createGeocoder('), app.indexOf('var mapSection;'));
+  assert.match(mapBlock, /mapSection = mountMapSection\(/);
+  assert.match(mapBlock, /mapUi: \(\) => import\('\.\/map-ui\.js'\)/);
+  assert.doesNotMatch(read('src/map-section.js'), /leaflet|tile\.openstreetmap|^import .*map-ui/m);
+  assert.match(read('index.html'), /id="mapOpenRow" hidden/);
   // Ο geocoder φτιάχνεται ΜΟΝΟ μέσα στο if(MAP_ENABLED){…}· οι υπόλοιπες χρήσεις του περνούν από αυτόν ή από το MAP_ENABLED.
   const block = app.slice(app.indexOf('if(MAP_ENABLED){\n  geocoder = createGeocoder('), app.indexOf('const noSearch'));
   assert.match(block, /geocoder = createGeocoder\(/);

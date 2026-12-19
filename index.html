@@ -491,7 +491,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .demo-basic #startNav,.demo-basic #s-history,.demo-basic #histBack,
 .demo-basic #anEntry,.demo-basic .installation-entry,.demo-basic #pfRules,.demo-basic #rulesOpen,.demo-basic #s-analysis,
 .demo-basic #clientSug,.demo-basic #clientMore,.demo-basic #clientsOpenRow,.demo-basic #s-clients,.demo-basic #s-client,
-.demo-basic #clientCardOpen,.demo-basic #cLocs,.demo-basic #mapFix,.demo-basic #navAsk,.demo-basic #noClientAsk,.demo-basic #pfStampWrap,.demo-basic .day-view,.demo-basic #mktBox,.demo-basic .mkt{display:none!important}
+.demo-basic #clientCardOpen,.demo-basic #mapOpenRow,.demo-basic #s-map,.demo-basic #cityAsk,.demo-basic #pfAreaWrap,.demo-basic #cLocs,.demo-basic #mapFix,.demo-basic #navAsk,.demo-basic #noClientAsk,.demo-basic #pfStampWrap,.demo-basic .day-view,.demo-basic #mktBox,.demo-basic .mkt{display:none!important}
 /* Καρτέλα πελάτη (CLIENTS_ENABLED) */
 .client-sug{margin-top:6px;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .client-sug .sug{display:block;width:100%;text-align:left;padding:12px 16px;font-size:15px;line-height:1.35;min-height:44px;border-bottom:1px solid var(--line)}
@@ -538,6 +538,18 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .loc-form{margin-top:10px}
 .loc-ask p{margin-bottom:6px}
 #locAdd{margin-top:10px}
+/* Ενότητα «Χάρτης» (MAP_ENABLED) */
+.map-city{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;color:var(--dim);margin:2px 0 8px}
+.map-filters{display:flex;flex-direction:column;gap:8px}
+.map-days{flex-wrap:wrap}
+.map-pick{position:relative;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;min-height:40px;border-radius:10px;cursor:pointer}
+.map-pick.on{background:var(--pen-soft,#E3E8FA);color:var(--pen);font-weight:700}
+.map-pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.area-map{position:relative;isolation:isolate;z-index:0;height:min(62vh,520px);border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-top:8px}
+.map-dot span{display:block;width:16px;height:16px;border-radius:50%;background:var(--pen);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.map-dot.faint span{background:#fff;border:2px dashed var(--pen)}
+.map-shop span{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:#1F7A3F;color:#fff;font-size:17px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.city-ask{top:max(80px,env(safe-area-inset-top));bottom:auto}
 /* Χάρτης ημέρας (MAP_ENABLED) */
 .day-view{margin:4px 0 8px}
 .day-map{position:relative;isolation:isolate;z-index:0;height:340px;border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-top:8px}
@@ -737,6 +749,17 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
         <input id="pfLogoInput" type="file" accept="image/png,image/jpeg,image/*" hidden>
         <small class="hint">Μπαίνει στην κεφαλίδα και στο PDF. Αλλιώς φαίνονται τα αρχικά σου.</small></div>
       <!-- Υπογραφή/σφραγίδα τεχνικού (SIGNATURE_ENABLED): μία φορά, σε κάθε PDF κάτω αριστερά. src/stamp.js -->
+      <!-- Πόλη και συνεργείο (MAP_ENABLED): η πόλη είναι το σημείο αναφοράς κάθε χάρτη. src/work-area.js -->
+      <div id="pfAreaWrap" hidden>
+        <div class="field"><label for="pfCity">Πόλη όπου δουλεύεις</label>
+          <input id="pfCity" autocomplete="off" placeholder="Γράψε για να βρεις την πόλη" aria-describedby="pfCityHint"></div>
+        <div class="client-sug" id="pfCitySug" role="listbox" aria-label="Πόλεις" hidden></div>
+        <small class="hint" id="pfCityHint">Υποχρεωτικό. Από εκεί ξεκινά κάθε χάρτης.</small>
+        <div class="field"><label for="pfShop">Διεύθυνση συνεργείου / μαγαζιού <small>(προαιρετικό)</small></label>
+          <input id="pfShop" autocomplete="off" placeholder="Οδός, αριθμός, περιοχή"></div>
+        <div class="client-sug" id="pfShopSug" role="listbox" aria-label="Διευθύνσεις που βρέθηκαν" hidden></div>
+        <small class="hint" id="pfShopHint">Άφησέ το κενό αν δουλεύεις χωρίς μαγαζί.</small>
+      </div>
       <div class="field" id="pfStampWrap" hidden><span class="flabel">Υπογραφή ή σφραγίδα <small>(προαιρετικό)</small></span>
         <div class="logo-edit"><div class="stamp-prev" id="pfStampPreview"></div>
           <div><button class="ghost" id="pfStampPick" type="button">Διάλεξε εικόνα</button>
@@ -968,6 +991,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
           <button class="ghost" id="historyOpen">📅 Ημερολόγιο</button><button class="ghost" id="quotesOpen">📋 Προσφορές</button>
         </div>
         <div class="alt" id="clientsOpenRow" hidden><button class="ghost" id="clientsOpen" type="button">👥 Πελάτες</button></div>
+        <div class="alt" id="mapOpenRow" hidden><button class="ghost" id="mapOpen" type="button">🗺️ Χάρτης</button></div>
         <div class="alt"><button class="ghost" id="statsOpen">📊 Στατιστικά επιχείρησης</button></div>
       </div>
       <div class="alt" id="productCatalogRow" hidden><button class="ghost" id="productCatalogOpen" type="button" hidden>Κατάλογος προϊόντων</button></div>
@@ -1029,6 +1053,25 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
       <div class="quotes clients-list" id="clientsList"></div>
       <p class="privacy" id="clientsEmpty" hidden>Δεν έχεις ακόμα πελάτες. Μπαίνουν μόνοι τους όταν φτιάχνεις προσφορά.</p>
     </section>
+    <!-- Ενότητα «Χάρτης» (MAP_ENABLED): φίλτρα ημέρας/εμφάνισης, χάρτης στην πόλη του τεχνικού, κάρτα, «Χωρίς θέση». src/map-section.js -->
+    <section class="screen" id="s-map">
+      <h1>Χάρτης</h1>
+      <p class="map-city"><span id="mapCityName"></span> <button class="linkbtn" id="mapCityChange" type="button">Αλλαγή πόλης</button></p>
+      <div class="map-filters">
+        <div class="seg map-days" id="mapDays" role="group" aria-label="Ημέρα">
+          <button type="button" data-range="today" aria-pressed="true">Σήμερα</button><button type="button" data-range="tomorrow" aria-pressed="false">Αύριο</button><button type="button" data-range="week" aria-pressed="false">Αυτή την εβδομάδα</button><label class="map-pick" id="mapDayPick"><span>Επιλογή ημέρας</span><input type="date" id="mapDay" aria-label="Επιλογή ημέρας"></label>
+        </div>
+        <div class="seg" id="mapShow" role="group" aria-label="Εμφάνιση">
+          <button type="button" data-show="jobs" aria-pressed="true">Δουλειές</button><button type="button" data-show="clients" aria-pressed="false">Όλοι οι πελάτες</button>
+        </div>
+      </div>
+      <p class="privacy" id="mapSummary" role="status"></p>
+      <div class="area-map" id="mapArea"></div>
+      <div id="mapOffline" hidden></div>
+      <div class="day-card" id="mapCard"></div>
+      <div class="day-list" id="mapNoPlace"></div>
+    </section>
+
     <section class="screen" id="s-client">
       <h1 id="cTitle">Πελάτης</h1>
       <div class="row-alt"><a class="ghost" id="cCall" href="#" hidden>📞 Κλήση</a></div>
@@ -1198,6 +1241,13 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
     <div class="field"><label for="ncInput">Πελάτης</label><input id="ncInput" autocomplete="off" placeholder="Γράψε όνομα"></div>
     <div class="client-sug" id="ncList" role="listbox" aria-label="Οι πελάτες σου"></div>
     <div class="sug-act"><button type="button" id="ncUse" hidden>Βάλε αυτό το όνομα</button><button type="button" id="ncSkip">Στείλε χωρίς πελάτη</button></div>
+  </div>
+  <!-- Χωρίς πόλη στο προφίλ (MAP_ENABLED): μία φορά, στο άνοιγμα του Χάρτη. Μέχρι να απαντήσει, ο χάρτης είναι στην Αθήνα. -->
+  <div class="notice nav-ask city-ask" id="cityAsk" role="dialog" aria-labelledby="caTitle" hidden>
+    <p id="caTitle"><b>Σε ποια πόλη δουλεύεις;</b> Από εκεί ξεκινά κάθε χάρτης.</p>
+    <div class="field"><label for="caInput">Πόλη</label><input id="caInput" autocomplete="off" placeholder="π.χ. Θεσσαλονίκη"></div>
+    <div class="client-sug" id="caList" role="listbox" aria-label="Πόλεις"></div>
+    <div class="sug-act"><button type="button" id="caLater">Αργότερα</button></div>
   </div>
   <!-- Πλοήγηση σε θέση κατά προσέγγιση: πρώτα ερώτηση. -->
   <div class="notice nav-ask" id="navAsk" role="alertdialog" aria-labelledby="navAskText" hidden>

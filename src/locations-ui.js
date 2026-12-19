@@ -3,7 +3,7 @@
 // μόνο όταν πατηθεί). Με το flag κλειστό το mountLocations δεν καλείται και η καρτέλα μένει όπως πριν.
 import { listLocations, getLocation, saveLocation, deleteLocation, choose, setPosition, applyAuto, needsMoveQuestion,
   placeText, searchText, biasOf, navAction, LABELS, LIMITS } from './locations.js';
-import { typeahead, CREDIT_HTML } from './geocode.js';
+import { typeahead, CREDIT_HTML, messageFor } from './geocode.js';
 import { norm } from './clients.js';
 import { esc } from './html.js';
 
@@ -16,7 +16,7 @@ export const STATUS_TEXT = {confirmed: 'Επιβεβαιωμένη θέση', au
  * online(): υπάρχει σήμα; openUrl(url): άνοιγμα της πλοήγησης (για τα τεστ).
  */
 export function mountLocations({geocoder, fix, getClient, saveClient, onChange = () => {}, online = () => navigator.onLine,
-  openUrl = url => window.open(url, '_blank', 'noopener')}){
+  openUrl = url => window.open(url, '_blank', 'noopener'), bias = () => biasOf()}){
   let clientId = null, editing = null, picked = null, askMove = null;
   $('cAddrWrap').hidden = true;
   $('cNav').hidden = true;                // πλοήγηση ανά τοποθεσία (με θέση), όχι με το κείμενο
@@ -30,7 +30,7 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
     const l = getLocation(id);
     if(!l || !geocoder || !online() || !searchText(l)) return l;
     try {
-      const r = await geocoder.search(searchText(l), {bias: biasOf()});
+      const r = await geocoder.search(searchText(l), {bias: bias()});
       const saved = applyAuto(id, r.results, {approx: r.approx});
       onChange();
       return saved;
@@ -83,7 +83,7 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
   }
 
   // ── Φόρμα ──
-  const ta = geocoder ? typeahead({geocoder, bias: () => biasOf(),
+  const ta = geocoder ? typeahead({geocoder, bias,
     onResults(list){
       $('locSug').hidden = !list.length;
       $('locSug').innerHTML = list.map((r, i) => `<button type="button" class="sug" role="option" data-r="${i}">${esc(r.label)}</button>`).join('') + (list.length ? CREDIT_HTML : '');
@@ -96,7 +96,7 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
         message('Θέση από την αναζήτηση: θα αποθηκευτεί επιβεβαιωμένη.');
       });
     },
-    onError(){ $('locSug').hidden = true; },
+    onError(code){ $('locSug').hidden = true; message(messageFor(code)); },
   }) : null;
   $('locAddress').addEventListener('input', () => { picked = null; askMove = null; $('locAsk').hidden = true; ta?.input(addressQuery()); });
   $('locSug').addEventListener('pointerdown', e => e.preventDefault());

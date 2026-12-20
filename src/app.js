@@ -46,14 +46,15 @@ import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
-import { isTeam, flagsFor } from './team.js';
+import { isTeam, flagsFor, pilotFor } from './team.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
 // Εσωτερική έκδοση /max/ (docs/max.md, src/team.js): η ομάδα βλέπει τους διακόπτες του MAX_FLAGS. Αποφασίζεται στο
 // άνοιγμα από την αποθηκευμένη συνεδρία· στη σύνδεση/αποσύνδεση η σελίδα ξαναφορτώνει. Στο /app/ πάντα false.
 const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.user?.email);
-const FLAGS = flagsFor(TEAM);
+const PILOT = TEAM && pilotFor(TEAM, location.search);
+const FLAGS = PILOT ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
 // Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
 const DEMO_MODE = FLAGS.DEMO_MODE !== false;
 // Υπογραφή πελάτη (src/config.js, src/signature.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
@@ -1243,7 +1244,7 @@ migrateQuotes();
 ensureIds();          // σταθερό id σε κάθε αποθηκευμένη προσφορά (μία φορά· docs/sync.md)
 const syncHistoryButton = () => {
   const n = listQuotes().length;
-  $('startNav').hidden = !n;
+  $('startNav').hidden = !PILOT && !n;
   $('quotesOpen').textContent = `📋 Προσφορές (${n})`;
 };
 // histReturn: πού γυρίζει το «←» του PDF (ημερολόγιο, ή η καρτέλα πελάτη από όπου άνοιξε).
@@ -1256,10 +1257,11 @@ $('quotesOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'list'}); 
 $('statsOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'stats'}); };
 $('histBack').onclick = () => histReturn ? histReturn() : calendar.open({reset: false});     // πίσω εκεί που ήταν (μήνας, μέρα, προβολή)
 // ─── Καρτέλα πελάτη (CLIENTS_ENABLED, μόνο Pro/Max): με το flag κλειστό δεν στήνεται τίποτα ───
-const clientsUi = CLIENTS_ENABLED ? mountClients({show, cta, quotes: () => listQuotes(), home: () => toStart(),
+const clientsUi = CLIENTS_ENABLED ? mountClients({show, cta, showEmpty: PILOT, quotes: () => listQuotes(), home: () => toStart(),
   onChange: () => quoteSync?.changed(),
   ...(MAP_ENABLED && {onCard: id => locationsUi?.render(id), locationFor: (c, address) => locationsUi?.forQuote(c, address) ?? null,
     onDeleted: id => deleteLocationsOf(id)}),
+  ...(PILOT && {onDeleted: id => deleteLocationsOf(id)}),
   onOpenQuote: key => {
     const back = document.querySelector('.screen.on')?.id === 's-client' ? 'card' : 'home';
     const id = SHOWN?.client_id;
@@ -1580,7 +1582,7 @@ const account = authUi = mountAccount({show, cta, here: returnHere, home: () => 
   quotes: QUOTES_SYNC_ENABLED ? {
     pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) + (CLIENTS_ENABLED ? clientsPending(uid) : 0) + (MAP_ENABLED ? locationsPending(uid) : 0) : 0); },
     flush: () => syncAccount({full: true}),
-    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED){ wipeLocations(uid); forgetLocationSync(uid); wipeWorkArea(uid); } if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
+    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED || PILOT){ wipeLocations(uid); forgetLocationSync(uid); wipeWorkArea(uid); } if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
   } : null,
   onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); teamRecheck(); },
   onProfileChange: () => {
@@ -1610,7 +1612,7 @@ function viewerChanged(){
 if(account.enabled){
   setViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(CLIENTS_ENABLED) setClientViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
-  if(MAP_ENABLED){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
+  if(MAP_ENABLED || PILOT){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
   if(SIGNATURE_ENABLED) setStampViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   viewerChanged();
 }
@@ -1686,6 +1688,23 @@ $('demoBar').hidden = !DEMO_MODE;
 if(TEAM){
   $('demoBar').textContent = '🔧 Εσωτερική έκδοση (max): μόνο για την ομάδα';
   $('demoBar').hidden = false;
+}
+if(PILOT){
+  $('demoBar').textContent = 'Max · Πιλοτική δοκιμή ομάδας';
+  $('historyOpen').hidden = $('statsOpen').hidden = true;
+  document.documentElement.classList.add('max-pilot');
+  const grid = $('startGrid');
+  const start = $('s-start');
+  start.prepend(grid);
+  start.querySelector('h1').textContent = 'Νέα προσφορά';
+  start.querySelector('.lede').textContent = 'Πες ή γράψε τι χρειάζεται η δουλειά.';
+  const type = document.createElement('button');
+  type.type = 'button';
+  type.className = 'ghost';
+  type.id = 'pilotType';
+  type.textContent = 'Γράψε την προσφορά';
+  type.onclick = () => { listenFrom = 'start'; review(''); };
+  start.querySelector('.mic-wrap').append(type);
 }
 document.documentElement.classList.toggle('demo-basic', DEMO_MODE);
 $('productCatalogOpen').onclick = () => {

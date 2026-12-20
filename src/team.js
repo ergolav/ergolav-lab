@@ -26,3 +26,8 @@ export async function isTeam(email, cfg = CONFIG){
 
 /** Οι διακόπτες που ισχύουν: για την ομάδα, το config με από πάνω το MAX_FLAGS· για όλους τους άλλους, το config. */
 export const flagsFor = (team, cfg = CONFIG) => team ? {...cfg, ...(cfg.MAX_FLAGS || {})} : cfg;
+
+// Το URL επιλέγει προβολή μόνο αφού ελεγχθεί η ομάδα. Δεν δίνει πρόσβαση.
+export function pilotFor(team, search, cfg = CONFIG){
+  return cfg.INTERNAL_BUILD === true && team === true && new URLSearchParams(search).get('pilot') === '1';
+}

@@ -22,7 +22,7 @@ const navHtml = place => {
  * Τοποθεσίες (MAP_ENABLED, src/locations-ui.js): onCard(id) στο άνοιγμα της καρτέλας, locationFor(client, address) → location_id
  * της προσφοράς, onDeleted(id) όταν σβηστεί ο πελάτης. Χωρίς αυτά: όπως πριν.
  */
-export function mountClients({show, cta, quotes, onOpenQuote, onChange = () => {}, home, now = Date.now,
+export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote, onChange = () => {}, home, now = Date.now,
   onCard = () => {}, locationFor = null, onDeleted = () => {}}){
   const input = $('client');
   let picked = null, pickedText = '', cardId = null, cardBack = null;
@@ -73,7 +73,7 @@ export function mountClients({show, cta, quotes, onOpenQuote, onChange = () => {
   // ── Λίστα πελατών ──
   function syncButton(){
     const n = listClients().length;
-    $('clientsOpenRow').hidden = !n;
+    $('clientsOpenRow').hidden = !showEmpty && !n;
     $('clientsOpen').textContent = `👥 Πελάτες (${n})`;
   }
   function renderList(){

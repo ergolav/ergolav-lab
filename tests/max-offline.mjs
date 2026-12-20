@@ -31,12 +31,15 @@ try {
   await ctx.route('**/*',r=>new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
   await page.addInitScript(({ref,user})=>{
     if(localStorage.getItem('ergolav.profile')) return;
-    localStorage.setItem('ergolav.profile',JSON.stringify({name:'Test'}));
+
     localStorage.setItem('sb-'+ref+'-auth-token',JSON.stringify({refresh_token:'fixture',access_token:'fixture',
       expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'00000000-0000-4000-8000-000000000001',email:user}}));
   },{ref:new URL(SUPABASE_URL).hostname.split('.')[0],user});
   page.setDefaultTimeout(15000);
   await page.goto(origin+'/max/?pilot=1');
+  await page.fill('#pfName','Demo');
+  assert.equal(await page.isVisible('#pfAreaWrap'),false);
+  await page.tap('#pfSave');
   await page.waitForSelector('#pilotType');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   serving = false;
@@ -45,6 +48,10 @@ try {
   await page.waitForSelector('#pilotType');
   assert.equal(await page.evaluate(()=>navigator.onLine),false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  for(const id of ['#mic','#pilotType']){
+    const rect = await page.locator(id).boundingBox();
+    assert.ok(rect.height>=44 && rect.y + rect.height <= 680, id);
+  }
   await page.fill('#client','Test');
   await page.tap('#mic');
   await page.fill('#transcript','Μία μπαταρία νιπτήρα');

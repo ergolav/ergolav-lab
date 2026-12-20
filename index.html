@@ -180,7 +180,16 @@ h1{font-size:30px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:
 .max-pilot #s-jobs .field:focus-within{outline:2px solid var(--ink)}
 .max-pilot #s-jobs .primary{margin-top:16px}
 .max-pilot #s-jobs [role=alert]{color:var(--err)}
-.max-pilot #pilotType{min-height:48px}
+.max-pilot .mic-wrap{display:grid;grid-template-columns:100px minmax(0,1fr);margin:22px 0 12px;gap:12px}
+.max-pilot #mic{width:80px;height:80px;justify-self:center;box-shadow:0 0 0 6px var(--pen-soft)}
+.max-pilot #mic svg{width:34px;height:34px}
+.max-pilot #pilotType{min-height:56px;padding:12px;overflow-wrap:anywhere}
+.max-pilot .mic-hint{grid-column:1;text-align:center;font-size:14px}
+.max-pilot .mic-note{grid-column:1/-1;justify-self:center;max-width:42ch}
+.max-pilot #s-start .field{margin-top:12px}
+.max-pilot #s-start .field:focus-within{outline:2px solid var(--ink)}
+.max-pilot #s-start summary{min-height:44px;display:list-item;padding:10px 0;cursor:pointer}
+.max-pilot #startGrid .ghost{min-height:50px;padding:8px 6px}
 .max-pilot #startGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .max-pilot #startGrid .ghost{overflow-wrap:anywhere}
 .start-grid .ghost:active{transform:scale(.98)}

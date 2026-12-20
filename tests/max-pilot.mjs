@@ -107,8 +107,37 @@ try {
       await p.tap('#pilotConfirm');
       assert.equal(await keys(),1);
       assert.equal((await quote()).id, first.id);
+      await p.reload();
+      await p.tap('#quotesOpen');
+      await p.tap('#s-history [data-a=status]:visible');
+      await p.tap('[data-set=won]');
+      await p.tap('#navBack');
+      await p.tap('#jobsOpen');
+      const job = p.locator('#s-jobs button.wide').first();
+      await job.click();
+      const due = () => p.locator('#jobDue').innerText();
+      const base = await due();
+      await p.fill('#jobNote','<img src=x> Δοκιμή');
+      await p.fill('#jobAmount','100,50');
+      await p.click('#s-jobs [type=submit]');
+      await p.waitForSelector('#s-jobs .card button');
+      assert.equal(await due(),base);
+      assert.equal(await p.locator('#s-jobs img').count(),0);
+      p.once('dialog',d=>d.accept());
+      await p.getByText('Ο πελάτης το ενέκρινε').click();
+      await p.waitForSelector('#s-jobs .card button:nth-of-type(2)',{state:'detached'});
+      assert.notEqual(await due(),base);
+      await p.selectOption('#jobKind','deposit');
+      await p.fill('#jobAmount','100,50');
+      await p.click('#s-jobs [type=submit]');
+      await p.waitForFunction(t=>document.querySelector('#jobDue').textContent===t,base);
+      assert.deepEqual((await quote()).signature,first.signature);
+      await p.tap('#navBack');
+      await p.tap('#navBack');
+      await p.waitForSelector('#s-start.on');
     } else {
       assert.equal(await p.isVisible('#quotesOpen'),false);
+      assert.equal(await p.locator('#jobsOpen').count(),0);
       assert.equal(await p.locator('#pilotConfirm').count(),0);
     }
     assert.deepEqual(errors,[]);

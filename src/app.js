@@ -46,16 +46,20 @@ import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
-import { mountJobs } from './pilot-jobs-ui.js';
-import { mountSends } from './pilot-sends.js';
 import { isTeam, flagsFor, pilotFor } from './team.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
 // Εσωτερική έκδοση /max/ (docs/max.md, src/team.js): η ομάδα βλέπει τους διακόπτες του MAX_FLAGS. Αποφασίζεται στο
 // άνοιγμα από την αποθηκευμένη συνεδρία· στη σύνδεση/αποσύνδεση η σελίδα ξαναφορτώνει. Στο /app/ πάντα false.
+const pilotOwner = CONFIG.INTERNAL_BUILD === true && storedSession()?.user;
 const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.user?.email);
 const PILOT = TEAM && pilotFor(TEAM, location.search);
+// Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
+const [jobsModule, sendsModule] = PILOT ? await Promise.all([
+  import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),
+  import('./pilot-sends.js' + new URL(import.meta.url).search)
+]) : [];
 const FLAGS = PILOT ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
 // Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
 const DEMO_MODE = FLAGS.DEMO_MODE !== false;
@@ -1477,6 +1481,7 @@ function markSent(){
 }
 async function sendPdf(){
   if(!pdfFile)return;
+  if(PILOT && !samePilotAccount()) return;
   // Χωρίς πελάτη («Προς: —»): πρώτα πρόταση να διαλέξει (μόνο σε νέα προσφορά· μια παλιά ξαναστέλνεται όπως ήταν).
   if(CLIENTS_ENABLED && !SHOWN.fromHistory && !noClientOk && !recipient(SHOWN, recipientCtx(SHOWN)).name) return askClient();
   noClientOk = false;
@@ -1485,7 +1490,7 @@ async function sendPdf(){
   const sending = SHOWN, originScreen = PILOT && document.querySelector('.screen.on');
   const res=await shareFiles(shareSelection,{title:`Προσφορά ${SHOWN.no} — ${clientName()}`,text:shareText()+(extra?' Μαζί επισυνάπτεται η αναλυτική περιγραφή εργασιών.':'')});
   if(PILOT){
-    if(sending !== SHOWN || authLocked || !originScreen?.classList.contains('on')) return;
+    if(sending !== SHOWN || !samePilotAccount() || authLocked || !originScreen?.classList.contains('on')) return;
     if(res === 'shared') return done('Κοινοποίηση PDF', 'Επιβεβαίωσε μόνο αν το έστειλες στον πελάτη.');
   }
   if(res==='shared'){SHOWN.sent=true;markSent();done('Στάλθηκε',extra?`Η προσφορά και η ανάλυση εργασιών έφυγαν μαζί για ${clientName()}.`:`Η προσφορά έφυγε για ${clientName()}.`);}
@@ -1545,7 +1550,7 @@ function done(title, text){
   $('doneTitle').textContent = title;
   $('sentTo').textContent = text;
   const secs = Math.max(1, Math.round((Date.now()-started)/1000));
-  $('elapsed').textContent = secs < 60 ? `${secs} δευτ.` : `${Math.floor(secs/60)}′ ${secs%60}″`;
+  $('elapsed').textContent = PILOT && (!started || SHOWN.fromHistory) ? '—' : secs < 60 ? `${secs} δευτ.` : `${Math.floor(secs/60)}′ ${secs%60}″`;
   $('checked').textContent = checkedCount;
   sends?.prompt(SHOWN.unsaved ? null : SHOWN.id);
   show('s-done','Έτοιμο');
@@ -1581,12 +1586,16 @@ $('pfRules').onclick = () => analysisPanel.openRules(() => show('s-profile', 'Τ
 syncRulesButton();
 
 // ─── Λογαριασμός (μόνο με AUTH_ENABLED στο src/config.js· αλλιώς τίποτα δεν αλλάζει) ───
-function pilotViewer(){
-  const uid = storedSession()?.user?.id;
-  return !authLocked && uid && authUi?.userId?.() === uid ? uid : null;
+function samePilotAccount(){
+  const user = storedSession()?.user;
+  return !!user && user.id === pilotOwner.id && user.email === pilotOwner.email;
 }
-const jobs = PILOT ? mountJobs({viewer:pilotViewer,quotes:listQuotes,getQuote,show,cta,eur}) : null;
-const sends = PILOT ? mountSends({
+function pilotViewer(){
+  const uid = pilotOwner?.id;
+  return !authLocked && samePilotAccount() && uid && authUi?.userId?.() === uid ? uid : null;
+}
+const jobs = PILOT ? jobsModule.mountJobs({viewer:pilotViewer,quotes:listQuotes,getQuote,show,cta,eur}) : null;
+const sends = PILOT ? sendsModule.mountSends({
   viewer: pilotViewer,
   current: id => SHOWN?.id === id && !!getQuote(id),
   mark: markSent
@@ -1710,6 +1719,19 @@ if(TEAM){
   $('demoBar').hidden = false;
 }
 if(PILOT){
+  // Το /app/ και το Max έχουν κοινό origin. Αν αλλάξει λογαριασμός σε άλλη καρτέλα,
+  // κλείνουμε αμέσως την παλιά προβολή πριν αξιολογηθεί ξανά η πρόσβαση.
+  const checkSession = () => {
+    if(samePilotAccount()) return;
+    document.body.hidden = true;
+    jobs.reset();
+    sends.reset();
+    location.reload();
+  };
+  window.addEventListener('storage', checkSession);
+  window.addEventListener('pageshow', checkSession);
+  document.addEventListener('visibilitychange', checkSession);
+  checkSession();
   $('demoBar').textContent = 'Max · Πιλοτική δοκιμή ομάδας';
   $('historyOpen').hidden = $('statsOpen').hidden = true;
   document.documentElement.classList.add('max-pilot');
@@ -1723,7 +1745,7 @@ if(PILOT){
   type.className = 'ghost';
   type.id = 'pilotType';
   type.textContent = 'Γράψε την προσφορά';
-  type.onclick = () => { listenFrom = 'start'; review(''); };
+  type.onclick = () => { if(!started) started = Date.now(); listenFrom = 'start'; review(''); };
   start.querySelector('.mic-wrap').append(type);
 }
 document.documentElement.classList.toggle('demo-basic', DEMO_MODE);

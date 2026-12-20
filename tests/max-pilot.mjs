@@ -20,7 +20,8 @@ try {
   ]){
     const p = await browser.newPage({viewport:{width:360,height:780},hasTouch:true,serviceWorkers:'block'});
     p.setDefaultTimeout(4000);
-    const errors = [];
+    const errors = [], pilotRequests = [];
+    p.on('request',r=>{ if(new URL(r.url()).pathname.includes('/src/pilot-')) pilotRequests.push(r.url()); });
     p.on('pageerror', e => errors.push(e.message));
     await p.route('**/*', route => {
       const url = new URL(route.request().url());
@@ -137,6 +138,24 @@ try {
       await p.waitForSelector('#s-start.on');
     } else {
       assert.equal(await p.isVisible('#quotesOpen'),false);
+      if(dir === 'app'){
+        await p.fill('#client','Test');
+        await p.tap('#mic');
+        await p.waitForFunction(()=>document.querySelector('#transcript').textContent.includes('μπαταρία'));
+        await p.tap('#ctaBtn');
+        await p.waitForFunction(()=>document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές');
+        await p.tap('#ctaBtn');
+        await p.waitForSelector('#s-lines.on');
+        await p.tap('#ctaBtn');
+        await p.waitForFunction(()=>document.querySelector('#ctaBtn').textContent.startsWith('Στείλε'),null,{timeout:20000});
+        await p.evaluate(()=>Object.defineProperty(navigator,'canShare',{value:()=>false}));
+        await p.click('#ctaBtn');
+        await p.click('[data-send=download]');
+        await p.waitForSelector('#s-done.on');
+        assert.equal(await p.evaluate(()=>JSON.parse(localStorage['ergolav.quotes'])[0].status),'sent');
+        assert.equal(await p.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('ergolav.max.'))),false);
+      }
+      assert.deepEqual(pilotRequests,[]);
       assert.equal(await p.locator('#jobsOpen').count(),0);
       assert.equal(await p.locator('#pilotConfirm').count(),0);
     }

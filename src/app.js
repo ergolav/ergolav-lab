@@ -46,6 +46,7 @@ import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
+import { mountJobs } from './pilot-jobs-ui.js';
 import { mountSends } from './pilot-sends.js';
 import { isTeam, flagsFor, pilotFor } from './team.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
@@ -1584,6 +1585,7 @@ function pilotViewer(){
   const uid = storedSession()?.user?.id;
   return !authLocked && uid && authUi?.userId?.() === uid ? uid : null;
 }
+const jobs = PILOT ? mountJobs({viewer:pilotViewer,quotes:listQuotes,getQuote,show,cta,eur}) : null;
 const sends = PILOT ? mountSends({
   viewer: pilotViewer,
   current: id => SHOWN?.id === id && !!getQuote(id),
@@ -1620,6 +1622,7 @@ function teamRecheck(){
 // authUi (όχι account): το onLockChange μπορεί να κληθεί μέσα στο mountAccount, πριν οριστεί το account.
 function viewerChanged(){
   sends?.reset();
+  jobs?.reset();
   if(!authUi?.enabled) return;
   const uid = authUi.userId?.() ?? storedSession()?.user?.id ?? null;
   if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); migrateLegacy(listClients()); } }
@@ -1738,6 +1741,7 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
+  if(PILOT && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
   if(cur === 's-map'){ mapSection?.leave(); return toStart(); }
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη

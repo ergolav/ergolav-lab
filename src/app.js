@@ -46,6 +46,7 @@ import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
+import { mountSends } from './pilot-sends.js';
 import { isTeam, flagsFor, pilotFor } from './team.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
@@ -1469,8 +1470,9 @@ function quoteCta(){
 // Στάλθηκε: η «Πρόχειρη» γίνεται «Στάλθηκε». Ποτέ δεν πειράζει «Κλείστηκε»/«Χάθηκε» (ξαναστάλθηκε μια παλιά).
 function markSent(){
   const key = SHOWN?.id ?? SHOWN?.no;
-  if(SHOWN?.unsaved || getQuote(key)?.status !== 'draft') return;
-  if(updateQuote(key, {status: 'sent'})){ SHOWN.status = 'sent'; quoteSync?.changed(SHOWN.id); }
+  if(SHOWN?.unsaved || getQuote(key)?.status !== 'draft') return true;
+  if(updateQuote(key, {status: 'sent'})){ SHOWN.status = 'sent'; quoteSync?.changed(SHOWN.id); return true; }
+  return false;
 }
 async function sendPdf(){
   if(!pdfFile)return;
@@ -1479,7 +1481,12 @@ async function sendPdf(){
   noClientOk = false;
   shareSelection=companionFile?[pdfFile,companionFile]:[pdfFile];
   const extra=shareSelection.length===2;
+  const sending = SHOWN, originScreen = PILOT && document.querySelector('.screen.on');
   const res=await shareFiles(shareSelection,{title:`Προσφορά ${SHOWN.no} — ${clientName()}`,text:shareText()+(extra?' Μαζί επισυνάπτεται η αναλυτική περιγραφή εργασιών.':'')});
+  if(PILOT){
+    if(sending !== SHOWN || authLocked || !originScreen?.classList.contains('on')) return;
+    if(res === 'shared') return done('Κοινοποίηση PDF', 'Επιβεβαίωσε μόνο αν το έστειλες στον πελάτη.');
+  }
   if(res==='shared'){SHOWN.sent=true;markSent();done('Στάλθηκε',extra?`Η προσφορά και η ανάλυση εργασιών έφυγαν μαζί για ${clientName()}.`:`Η προσφορά έφυγε για ${clientName()}.`);}
   else if(res==='unsupported')openSheet();
 }
@@ -1525,8 +1532,7 @@ document.querySelectorAll('[data-send]').forEach(b => b.onclick = () => {
   const files=shareSelection.length?shareSelection:[pdfFile],extra=files.length===2;
   const how = b.dataset.send, text = encodeURIComponent(shareText()+(extra?' Επισυνάπτω και την αναλυτική περιγραφή εργασιών.':''));
   files.forEach(download);
-  SHOWN.sent = true;
-  markSent();   // κατέβηκε για να σταλεί (Viber, WhatsApp, email ή με το χέρι): δεν μαθαίνουμε αν έφυγε, το θεωρούμε σταλμένο
+  if(!PILOT){ SHOWN.sent = true; markSent(); }   // κατέβηκε για να σταλεί (Viber, WhatsApp, email ή με το χέρι): δεν μαθαίνουμε αν έφυγε, το θεωρούμε σταλμένο
   // Χωρίς σήμα το wa.me (ιστοσελίδα) δεν ανοίγει: κατευθείαν η εφαρμογή του WhatsApp.
   if(how === 'whatsapp'){ if(online()) window.open(`https://wa.me/?text=${text}`, '_blank'); else location.href = `whatsapp://send?text=${text}`; }
   if(how === 'viber') location.href = `viber://forward?text=${text}`;
@@ -1540,6 +1546,7 @@ function done(title, text){
   const secs = Math.max(1, Math.round((Date.now()-started)/1000));
   $('elapsed').textContent = secs < 60 ? `${secs} δευτ.` : `${Math.floor(secs/60)}′ ${secs%60}″`;
   $('checked').textContent = checkedCount;
+  sends?.prompt(SHOWN.unsaved ? null : SHOWN.id);
   show('s-done','Έτοιμο');
   cta(null);
 }
@@ -1573,6 +1580,15 @@ $('pfRules').onclick = () => analysisPanel.openRules(() => show('s-profile', 'Τ
 syncRulesButton();
 
 // ─── Λογαριασμός (μόνο με AUTH_ENABLED στο src/config.js· αλλιώς τίποτα δεν αλλάζει) ───
+function pilotViewer(){
+  const uid = storedSession()?.user?.id;
+  return !authLocked && uid && authUi?.userId?.() === uid ? uid : null;
+}
+const sends = PILOT ? mountSends({
+  viewer: pilotViewer,
+  current: id => SHOWN?.id === id && !!getQuote(id),
+  mark: markSent
+}) : null;
 const account = authUi = mountAccount({show, cta, here: returnHere, home: () => toStart(), busy: () => mic.listening,
   needProfile: () => openProfile(null),
   // Η συσκευή περνά στον λογαριασμό που συνδέθηκε ΠΡΙΝ από τον έλεγχο των στοιχείων: αν τα τοπικά ήταν άλλου, σβήνονται.
@@ -1603,6 +1619,7 @@ function teamRecheck(){
 // ανήκουν σε κανέναν (πριν από τους λογαριασμούς) τις παίρνει ο πρώτος που συνδέεται. Χωρίς λογαριασμό: όλες, όπως πριν.
 // authUi (όχι account): το onLockChange μπορεί να κληθεί μέσα στο mountAccount, πριν οριστεί το account.
 function viewerChanged(){
+  sends?.reset();
   if(!authUi?.enabled) return;
   const uid = authUi.userId?.() ?? storedSession()?.user?.id ?? null;
   if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); migrateLegacy(listClients()); } }

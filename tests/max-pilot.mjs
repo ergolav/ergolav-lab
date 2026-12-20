@@ -32,6 +32,11 @@ try {
       return route.fulfill({path:f});
     });
     await p.addInitScript(({ref,user})=>{
+      window.SpeechRecognition = class {
+        start(){ setTimeout(()=>this.onresult?.({results:[Object.assign([{transcript:'Μία μπαταρία νιπτήρα'}],{isFinal:true})]}),50); }
+        stop(){ setTimeout(()=>this.onend?.(),10); }
+        abort(){ this.stop(); }
+      };
       localStorage.setItem('sb-'+ref+'-auth-token',JSON.stringify({refresh_token:'fixture',access_token:'fixture',
         expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'00000000-0000-4000-8000-000000000001',email:user}}));
       localStorage.setItem('ergolav.profile',JSON.stringify({name:'Test'}));
@@ -50,10 +55,62 @@ try {
       await p.tap('#clientsOpen');
       await p.waitForSelector('#clientsEmpty');
       await p.tap('#navBack');
+      await p.fill('#client','Test');
       await p.tap('#pilotType');
       await p.waitForSelector('#transcript');
       assert.equal(await p.evaluate(()=>document.activeElement.id),'transcript');
-    } else assert.equal(await p.isVisible('#quotesOpen'),false);
+      await p.tap('#navBack');
+      await p.tap('#mic');
+      await p.waitForFunction(()=>document.querySelector('#transcript').textContent.includes('μπαταρία'));
+      await p.tap('#ctaBtn');
+      await p.waitForFunction(()=>document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές');
+      await p.tap('#ctaBtn');
+      await p.waitForSelector('#s-lines.on');
+      await p.tap('#ctaBtn');
+      await p.waitForSelector('#s-pdf.on');
+      await p.tap('#signOpen');
+      await p.fill('#signName','Test User');
+      const area = await p.locator('#signCanvas').boundingBox();
+      await p.mouse.move(area.x+10,area.y+10);
+      await p.mouse.down();
+      await p.mouse.move(area.x+90,area.y+70,{steps:10});
+      await p.mouse.move(area.x+150,area.y+25,{steps:10});
+      await p.mouse.up();
+      await p.tap('#signSave');
+      await p.waitForSelector('#signPad',{state:'hidden'});
+      const keys = () => p.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('ergolav.max.sent.')).length);
+      const quote = () => p.evaluate(()=>JSON.parse(localStorage['ergolav.quotes'])[0]);
+      assert.ok((await quote()).signature);
+      await p.evaluate(()=>Object.defineProperty(navigator,'canShare',{value:()=>false, configurable:true,writable:true}));
+      await p.waitForFunction(()=>document.querySelector('#ctaBtn').textContent.startsWith('Στείλε'),null,{timeout:20000});
+      await p.evaluate(()=>{navigator.canShare=()=>true; navigator.share=async()=>{throw new DOMException('Cancel','AbortError');};});
+      await p.click('#ctaBtn');
+      assert.equal(await keys(),0);
+      assert.equal(await p.isVisible('#s-pdf'),true);
+      await p.evaluate(()=>{navigator.canShare=()=>false;});
+      await p.click('#ctaBtn');
+      await p.waitForSelector('#sheet.on');
+      const download = p.waitForEvent('download',{timeout:15000});
+      await p.tap('[data-send=download]');
+      const file = await download;
+      assert.equal(file.suggestedFilename().endsWith('.pdf'),true);
+      assert.equal(fs.readFileSync(await file.path()).subarray(0,5).toString(),'%PDF-');
+      assert.equal(await keys(),0);
+      assert.equal((await quote()).status,'draft');
+      await p.tap('#pilotConfirm');
+      assert.equal(await keys(),1);
+      const first = await quote();
+      assert.equal(first.status,'sent');
+      await p.evaluate(()=>{navigator.canShare=()=>true; navigator.share=async()=>{};});
+      await p.tap('#resend');
+      await p.waitForSelector('#pilotConfirm:enabled');
+      await p.tap('#pilotConfirm');
+      assert.equal(await keys(),1);
+      assert.equal((await quote()).id, first.id);
+    } else {
+      assert.equal(await p.isVisible('#quotesOpen'),false);
+      assert.equal(await p.locator('#pilotConfirm').count(),0);
+    }
     assert.deepEqual(errors,[]);
     console.log(dir, user===team?'team':'external',query,'OK');
     await p.close();

@@ -1739,14 +1739,17 @@ if(PILOT){
   const start = $('s-start');
   start.prepend(grid);
   start.querySelector('h1').textContent = 'Νέα προσφορά';
-  start.querySelector('.lede').textContent = 'Πες ή γράψε τι χρειάζεται η δουλειά.';
+  start.querySelector('.lede').textContent = 'Η υπηρεσία φωνής του browser μετατρέπει την ομιλία σε κείμενο. Μην υπαγορεύεις στοιχεία πελάτη.';
   const type = document.createElement('button');
   type.type = 'button';
   type.className = 'ghost';
   type.id = 'pilotType';
   type.textContent = 'Γράψε την προσφορά';
   type.onclick = () => { if(!started) started = Date.now(); listenFrom = 'start'; review(''); };
-  start.querySelector('.mic-wrap').append(type);
+  const micRow = start.querySelector('.mic-wrap');
+  $('clientMore').before(micRow);
+  $('mic').after(type);
+  if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
 }
 document.documentElement.classList.toggle('demo-basic', DEMO_MODE);
 $('productCatalogOpen').onclick = () => {

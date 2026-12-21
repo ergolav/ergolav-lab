@@ -752,6 +752,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .stats-note,.stats-empty{margin-top:24px;line-height:1.65}
 @media(max-width:360px){.stats-card{padding:12px 7px}.stats-card>span{font-size:12px}.seg button{padding:0 11px}}
 /* Εσωτερικό Max · οι τρεις προβολές δεν μοιράζονται κανόνες με την προσφορά. */
+main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
 :is(#s-roles,#s-club,#s-network) h1{margin:8px 0 14px;line-height:1.2}
 :is(#s-roles,#s-club,#s-network) h1:focus{outline:none}
 :is(#s-roles,#s-club,#s-network) :is(button,input,summary,textarea):focus-visible{outline:3px solid var(--pen);outline-offset:3px}

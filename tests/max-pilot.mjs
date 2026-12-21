@@ -106,6 +106,7 @@ try {
       await p.tap('#ctaBtn');
       await p.waitForFunction(()=>document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές');
       await p.tap('#ctaBtn');
+      assert.equal(await p.isVisible('.disclaimer'),true);
       await p.click('#clubCompare > summary');
       await p.waitForSelector('#clubCompare details');
       await p.click('#clubCompare details summary');

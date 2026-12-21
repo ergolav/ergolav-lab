@@ -10,6 +10,7 @@ export async function snapshots(p,dir,pilot,output){
     await p.reload();
     const snap=async (name,selector,atBottom=false)=>{
       await p.waitForSelector(selector);
+      assert.equal(await p.isVisible('.disclaimer'),['app','pilot','home'].includes(name),name+' footer');
       await p.evaluate(async()=>{
         await document.fonts.ready;
         await Promise.all([...document.querySelectorAll('.screen.on img')].map(img=>img.decode()));

@@ -58,6 +58,8 @@ const vision = visionFor(TEAM, location.search);
 const roleModule = vision.roles ? await import('./max-roles.js' + new URL(import.meta.url).search) : null;
 const networkModule = vision.network ? await import('./max-network-ui.js' + new URL(import.meta.url).search) : null;
 const clubModule = vision.club ? await import('./max-club.js' + new URL(import.meta.url).search) : null;
+const contactEnabled = TEAM && CONFIG.MAX_FLAGS.CONTACT_ENABLED === true &&
+  !new URLSearchParams(location.search).getAll('pilot').includes('1');
 let roles, club;
 const PILOT = TEAM && pilotFor(TEAM, location.search);
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
@@ -1777,6 +1779,7 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
+  if(contactEnabled && cur === 's-contact') return toStart();
   if(vision.club && cur === 's-club') return toStart();
   if(vision.network && cur === 's-network') return toStart();
   if(roles && cur === 's-requester') return roles.choose();
@@ -1820,12 +1823,29 @@ registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () 
   return {screen: cur, client: $('client').value, text: cur === 's-listen' ? transcript.textContent : lastText};
 }});
 const draft = authLocked ? null : takeDraft();
-if((vision.roles || vision.club || vision.workbench) && pilotOwner && !authLocked){
+if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotOwner && !authLocked){
   roles = roleModule?.mountRoles({show,cta,networkModule,
     connection:{uid:pilotOwner.id,url:CONFIG.SUPABASE_URL,db:()=>account.db(),current:()=>!authLocked && samePilotAccount()},
     technician:()=>PROFILE ? toStart() : openProfile(null)});
   club = clubModule?.mountClub({show,cta,profile:()=>PROFILE,uid:pilotOwner.id,
     current:()=>!authLocked && samePilotAccount(),eur,lines:okLines});
+  if(contactEnabled){
+    const entry=document.createElement('button');
+    entry.id='contactOpen';
+    entry.className='ghost';
+    entry.type='button';
+    entry.textContent='Κάρτα και αξιολογήσεις';
+    $('startGrid').append(entry);
+    entry.onclick=async()=>{
+      entry.disabled=true;
+      try{
+        const {openContact}=await import('./max-contact.js' + new URL(import.meta.url).search);
+        if($('s-start').classList.contains('on') && pilotViewer()) openContact({show,cta,profile:PROFILE,uid:pilotOwner.id,current:pilotViewer});
+      } catch {
+        entry.textContent='Η κάρτα δεν άνοιξε · Δοκίμασε ξανά';
+      } finally { entry.disabled=false; }
+    };
+  }
   if(!draft) roles?.choose();
   const checkOwner = () => {
     if(samePilotAccount()) return;

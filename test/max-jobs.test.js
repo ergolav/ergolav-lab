@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseAmount, totals, change, readJobs, saveJob} from '../src/pilot-jobs.js';
+import {parseAmount, totals, change, readJobs, saveJob, workMonth} from '../src/pilot-jobs.js';
 
 const uid = '00000000-0000-4000-8000-000000000001', other = uid.slice(0,-1)+'2';
 const q = {id:uid.slice(0,-1)+'3',no:42,status:'won',sum:{total:50000},client:'Sensitive',signature:{name:'Customer'}};
@@ -57,4 +57,12 @@ test('corrupt data, blocked storage and invalid viewer cannot produce a fake bal
   assert.equal(s.length,0);
   assert.throws(()=>totals({...book,entries:[{kind:'receipt',amount:-1,at:1}]}));
   assert.throws(()=>change(book,{kind:'extra',input:'2',note:' '}));
+});
+
+test('Max report uses Athens month of entry, excludes pending extras and counts deposits once',()=>{
+  const at=Date.parse('2026-11-30T22:00Z');
+  const quotes=[{at:at-1,status:'won'},{at,status:'won'},{at,status:'draft'}];
+  const entries=[{at:at-1,kind:'receipt',amount:900},{at,kind:'receipt',amount:200},
+    {at,kind:'deposit',amount:30},{at,kind:'extra',amount:100,approved:true},{at,kind:'extra',amount:90,approved:false}];
+  assert.deepEqual(workMonth(quotes,[{book:{entries}}],new Date(at)),{month:'2026-12',count:2,won:1,extra:100,paid:230});
 });

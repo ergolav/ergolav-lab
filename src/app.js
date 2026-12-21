@@ -61,9 +61,9 @@ const clubModule = vision.club ? await import('./max-club.js' + new URL(import.m
 let roles, club;
 const PILOT = TEAM && pilotFor(TEAM, location.search);
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
-const [jobsModule, sendsModule] = PILOT ? await Promise.all([
+const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
   import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),
-  import('./pilot-sends.js' + new URL(import.meta.url).search)
+  PILOT ? import('./pilot-sends.js' + new URL(import.meta.url).search) : null
 ]) : [];
 const FLAGS = PILOT ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
 // Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
@@ -1603,7 +1603,9 @@ function pilotViewer(){
   const uid = pilotOwner?.id;
   return !authLocked && samePilotAccount() && uid && authUi?.userId?.() === uid ? uid : null;
 }
-const jobs = PILOT ? jobsModule.mountJobs({viewer:pilotViewer,quotes:listQuotes,getQuote,show,cta,eur}) : null;
+const jobs = jobsModule?.mountJobs({viewer:pilotViewer,quotes:listQuotes,getQuote,show,cta,eur,
+  preview:vision.workbench, savings:clubModule?.savings});
+if(vision.workbench) document.documentElement.classList.add('max-workbench');
 const sends = PILOT ? sendsModule.mountSends({
   viewer: pilotViewer,
   current: id => SHOWN?.id === id && !!getQuote(id),
@@ -1778,7 +1780,7 @@ async function goBack(){
   if(vision.club && cur === 's-club') return toStart();
   if(vision.network && cur === 's-network') return toStart();
   if(roles && cur === 's-requester') return roles.choose();
-  if(PILOT && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
+  if(jobs && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
   if(cur === 's-map'){ mapSection?.leave(); return toStart(); }
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη
@@ -1818,7 +1820,7 @@ registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () 
   return {screen: cur, client: $('client').value, text: cur === 's-listen' ? transcript.textContent : lastText};
 }});
 const draft = authLocked ? null : takeDraft();
-if((vision.roles || vision.club) && pilotOwner && !authLocked){
+if((vision.roles || vision.club || vision.workbench) && pilotOwner && !authLocked){
   roles = roleModule?.mountRoles({show,cta,networkModule,
     connection:{uid:pilotOwner.id,url:CONFIG.SUPABASE_URL,db:()=>account.db(),current:()=>!authLocked && samePilotAccount()},
     technician:()=>PROFILE ? toStart() : openProfile(null)});

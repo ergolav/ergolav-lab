@@ -117,6 +117,25 @@ try {
   await second.click('[data-perk="0"]');
   await fits();
   assert.match(await second.innerText('#clubTotal'),/4,50/);
+  await second.tap('#navBack');
+  const pilotBook=()=>page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('ergolav.max.job.')));
+  const before=await pilotBook();
+  assert.equal(before.length,1);
+  assert.equal(await page.locator('#workMonth').count(),0);
+  await second.tap('#jobsOpen');
+  await second.click('#workMonth summary');
+  await second.getByText(/Εισπράξεις μαζί με προκαταβολές · 0,00/).waitFor();
+  await fits();
+  await second.click('#s-jobs .wide');
+  await second.selectOption('#jobKind','deposit');
+  await second.fill('#jobAmount','0,02');
+  await second.click('#s-jobs [type=submit]');
+  await second.waitForSelector('#s-jobs .card button');
+  await fits();
+  await second.tap('#navBack');
+  await second.click('#workMonth summary');
+  await second.getByText(/Εισπράξεις μαζί με προκαταβολές · 0,02/).waitFor();
+  assert.deepEqual(await pilotBook(),before);
   const reload = page.waitForEvent('load');
   await second.evaluate(()=>{
     const key = Object.keys(localStorage).find(k=>k.endsWith('-auth-token'));

@@ -13,7 +13,7 @@ test('vision flags never select public demo, non-team or pilot',()=>{
   for(const query of ['?pilot=1','?pilot=1&network=1','?pilot=0&pilot=1','?club=1&pilot=1']){
     assert.deepEqual(visionFor(true,query,flags),off);
   }
-  assert.deepEqual(visionFor(true,'',{...flags,MAX_FLAGS:{...flags.MAX_FLAGS,ROLES_ENABLED:false}}),{...off,club:true});
+
 });
 test('public defaults off and no URL opt-in',()=>{
   assert.equal(config.ROLES_ENABLED,false);
@@ -23,9 +23,3 @@ test('public defaults off and no URL opt-in',()=>{
   assert.equal(visionFor(true,'',max).roles,true);
 });
 
-test('independent Club rollout before Network, still excluded from pilot',()=>{
-  const clubOnly={...config, CLUB_ENABLED:true};
-  assert.deepEqual(visionFor(false,'',clubOnly),{...off,club:true});
-  assert.deepEqual(visionFor(false,'?pilot=1',clubOnly),off);
-  assert.deepEqual(visionFor(false,'',{...clubOnly,ROLES_ENABLED:true,NETWORK_ENABLED:true}),{roles:true,network:true,club:true});
-});

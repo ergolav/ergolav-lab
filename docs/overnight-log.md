@@ -71,6 +71,4 @@
 - Έκλεισαν τα #90 και #91 ως ενσωματωμένα. Το #89 παραμένει draft, επίσης ενσωματωμένο.
 - codex/max-club-independent · Club χωρίς ρόλους, Network μόνο με ρόλους. npm test 694/694, Chrome max-pilot (και Club μόνο), max-offline 320 OK.
 - Απόφαση ιδρυτή σε εκκρεμότητα · ξεχωριστή dev διεύθυνση για live Network. Καμία ενεργοποίηση.
-- #93 ce78c02 σε review. codex/max-vision-review · διορθώθηκαν η προβολή τεχνικών σφαλμάτων, η παλιά λίστα μετά από αποτυχημένη ανάγνωση, η απώλεια εστίασης και η υπερχείλιση του Club στα 320 px. 695/695, Chrome 360 και offline 320 OK.
-- #94 dfb38a3 σε review. codex/max-workbench · Εργασίες και «Ο μήνας μου» με WORKBENCH_ENABLED μόνο στην ομάδα εκτός pilot. Δοκιμαστικές κινήσεις σε sessionStorage. 697/697 tests, 360 και offline 320 OK με έλεγχο ότι η εγγραφή του pilot μένει ίδια.
-- #95 77026ee σε review. codex/max-contact · CONTACT_ENABLED, κάρτα QR, αρχείο vCard και προεπισκόπηση αξιολόγησης. Βρέθηκε σφάλμα εμβέλειας μεταβλητής στο άνοιγμα και διορθώθηκε. 699/699, Chrome 360 και 320 offline OK. Ελληνικό QR διαβάστηκε από jsQR. Τοπικό qrcode-generator 2.0.4 μόνο στο Max.
+

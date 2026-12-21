@@ -201,11 +201,6 @@ h1{font-size:30px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:
 .network-board h3,.network-board p{margin:10px 0}
 .network-board form{margin-top:16px}
 .network-board [role=status]{color:var(--dim)}
-#s-roles .role-option{display:grid;gap:8px;width:100%;margin-top:16px;text-align:left;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:20px}
-#s-roles .role-option b{font-size:21px}
-#s-roles .role-option span{font-size:15px;line-height:1.45;color:var(--dim)}
-#s-roles .role-option:focus-visible,.role-change:focus-visible{outline:3px solid var(--pen)}
-#s-roles .role-option:active{border-color:var(--pen)}
 .screen .role-change{min-height:44px;margin-bottom:18px;color:var(--pen)}
 .max-pilot #sample,.max-pilot #calViews{display:none!important}
 .max-pilot #jobsOpen,.max-workbench #jobsOpen{grid-column:1/-1}
@@ -756,6 +751,79 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .stats-track span{display:block;height:100%;background:var(--st);border-radius:8px}
 .stats-note,.stats-empty{margin-top:24px;line-height:1.65}
 @media(max-width:360px){.stats-card{padding:12px 7px}.stats-card>span{font-size:12px}.seg button{padding:0 11px}}
+/* Εσωτερικό Max · οι τρεις προβολές δεν μοιράζονται κανόνες με την προσφορά. */
+main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
+:is(#s-roles,#s-club,#s-network) h1{margin:8px 0 14px;line-height:1.2}
+:is(#s-roles,#s-club,#s-network) h1:focus{outline:none}
+:is(#s-roles,#s-club,#s-network) :is(button,input,summary,textarea):focus-visible{outline:3px solid var(--pen);outline-offset:3px}
+#s-roles .lede{margin:-6px 0 20px;line-height:1.45;font-size:15px}
+#s-roles .role-option{--accent:var(--pen);display:grid;grid-template-columns:1fr 38px;align-items:center;
+  text-align:left;width:100%;margin-top:14px;background:var(--paper);border:1px solid var(--line);border-radius:20px;overflow:hidden;
+  box-shadow:0 3px 7px #11234108}
+#s-roles .role-art{display:grid;place-items:center;grid-column:1/-1;color:var(--accent);background-color:var(--pen-soft);
+  background-image:radial-gradient(color-mix(in srgb,currentColor 14%,transparent) 1px,transparent 1px);background-size:14px 14px}
+#s-roles #roleFind{--accent:var(--ok)}
+#s-roles #roleFind .role-art{background-color:color-mix(in srgb,var(--ok) 13%,var(--paper))}
+#s-roles .role-art svg{height:clamp(78px,12vh,106px);width:100%}
+#s-roles .role-copy{padding:13px 10px 16px 16px}
+#s-roles .role-copy b{font-size:20px;line-height:1.3}
+#s-roles .role-copy span{display:block;color:var(--dim);line-height:1.4;font-size:15px;margin-top:4px}
+#s-roles .role-arrow{width:24px;color:var(--accent)}
+#s-roles .role-option:is(:hover,:active){border-color:var(--accent)}
+#s-club .club-pass{position:relative;isolation:isolate;overflow:hidden;padding:18px 16px;min-height:145px;
+  background:linear-gradient(125deg,#102840,#2140a8);box-shadow:0 5px 12px #10284022}
+#s-club .club-pass:before{content:"";position:absolute;inset:0;z-index:-1;
+  background:repeating-radial-gradient(ellipse 75% 115% at 105% 140%,transparent 0 10px,#ffffff20 11px 12px,transparent 13px 16px)}
+#s-club .club-pass small{color:#abf2df;font-size:11px;font-weight:700;letter-spacing:1.5px}
+#s-club .club-pass h2{color:white;line-height:1.22;margin:9px 0 17px;font-size:21px}
+#s-club .club-pass span{color:#dae4ff;font-size:12px;letter-spacing:1px;font-weight:600}
+#s-club .club-pass img{width:94px;flex-shrink:0;image-rendering:pixelated}
+#s-club #clubTotal{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:14px;font-weight:600}
+#s-club #clubTotal strong{font-size:23px;color:var(--ok);font-variant-numeric:tabular-nums}
+#s-club #clubTotal small,#s-club .club-price small{display:block;font-weight:400;color:var(--dim);font-size:13px}
+#s-club .club-note,#s-network .warn{color:var(--dim);font-size:13px;line-height:1.45;margin:12px 0;text-align:left;background:none;padding:0}
+#s-club .privacy{margin:5px 0 14px}
+#s-club details.card{padding:0 13px}
+#s-club summary{display:grid;grid-template-columns:38px minmax(0,1fr) 12px;align-items:center;gap:10px;list-style:none;padding:14px 0;line-height:1.35}
+#s-club summary::-webkit-details-marker,#s-network summary::-webkit-details-marker{display:none}
+#s-club summary:after{content:"";width:7px;height:7px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg)}
+#s-club details[open] summary:after{transform:rotate(225deg)}
+#s-club summary span span{display:block;font-size:14px;color:var(--dim);margin-top:3px}
+#s-club .perk-art{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--pen-soft);color:var(--pen)}
+#s-club .perk-art svg,#s-network svg{width:22px;height:22px}
+#s-club details:nth-of-type(3n+2) .perk-art,#s-network [data-kind=partner] small svg{color:var(--warn);background:var(--warn-soft)}
+#s-club details:nth-of-type(3n) .perk-art,#s-network [data-kind=booked] small svg{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--paper))}
+#s-club details[open] summary{border-bottom:1px solid var(--line)}
+#s-club details button{margin:2px 0 14px}
+#s-club .club-price{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0;font-size:15px}
+#s-club .club-price:last-child{border-top:1px solid var(--line);font-weight:600}
+#s-club .club-price:first-of-type strong,#s-club .club-price:last-child strong{color:var(--ok)}
+#s-network{position:relative}
+#s-network h1{padding-right:54px}
+#s-network [data-refresh]{position:absolute;right:0;top:-3px;width:46px;min-height:46px;margin:0;padding:0;display:grid;place-items:center;color:var(--pen)}
+#s-network details.card{padding:0;background:none;border:0}
+#s-network summary{box-sizing:border-box;display:flex;gap:8px;align-items:center;justify-content:center;list-style:none;background:var(--pen);color:var(--paper);border-radius:14px;min-height:54px;padding:12px;font-size:16px}
+#s-network details[open] summary svg{transform:rotate(45deg)}
+#s-network h2{font-size:18px;line-height:1.35;margin-top:18px}
+#s-network h2 span{display:inline-block;font-size:14px;color:var(--pen);background:var(--pen-soft);padding:2px 8px;border-radius:9px}
+#s-network article{padding:16px;font-size:15px;color:var(--dim)}
+#s-network article small{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+#s-network article small svg{box-sizing:border-box;padding:7px;width:36px;height:36px;background:var(--pen-soft);color:var(--pen);border-radius:11px}
+#s-network article small span:first-of-type{color:var(--ink);font-weight:600}
+#s-network article small span:last-child{margin-left:auto}
+#s-network article h3{margin:12px 0 5px;font-size:21px;color:var(--ink);line-height:1.25}
+#s-network article p{margin:0 0 12px}
+#s-network .appointment time{display:block;color:var(--ink);font-size:17px;font-weight:700}
+#s-network article .appointment{padding:12px;margin:14px 0 0;background:var(--pen-soft);color:var(--pen);border-radius:12px;font-weight:600}
+#s-network form{padding:14px;border:1px solid var(--line);background:var(--paper);border-radius:16px}
+#s-network article form{padding:0;border:none;border-radius:0;margin-top:12px}
+#s-network .field{margin:0 0 12px;padding:10px 12px}
+#s-network .field input{box-sizing:border-box;min-height:30px}
+#s-network article .field{padding:7px 12px}
+#s-network article button.primary{min-height:48px}
+#s-network button.primary{color:var(--paper);padding:10px 6px}
+#s-network button.ghost.wide:not([data-refresh]){font-size:15px;color:var(--pen);padding:10px}
+#s-network [role=status]:empty{margin:0}
 </style>
 </head>
 <body>

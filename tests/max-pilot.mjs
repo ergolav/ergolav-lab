@@ -43,6 +43,15 @@ try {
       localStorage.setItem('ergolav.profile',JSON.stringify({name:'Test'}));
     },{ref,user});
     await p.goto('http://localhost:8710/'+dir+'/'+query);
+    if(process.env.MAX_SHOTS){
+      if(user===team && !clubOnly){
+        const {snapshots}=await import('./max-ui.mjs');
+        await snapshots(p,dir,pilot,process.env.MAX_SHOTS);
+        assert.deepEqual(errors,[]);
+      }
+      await p.close();
+      continue;
+    }
     if(clubOnly){
       await p.tap('#clubOpen');
       await p.waitForSelector('#s-club.on');
@@ -97,6 +106,7 @@ try {
       await p.tap('#ctaBtn');
       await p.waitForFunction(()=>document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές');
       await p.tap('#ctaBtn');
+      assert.equal(await p.isVisible('.disclaimer'),true);
       await p.click('#clubCompare > summary');
       await p.waitForSelector('#clubCompare details');
       await p.click('#clubCompare details summary');

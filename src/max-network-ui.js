@@ -13,6 +13,7 @@ export function mountNetwork({show,cta,screen,requester,connection}){
   const help = api.local
     ? 'Δοκιμή σε αυτή την καρτέλα. Οι αγγελίες και απαντήσεις δεν αποστέλλονται. Χρησιμοποίησε μόνο πλασματικά στοιχεία.'
     : 'Δοκιμαστική βάση dev. Τα μέλη βλέπουν τις αγγελίες. Μην γράφεις προσωπικά στοιχεία ή διεύθυνση.';
+  const glyph=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="'+path+'"/></svg>';
   function board(root,kind){
     const partner = kind==='partner';
     root.className='network-board';
@@ -29,6 +30,15 @@ export function mountNetwork({show,cta,screen,requester,connection}){
       </details>
       <button class="ghost wide" type="button" data-refresh>Ανανέωση</button>
       <p role="status" tabindex="-1"></p><div data-posts></div>`;
+    if(partner){
+      const refresh=root.querySelector('[data-refresh]');
+      refresh.setAttribute('aria-label','Ανανέωση');
+      refresh.title='Ανανέωση';
+      refresh.innerHTML=glyph('M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0115 3M4 13a8 8 0 0015 3');
+      root.prepend(refresh);
+      root.querySelector('summary').insertAdjacentHTML('afterbegin',glyph('M12 5v14M5 12h14'));
+      if(api.local) root.querySelector('.warn').textContent='Δοκιμή μόνο στην καρτέλα. Χωρίς αποστολή. Βάλε μόνο πλασματικά στοιχεία.';
+    }
     const posts = root.querySelector('[data-posts]'), status = root.querySelector('[role=status]');
     const form = root.querySelector('form');
     let busy = false;
@@ -50,11 +60,16 @@ export function mountNetwork({show,cta,screen,requester,connection}){
         function group(text,rows){
           const h = document.createElement('h2');
           h.textContent = text+' ('+rows.length+')';
+          if(partner){
+            const count=document.createElement('span');
+            count.textContent=String(rows.length);
+            h.replaceChildren(text,' ',count);
+          }
           posts.append(h);
           for(const row of rows) posts.append(card(row,data));
         }
-        group(partner?'Οι συνεργασίες μου':'Τα αιτήματά μου',mine);
-        if(partner) group('Διαθέσιμες δουλειές και απαντήσεις',data.requests.filter(r=>r.owner_id!==api.uid &&
+        if(!partner || mine.length) group(partner?'Οι συνεργασίες μου':'Τα αιτήματά μου',mine);
+        if(partner) group('Δουλειές και συνεργασίες',data.requests.filter(r=>r.owner_id!==api.uid &&
           (!r.booked || data.bookings.some(b=>b.request_id===r.id && b.tech_id===api.uid))));
         status.textContent = success || (posts.querySelector('article') ? '' : 'Δεν υπάρχουν ακόμα καταχωρίσεις.');
       } catch(e){
@@ -80,11 +95,26 @@ export function mountNetwork({show,cta,screen,requester,connection}){
       el.className='card';
       el.innerHTML = `<small>${row.kind==='partner'?'Συνεργασία τεχνικών':'Εργασία'} · ${esc(row.area)}</small>
         <h3>${esc(row.trade)}</h3><p>${esc(row.description)}</p>`;
+      if(partner){
+        const type=row.kind==='partner'?'Συνεργασία':'Αίτημα';
+        const symbol=booking?'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M9 15l2 2 4-4':
+          row.kind==='partner'?'M12 8a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0M2 20a6.5 6.5 0 0113 0M16 5a3 3 0 010 6m1 3a5 5 0 015 5':
+          'M3 10l9-7 9 7v11h-7v-7h-4v7H3z';
+        el.dataset.kind=booking?'booked':row.kind;
+        el.querySelector('small').innerHTML=glyph(symbol)+'<span>'+type+'</span><span>'+esc(row.area)+'</span>';
+      }
       if(booking){
         const who = replies.find(r=>r.tech_id===booking.tech_id);
         const info=document.createElement('p');
-        info.textContent = 'Ανάθεση · '+(mine?who?.alias || 'Τεχνικός':'Σε εσένα')+' · Ραντεβού '+
-          new Date(booking.appointment).toLocaleString('el-GR',{dateStyle:'medium',timeStyle:'short'});
+        const assigned='Ανάθεση · '+(mine?who?.alias || 'Τεχνικός':'Σε εσένα');
+        const date=new Date(booking.appointment).toLocaleString('el-GR',{dateStyle:'medium',timeStyle:'short'});
+        if(partner){
+          info.className='appointment';
+          const time=document.createElement('time');
+          time.dateTime=booking.appointment;
+          time.textContent=date;
+          info.append(assigned,document.createElement('br'),'Ραντεβού',time);
+        } else info.textContent=assigned+' · Ραντεβού '+date;
         el.append(info);
       } else if(row.booked) el.append('Έγινε ανάθεση.');
       else if(mine){

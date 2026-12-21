@@ -1,6 +1,7 @@
 import { newId } from './history.js';
 
 export const DEV = 'https://xykffuqjeruljtwpbrdf.supabase.co';
+export class NetworkNotice extends Error {}
 const sample = () => ({
   requests:[
     {id:'sample1',owner_id:'demo-owner',kind:'job',trade:'Υδραυλικός',area:'Παγκράτι',description:'Επισκευή διαρροής στο κοινόχρηστο δίκτυο.'},
@@ -9,41 +10,47 @@ const sample = () => ({
 });
 function clean(text,min,max){
   const value = String(text || '').trim();
-  if(value.length < min || value.length > max) throw Error('Έλεγξε τα πεδία και το μήκος του κειμένου.');
+  if(value.length < min || value.length > max) throw new NetworkNotice('Έλεγξε τα πεδία και το μήκος του κειμένου.');
   return value;
 }
 export function requestData(kind,fields){
-  if(!['job','partner'].includes(kind)) throw Error('Άγνωστος τύπος αιτήματος.');
+  if(!['job','partner'].includes(kind)) throw new NetworkNotice('Άγνωστος τύπος αιτήματος.');
   return {kind,trade:clean(fields.trade,2,50),area:clean(fields.area,2,60),description:clean(fields.description,5,400)};
 }
 export function appointment(value, now=Date.now()){
   const time = new Date(value);
-  if(!Number.isFinite(+time) || +time <= now) throw Error('Διάλεξε μελλοντική ημερομηνία και ώρα.');
+  if(!Number.isFinite(+time) || +time <= now) throw new NetworkNotice('Διάλεξε μελλοντική ημερομηνία και ώρα.');
   return time.toISOString();
 }
 
 export function network({uid, url, db, current, store=()=>globalThis.sessionStorage}){
-  if(!uid) throw Error('Χρειάζεται σύνδεση.');
+  if(!uid) throw new NetworkNotice('Χρειάζεται σύνδεση.');
   const local = url !== DEV;
   const key = 'ergolav.max.network.' + uid;
-  const check = () => { if(!current()) throw Error('Άλλαξε ο λογαριασμός.'); };
+  const check = () => { if(!current()) throw new NetworkNotice('Άλλαξε ο λογαριασμός.'); };
   async function client(){
     check();
     const conn = await db();
     check();
-    if(conn?.userId !== uid || conn.client?.supabaseUrl?.replace(/\/$/,'') !== DEV) throw Error('Απαιτείται σύνδεση στη dev.');
+    if(conn?.userId !== uid || conn.client?.supabaseUrl?.replace(/\/$/,'') !== DEV) throw new NetworkNotice('Απαιτείται σύνδεση στη dev.');
     return conn.client;
   }
   async function result(query){
     const {data,error} = await query;
     check();
-    if(error) throw Error('Η ενέργεια δεν ολοκληρώθηκε. Κάνε ανανέωση και έλεγξε την πρόσβαση στη dev.');
+    if(error) throw new NetworkNotice('Η ενέργεια δεν ολοκληρώθηκε. Κάνε ανανέωση και έλεγξε την πρόσβαση στη dev.');
     return data;
   }
   function read(){
     check();
     const raw = store().getItem(key);
-    return raw ? JSON.parse(raw) : sample();
+    if(raw==null) return sample();
+    try {
+      const data=JSON.parse(raw);
+      if(['requests','replies','bookings'].every(k=>Array.isArray(data[k]) &&
+        data[k].every(row=>row && typeof row==='object' && !Array.isArray(row)))) return data;
+    } catch { /* Never display parser text, which may contain a private fragment. */ }
+    throw new NetworkNotice('Δεν διαβάζεται η δοκιμή. Άνοιξε το Max σε νέα καρτέλα.');
   }
   function save(data){
     check();
@@ -70,13 +77,13 @@ export function network({uid, url, db, current, store=()=>globalThis.sessionStor
     async reply(id,name,simulate=false){
       const row = {request_id:id,alias:clean(name,2,40)};
       if(!local){
-        if(simulate) throw Error('Μη διαθέσιμη προσομοίωση.');
+        if(simulate) throw new NetworkNotice('Μη διαθέσιμη προσομοίωση.');
         return result((await client()).from('max_replies').insert(row));
       }
       const data = read(), request = data.requests.find(r=>r.id===id);
       const tech_id = simulate ? 'demo-tech' : uid;
       if(!request || request.booked || simulate !== (request.owner_id===uid) ||
-        data.replies.some(r=>r.request_id===id && r.tech_id===tech_id)) throw Error('Η απάντηση δεν είναι διαθέσιμη.');
+        data.replies.some(r=>r.request_id===id && r.tech_id===tech_id)) throw new NetworkNotice('Η απάντηση δεν είναι διαθέσιμη.');
       data.replies.push({...row,tech_id});
       save(data);
     },
@@ -85,7 +92,7 @@ export function network({uid, url, db, current, store=()=>globalThis.sessionStor
       if(!local) return result((await client()).from('max_bookings').insert(row));
       const data = read(), request = data.requests.find(r=>r.id===id);
       if(!request || request.owner_id!==uid || request.booked ||
-        !data.replies.some(r=>r.request_id===id && r.tech_id===tech)) throw Error('Δεν μπορεί να γίνει ανάθεση.');
+        !data.replies.some(r=>r.request_id===id && r.tech_id===tech)) throw new NetworkNotice('Δεν μπορεί να γίνει ανάθεση.');
       request.booked = true;
       data.bookings.push(row);
       save(data);

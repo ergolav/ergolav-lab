@@ -71,6 +71,8 @@ try {
       p.once('dialog',d=>d.accept());
       await p.click('#requesterHome article form button');
       await p.getByText(/Ανάθεση · Τεχνικός Α/).waitFor();
+      assert.equal(await p.locator('#requesterHome [role=status]:focus').count(),1);
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),360);
       await p.tap('#navBack');
       await p.tap('#roleTech');
       await p.tap('#clubOpen');

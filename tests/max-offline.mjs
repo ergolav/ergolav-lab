@@ -84,6 +84,39 @@ try {
   // Προσομοίωση αλλαγής συνεδρίας σε άλλη καρτέλα του ίδιου origin.
   const second = await ctx.newPage();
   await second.goto(origin+'/max/');
+  second.setDefaultTimeout(10000);
+  second.on('pageerror', e=>errors.push(e.message));
+  const fits=async()=>assert.equal(await second.evaluate(()=>document.documentElement.scrollWidth),320);
+  await second.waitForSelector('#roleFind');
+  await fits();
+  await second.tap('#roleFind');
+  await second.tap('#requesterHome summary');
+  await second.fill('#requesterHome [name=trade]','Υδραυλικός');
+  await second.fill('#requesterHome [name=area]','Αθήνα');
+  await second.fill('#requesterHome textarea','α'.repeat(399));
+  await second.click('#requesterHome details button');
+  await second.click('#requesterHome article button');
+  await second.waitForSelector('#requesterHome [name=at]');
+  await fits();
+  await second.tap('#navBack');
+  await second.tap('#roleTech');
+  await second.tap('#networkOpen');
+  await second.waitForSelector('#techNetwork article');
+  await fits();
+  await second.evaluate(()=>{
+    const key=Object.keys(sessionStorage).find(k=>k.startsWith('ergolav.max.network.'));
+    sessionStorage.setItem(key,'private-text');
+  });
+  await second.click('#techNetwork [data-refresh]');
+  await second.getByText(/Δεν διαβάζεται η δοκιμή/).waitFor();
+  assert.equal(await second.locator('#techNetwork article').count(),0);
+  assert.doesNotMatch(await second.innerText('#techNetwork'),/private-text/);
+  await second.tap('#navBack');
+  await second.tap('#clubOpen');
+  await second.locator('#s-club summary').first().click();
+  await second.click('[data-perk="0"]');
+  await fits();
+  assert.match(await second.innerText('#clubTotal'),/4,50/);
   const reload = page.waitForEvent('load');
   await second.evaluate(()=>{
     const key = Object.keys(localStorage).find(k=>k.endsWith('-auth-token'));

@@ -50,3 +50,13 @@ test('invalid inputs and old dates rejected',()=>{
   assert.throws(()=>appointment('2000-01-01'));
   assert.throws(()=>appointment('invalid'));
 });
+
+test('broken session never returns private parser excerpts or overwrites the draft',async()=>{
+  for(const raw of ['private-text','{}','{"requests":[null],"replies":[],"bookings":[]}']){
+    let writes=0;
+    const api=network({uid:'a',current:()=>true,store:()=>({getItem:()=>raw,setItem:()=>writes++})});
+    await assert.rejects(api.list(),/^Error: Δεν διαβάζεται/);
+    await assert.rejects(api.create('job',fields),/Δεν διαβάζεται/);
+    assert.equal(writes,0);
+  }
+});

@@ -1,4 +1,4 @@
-import { network } from './max-network.js';
+import { network, NetworkNotice } from './max-network.js';
 import { esc } from './html.js';
 
 export function mountNetwork({show,cta,screen,requester,connection}){
@@ -28,18 +28,23 @@ export function mountNetwork({show,cta,screen,requester,connection}){
         </form>
       </details>
       <button class="ghost wide" type="button" data-refresh>Ανανέωση</button>
-      <p role="status"></p><div data-posts></div>`;
+      <p role="status" tabindex="-1"></p><div data-posts></div>`;
     const posts = root.querySelector('[data-posts]'), status = root.querySelector('[role=status]');
     const form = root.querySelector('form');
     let busy = false;
     async function run(action, success=''){
       if(busy) return;
       busy=true;
+      const focusResult=!!action || root.contains(document.activeElement);
+      let committed=false;
+      const controls=root.querySelectorAll('button,input,textarea');
+      controls.forEach(b=>b.disabled=true);
       status.textContent='Φόρτωση…';
       root.setAttribute('aria-busy','true');
       try {
-        if(action) await action();
+        if(action){ await action(); committed=true; }
         const data = await api.list();
+        if(!connection.current()){ posts.replaceChildren(); return; }
         posts.replaceChildren();
         const mine = data.requests.filter(r=>r.owner_id===api.uid && r.kind===kind);
         function group(text,rows){
@@ -53,9 +58,19 @@ export function mountNetwork({show,cta,screen,requester,connection}){
           (!r.booked || data.bookings.some(b=>b.request_id===r.id && b.tech_id===api.uid))));
         status.textContent = success || (posts.querySelector('article') ? '' : 'Δεν υπάρχουν ακόμα καταχωρίσεις.');
       } catch(e){
-        status.textContent=e instanceof DOMException ? 'Δεν είναι διαθέσιμη η αποθήκευση.' : e.message;
-        status.scrollIntoView({block:'center'});
-      } finally { busy=false; root.removeAttribute('aria-busy'); }
+        if(!action || committed || !connection.current()) posts.replaceChildren();
+        status.textContent=committed ? 'Η ενέργεια αποθηκεύτηκε. Πάτησε Ανανέωση για να δεις τις αλλαγές.'
+          : e instanceof NetworkNotice ? e.message : 'Η ενέργεια απέτυχε. Έλεγξε τη σύνδεση και τον διαθέσιμο χώρο.';
+      } finally {
+        busy=false;
+        controls.forEach(b=>b.disabled=false);
+        root.removeAttribute('aria-busy');
+        if(focusResult && root.closest('.screen.on') &&
+           (document.activeElement===document.body || root.contains(document.activeElement))){
+          if(!status.textContent) status.textContent='Η λίστα ανανεώθηκε.';
+          status.focus();
+        }
+      }
     }
     function card(row,data){
       const el = document.createElement('article');
@@ -100,6 +115,10 @@ export function mountNetwork({show,cta,screen,requester,connection}){
         f.innerHTML='<div class="field"><label>Ψευδώνυμο τεχνικού<input name="alias" minlength="2" maxlength="40" required autocomplete="off"></label></div><button class="primary" type="submit">Είμαι διαθέσιμος</button>';
         f.onsubmit=e=>{ e.preventDefault(); run(()=>api.reply(row.id,f.elements.alias.value),'Η διαθεσιμότητα καταχωρίστηκε.'); };
         el.append(f);
+      }
+      for(const b of el.querySelectorAll('button')){
+        const alias=b.closest('form')?.querySelector('b')?.textContent;
+        b.setAttribute('aria-label',[b.textContent,row.trade,row.area,alias].filter(Boolean).join(' · '));
       }
       return el;
     }

@@ -89,6 +89,7 @@ export function mountClub({show,cta,profile,uid,current,eur,lines}){
           const i=Number(b.dataset.perk),used=meter.used(i);
           b.setAttribute('aria-pressed',String(used));
           b.textContent=used?'✓ Χρησιμοποιήθηκε · Αναίρεση':'Δοκιμή χρήσης';
+          b.setAttribute('aria-label',b.textContent+' · '+perks[i][0]);
           b.onclick=()=>update(i,!used);
         }
       } catch {

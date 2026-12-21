@@ -109,7 +109,7 @@ try {
       await p.tap('#roleTech');
     } else {
       await p.waitForSelector('#s-start.on');
-      assert.equal(await p.locator('#s-roles,.role-change,#networkOpen,#clubOpen,#clubCompare').count(),0);
+      assert.equal(await p.locator('#contactOpen,#s-roles,.role-change,#networkOpen,#clubOpen,#clubCompare').count(),0);
     }
     await p.waitForSelector('#s-start.on');
     await p.waitForSelector('#demoBar');
@@ -224,6 +224,16 @@ try {
         assert.equal(await p.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('ergolav.max.'))),false);
       }
       if(dir==='max' && user===team){
+        await p.tap('#contactOpen');
+        await p.fill('#s-contact [name=email]','demo@example.test');
+        await p.click('#s-contact form button');
+        await p.waitForSelector('#cardPreview canvas');
+        await p.fill('#s-contact [name=email]','');
+        assert.equal(await p.isVisible('#cardPreview'),false);
+        await p.fill('#reviewUrl','https://g.page.example.test/r/fake/review');
+        await p.click('#reviewPrepare');
+        assert.equal(await p.isVisible('#reviewDraft'),false);
+        await p.tap('#navBack');
         assert.ok(!pilotRequests.some(url=>url.includes('pilot-sends')));
         await p.tap('#jobsOpen');
         await p.click('#workMonth summary');

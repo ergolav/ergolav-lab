@@ -54,10 +54,23 @@ export function maxify(dir){
   // Δική του VERSION στο sw.js του /max/: το config.js του διαφέρει από του /app/ (αλλιώς, αν άλλαζε μόνο το MAX_BUILD,
   // τα κινητά θα κρατούσαν το παλιό config.js από την cache του service worker).
   const sw = path.join(dir, 'sw.js');
-  const tag = crypto.createHash('sha256').update(JSON.stringify(MAX_BUILD)).digest('hex').slice(0, 6);
+  // Το QR και η κάρτα δεν αντιγράφονται στο /app/. Περιλαμβάνονται μόνο στη χωριστή cache του Max.
+  const hash = crypto.createHash('sha256').update(JSON.stringify(MAX_BUILD));
+  const extras = ['max-contact.js','qr-2.0.4.js'];
+  for(const name of extras){
+    const bytes=fs.readFileSync(path.join(repo,'max-only',name));
+    hash.update(name).update(bytes);
+    fs.writeFileSync(path.join(dir,'src',name),bytes);
+  }
+  const tag = hash.digest('hex').slice(0, 6);
   const swJs = fs.readFileSync(sw, 'utf8');
   // Χωρίς VERSION = ο διακόπτης ανάγκης (tools/sw-off.js, docs/security/incident.md): μένει όπως είναι.
-  if(/^const VERSION = '[0-9a-f]+';$/m.test(swJs)) fs.writeFileSync(sw, swJs.replace(/^const VERSION = '([0-9a-f]+)';$/m, `const VERSION = '$1-max${tag}';`));
+  if(/^const VERSION = '[0-9a-f]+';$/m.test(swJs)){
+    const marker='const FILES = [';
+    if(!swJs.includes(marker)) throw Error('Max build lacks precache list');
+    fs.writeFileSync(sw,swJs.replace(marker,marker+extras.map(name=>"\n  'src/"+name+"',").join(''))
+      .replace(/^const VERSION = '([0-9a-f]+)';$/m,"const VERSION = '$1-max"+tag+"';"));
+  }
   const manifest = path.join(dir, 'manifest.webmanifest');
   const m = JSON.parse(fs.readFileSync(manifest, 'utf8'));
   m.name = m.short_name = 'ergolav max';

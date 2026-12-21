@@ -118,6 +118,16 @@ try {
   await fits();
   assert.match(await second.innerText('#clubTotal'),/4,50/);
   await second.tap('#navBack');
+  assert.equal(await page.locator('#contactOpen').count(),0);
+  await second.tap('#contactOpen');
+  await second.fill('#s-contact [name=areas]','Αθήνα');
+  await second.click('#s-contact form button');
+  await second.waitForSelector('#cardPreview canvas');
+  await fits();
+  await second.fill('#reviewUrl','https://g.page/r/sample/review');
+  await second.click('#reviewPrepare');
+  assert.match(await second.inputValue('#reviewDraft textarea'),/sample/);
+  await second.tap('#navBack');
   const pilotBook=()=>page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('ergolav.max.job.')));
   const before=await pilotBook();
   assert.equal(before.length,1);

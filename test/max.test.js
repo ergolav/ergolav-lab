@@ -68,6 +68,12 @@ test('build: /app/ όπως το repo, /max/ μόνο με INTERNAL_BUILD = true
     for(const f of ['src/app.js', 'src/team.js', 'src/parse.js', 'index.html']) assert.equal(max(f), app(f), f);
     assert.match(max('index.html'), /<meta name="robots" content="noindex">/);
     assert.match(max('index.html'), /src\/app\.js\?v=abc1234"/);
+    for(const name of ['max-contact.js','qr-2.0.4.js']){
+      assert.throws(()=>app('src/'+name),{code:'ENOENT'});
+      assert.ok(max('src/'+name).length>0);
+      assert.ok(!app('sw.js').includes(name));
+      if(max('sw.js').includes('const FILES = [')) assert.ok(max('sw.js').includes('src/'+name));
+    }
     assert.equal(JSON.parse(max('manifest.webmanifest')).name, 'ergolav max');
     assert.equal(JSON.parse(app('manifest.webmanifest')).name, 'ergolav');
     const v = js => js.match(/^const VERSION = '([^']+)';$/m)?.[1];

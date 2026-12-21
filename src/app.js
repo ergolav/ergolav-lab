@@ -1823,14 +1823,29 @@ registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () 
   return {screen: cur, client: $('client').value, text: cur === 's-listen' ? transcript.textContent : lastText};
 }});
 const draft = authLocked ? null : takeDraft();
-
-
+if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotOwner && !authLocked){
   roles = roleModule?.mountRoles({show,cta,networkModule,
     connection:{uid:pilotOwner.id,url:CONFIG.SUPABASE_URL,db:()=>account.db(),current:()=>!authLocked && samePilotAccount()},
     technician:()=>PROFILE ? toStart() : openProfile(null)});
   club = clubModule?.mountClub({show,cta,profile:()=>PROFILE,uid:pilotOwner.id,
     current:()=>!authLocked && samePilotAccount(),eur,lines:okLines});
-
+  if(contactEnabled){
+    const entry=document.createElement('button');
+    entry.id='contactOpen';
+    entry.className='ghost';
+    entry.type='button';
+    entry.textContent='Κάρτα και αξιολογήσεις';
+    $('startGrid').append(entry);
+    entry.onclick=async()=>{
+      entry.disabled=true;
+      try{
+        const {openContact}=await import('./max-contact.js' + new URL(import.meta.url).search);
+        if($('s-start').classList.contains('on') && pilotViewer()) openContact({show,cta,profile:PROFILE,uid:pilotOwner.id,current:pilotViewer});
+      } catch {
+        entry.textContent='Η κάρτα δεν άνοιξε · Δοκίμασε ξανά';
+      } finally { entry.disabled=false; }
+    };
+  }
   if(!draft) roles?.choose();
   const checkOwner = () => {
     if(samePilotAccount()) return;

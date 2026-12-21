@@ -50,3 +50,8 @@
 - Βάση 75185f4. Επιλογή ρόλου με έναν λογαριασμό. Αλλαγή από την αρχική του κάθε ρόλου. Καμία μόνιμη εγγραφή ρόλου ή αλλαγή δικαιωμάτων. Οθόνη αιτημάτων κενή μέχρι το Network.
 - npm test 685/685 → 687/687. Chrome 360 px 4/4, offline 320 px με service worker και δεύτερη καρτέλα. Οι νέοι διακόπτες εξαιρούν ρητά το pilot. Εκκρεμεί ανεξάρτητο review.
 - Επόμενο βήμα το schema Network αποκλειστικά στη dev.
+
+## Max Network · codex/max-network-dev
+
+- #89 c8ae06f σε review με πράσινο GitHub check. Νέο dev-only schema εκτός της ακολουθίας migrations. Καμία σύνδεση του Max παραγωγής με απομακρυσμένη dev.
+- Έλεγχος σε απομονωμένο PGlite PostgreSQL 19 με pgcrypto και 4 πλασματικούς χρήστες έδωσε MAX NETWORK RLS OK. 687/687 npm test. Hosted dev σε αναμονή λόγω ελέγχου 2FA. Επόμενο η διεπαφή και η σύνδεση με το ίδιο dev project μόνο σε dev build.

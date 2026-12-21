@@ -29,7 +29,7 @@ try {
       const f = path.join(out,url.pathname.endsWith('/') ? url.pathname+'index.html' : url.pathname);
       if(!f.startsWith(out+path.sep) || !fs.existsSync(f)) return route.abort();
       if(f.endsWith('config.js')) return route.fulfill({contentType:'text/javascript',
-        body:fs.readFileSync(f,'utf8').replace('ROLES_ENABLED: true','ROLES_ENABLED: '+!clubOnly).replace('TEAM_EMAIL_HASHES = [',"TEAM_EMAIL_HASHES = ['"+hash+"',")});
+        body:fs.readFileSync(f,'utf8').replace('WORKBENCH_ENABLED: true','WORKBENCH_ENABLED: '+!clubOnly).replace('ROLES_ENABLED: true','ROLES_ENABLED: '+!clubOnly).replace('TEAM_EMAIL_HASHES = [',"TEAM_EMAIL_HASHES = ['"+hash+"',")});
       return route.fulfill({path:f});
     });
     await p.addInitScript(({ref,user})=>{
@@ -46,7 +46,7 @@ try {
     if(clubOnly){
       await p.tap('#clubOpen');
       await p.waitForSelector('#s-club.on');
-      assert.equal(await p.locator('#networkOpen,#s-roles,.role-change').count(),0);
+      assert.equal(await p.locator('#networkOpen,#s-roles,.role-change,#jobsOpen').count(),0);
       assert.deepEqual(errors,[]);
       console.log('max Club only OK');
       await p.close();
@@ -223,8 +223,17 @@ try {
         assert.equal(await p.evaluate(()=>JSON.parse(localStorage['ergolav.quotes'])[0].status),'sent');
         assert.equal(await p.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('ergolav.max.'))),false);
       }
-      assert.deepEqual(pilotRequests,[]);
-      assert.equal(await p.locator('#jobsOpen').count(),0);
+      if(dir==='max' && user===team){
+        assert.ok(!pilotRequests.some(url=>url.includes('pilot-sends')));
+        await p.tap('#jobsOpen');
+        await p.click('#workMonth summary');
+        await p.getByText(/Υποθετικό όφελος Club/).waitFor();
+        await p.tap('#navBack');
+        await p.waitForSelector('#s-start.on');
+      }else{
+        assert.deepEqual(pilotRequests,[]);
+        assert.equal(await p.locator('#jobsOpen').count(),0);
+      }
       assert.equal(await p.locator('#pilotConfirm').count(),0);
     }
     assert.deepEqual(errors,[]);

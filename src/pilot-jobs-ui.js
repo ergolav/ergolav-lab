@@ -1,11 +1,11 @@
 import { esc } from './html.js';
-import { readJobs, saveJob } from './pilot-jobs.js';
+import { readJobs, saveJob, workMonth } from './pilot-jobs.js';
 
 const label = {extra:'Έξτρα εργασία',deposit:'Προκαταβολή',receipt:'Είσπραξη'};
 const date = at => new Date(at).toLocaleDateString('el-GR',{timeZone:'Europe/Athens'});
 const title = ({book,quote}) => 'Προσφορά ' + book.no + (quote?.client ? ' · ' + quote.client : '');
 
-export function mountJobs({viewer,quotes,getQuote,show,cta,eur}){
+export function mountJobs({viewer,quotes,getQuote,show,cta,eur,preview=false,savings}){
   const button = document.createElement('button');
   button.type = 'button';
   button.id = 'jobsOpen';
@@ -37,14 +37,52 @@ export function mountJobs({viewer,quotes,getQuote,show,cta,eur}){
     msg.setAttribute('role','status');
     msg.textContent = notice;
     screen.append(msg);
-    let list;
-    try { list = readJobs(uid,quotes()); }
+    if(preview){
+      const warning = document.createElement('p');
+      warning.className = 'topbar warn';
+      warning.textContent = 'Δοκιμή Max · Οι κινήσεις μένουν μόνο σε αυτή την καρτέλα, χωριστά από το pilot. Χρησιμοποίησε πλασματικά ποσά.';
+      screen.append(warning);
+    }
+    let list, all;
+    try {
+      all = quotes();
+      list = readJobs(uid,all,preview ? sessionStorage : undefined);
+    }
     catch {
       msg.textContent = 'Δεν ήταν δυνατή η ανάγνωση των εργασιών. Έλεγξε τον λογαριασμό και τη μνήμη της συσκευής.';
       return;
     }
     const job = list.find(j => j.id === id);
     if(!job){
+      if(preview){
+        const report = document.createElement('details');
+        report.id='workMonth';
+        report.className='card';
+        const summary=document.createElement('summary');
+        summary.textContent='Ο μήνας μου · Δοκιμή';
+        report.append(summary);
+        report.ontoggle=()=>{
+          if(!report.open || viewer()!==uid || current!==version) return;
+          report.replaceChildren(summary);
+          const now=new Date();
+          const m=workMonth(all,list,now);
+          const row=(label,value)=>{
+            const p=document.createElement('p');
+            p.textContent=label+' · '+value;
+            report.append(p);
+          };
+          row('Μήνας Ελλάδας',m.month);
+          row('Νέες προσφορές',m.count);
+          row('Από αυτές κλεισμένες',m.won);
+          row('Εγκεκριμένα έξτρα με καταχώριση τον μήνα',eur(m.extra));
+          row('Εισπράξεις μαζί με προκαταβολές',eur(m.paid));
+          if(savings){
+            try { row('Υποθετικό όφελος Club',eur(savings(uid,now).total())); }
+            catch { row('Club','Η αποθήκευση δεν είναι διαθέσιμη.'); }
+          }
+        };
+        screen.append(report);
+      }
       const help = document.createElement('p');
       help.className = 'lede';
       help.textContent = 'Για νέα εργασία πήγαινε στις Προσφορές → Κατάσταση → Κλείστηκε.';
@@ -93,8 +131,8 @@ export function mountJobs({viewer,quotes,getQuote,show,cta,eur}){
       if(busy || current !== version || uid !== viewer()) return;
       busy = true;
       try {
-        await saveJob(job,action,viewer,getQuote);
-        if(current === version && screen.classList.contains('on')) open(id,'Η αλλαγή αποθηκεύτηκε στη συσκευή.');
+        await saveJob(job,action,viewer,getQuote,preview ? sessionStorage : undefined);
+        if(current === version && screen.classList.contains('on')) open(id,preview ? 'Η αλλαγή αποθηκεύτηκε στην καρτέλα.' : 'Η αλλαγή αποθηκεύτηκε στη συσκευή.');
       } catch(e){
         const error = form.querySelector('[role=alert]');
         error.textContent = e instanceof DOMException ? 'Δεν αποθηκεύτηκε. Έλεγξε τη μνήμη της συσκευής.' : e.message;

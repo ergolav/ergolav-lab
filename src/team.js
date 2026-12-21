@@ -37,5 +37,6 @@ export function visionFor(team, search, cfg = CONFIG){
   const flags = flagsFor(cfg.INTERNAL_BUILD === true && team === true,cfg);
   const allowed = !new URLSearchParams(search).getAll('pilot').includes('1');
   const roles = allowed && flags.ROLES_ENABLED === true;
-  return {roles, network:roles && flags.NETWORK_ENABLED === true, club:allowed && flags.CLUB_ENABLED === true};
+  const workbench = allowed && team===true && cfg.INTERNAL_BUILD===true && flags.WORKBENCH_ENABLED===true;
+  return {roles, workbench, network:roles && flags.NETWORK_ENABLED === true, club:allowed && flags.CLUB_ENABLED === true};
 }

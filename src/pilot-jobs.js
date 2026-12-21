@@ -1,4 +1,5 @@
 // Χειρόγραφο βιβλίο έργου του εσωτερικού Max. Όλα τα ποσά είναι τελικά, σε λεπτά.
+import { athensDate } from './dates.js';
 import { UUID } from './history.js';
 
 const valid = id => typeof id === 'string' && UUID.test(id);
@@ -98,4 +99,19 @@ export async function saveJob(job,action,viewer,getQuote,store = globalThis.loca
   };
   if(locks?.request) await locks.request(key,async () => commit());
   else commit();
+}
+
+export function workMonth(quotes,jobs,now){
+  const month=athensDate(+now).slice(0,7);
+  const recent=entry=>athensDate(entry.at).startsWith(month);
+  const created=quotes.filter(recent);
+  const result={month,count:created.length,won:created.filter(q=>q.status==='won').length,extra:0,paid:0};
+  for(const {book} of jobs){
+    for(const entry of book.entries.filter(recent)){
+      if(entry.kind==='extra'){
+        if(entry.approved) result.extra+=entry.amount;
+      } else result.paid+=entry.amount;
+    }
+  }
+  return result;
 }

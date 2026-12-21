@@ -95,7 +95,10 @@ export const TEAM_EMAIL_HASHES = [
 // τη Supabase, άρα δεν θέλουν migration. Το MARKET_PRICES_ENABLED ΟΧΙ: θέλει migration (και νομικό έλεγχο).
 // Χάρτης (απόφαση Άγγελου, 19/12): οι τοποθεσίες μένουν στη συσκευή (χωρίς QUOTES_SYNC_ENABLED)· η αναζήτηση διεύθυνσης
 // θέλει τη migration 20261219000000 και την Edge Function «geocode» — χωρίς αυτές απλώς δεν βρίσκει (ο χάρτης δουλεύει).
-export const MAX_FLAGS = {DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true};
+export const ROLES_ENABLED = false;
+export const NETWORK_ENABLED = false;
+export const CLUB_ENABLED = false;
+export const MAX_FLAGS = {ROLES_ENABLED: true, DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true};
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.
 export const SENTRY_DSN = '';

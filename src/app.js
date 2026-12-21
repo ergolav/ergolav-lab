@@ -46,7 +46,7 @@ import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
-import { isTeam, flagsFor, pilotFor } from './team.js';
+import { isTeam, flagsFor, pilotFor, visionFor } from './team.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
@@ -54,6 +54,9 @@ const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
 // άνοιγμα από την αποθηκευμένη συνεδρία· στη σύνδεση/αποσύνδεση η σελίδα ξαναφορτώνει. Στο /app/ πάντα false.
 const pilotOwner = CONFIG.INTERNAL_BUILD === true && storedSession()?.user;
 const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.user?.email);
+const vision = visionFor(TEAM, location.search);
+const roleModule = vision.roles ? await import('./max-roles.js' + new URL(import.meta.url).search) : null;
+let roles;
 const PILOT = TEAM && pilotFor(TEAM, location.search);
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT ? await Promise.all([
@@ -132,7 +135,7 @@ function show(id, step){
 }
 // «Πίσω» πάνω αριστερά: παντού εκτός από την αρχική — και την πρώτη φόρμα στοιχείων, όταν δεν υπάρχει πού να γυρίσει.
 function syncBack(id){
-  $('navBack').hidden = id === 's-start' || (id === 's-profile' && !PROFILE && !profileBack) || (authUi ? !authUi.canBack(id) : id === 's-login');
+  $('navBack').hidden = (vision.roles && id === 's-roles') || id === 's-start' || (id === 's-profile' && !PROFILE && !profileBack) || (authUi ? !authUi.canBack(id) : id === 's-login');
   // Με «‹ Πίσω» η κεφαλίδα στενεύει: σε μικρή οθόνη το κουμπί λογαριασμού γίνεται μόνο εικονίδιο.
   document.querySelector('header').classList.toggle('has-back', !$('navBack').hidden);
 }
@@ -255,6 +258,7 @@ function returnHere(){
 // Πάτημα στην κεφαλίδα → ίδια φόρμα· μετά επιστροφή εκεί που ήταν (το PDF ξαναφτιάχνεται με τα νέα στοιχεία).
 $('brand').onclick = () => {
   const cur = document.querySelector('.screen.on')?.id;
+  if(vision.roles && ['s-roles','s-requester'].includes(cur)) return;
   if(cur === 's-profile' || mic.listening || authLocked) return;
   openProfile(returnHere());
 };
@@ -375,8 +379,10 @@ setInterval(() => when.refresh(), 30000);
 
 // Πρώτη φορά (δεν υπάρχουν αποθηκευμένα στοιχεία): «Τα στοιχεία σου» πριν από το μικρόφωνο. Μετά, ποτέ ξανά.
 renderBrand();
-if(!PROFILE) openProfile(null);
-else show('s-start', 'Νέα προσφορά');
+if(!vision.roles){
+  if(!PROFILE) openProfile(null);
+  else show('s-start', 'Νέα προσφορά');
+}
 
 // ─── Φωτογραφία σημειώσεων → κατευθείαν στην προσφορά ──────
 const shot = $('shot');
@@ -1766,6 +1772,7 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
+  if(roles && cur === 's-requester') return roles.choose();
   if(PILOT && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
   if(cur === 's-map'){ mapSection?.leave(); return toStart(); }
   if(account.back()) return;      // οθόνες λογαριασμού
@@ -1806,6 +1813,18 @@ registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () 
   return {screen: cur, client: $('client').value, text: cur === 's-listen' ? transcript.textContent : lastText};
 }});
 const draft = authLocked ? null : takeDraft();
+if(vision.roles && !authLocked){
+  roles = roleModule.mountRoles({show,cta,technician:()=>PROFILE ? toStart() : openProfile(null)});
+  if(!draft) roles.choose();
+  const checkOwner = () => {
+    if(samePilotAccount()) return;
+    document.body.hidden = true;
+    location.reload();
+  };
+  window.addEventListener('storage',checkOwner);
+  window.addEventListener('pageshow',checkOwner);
+  document.addEventListener('visibilitychange',checkOwner);
+}
 if(draft){
   $('client').value = draft.client;
   if(draft.screen === 's-lines') buildLines(draft.text);

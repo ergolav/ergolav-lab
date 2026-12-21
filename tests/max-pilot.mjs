@@ -43,6 +43,17 @@ try {
       localStorage.setItem('ergolav.profile',JSON.stringify({name:'Test'}));
     },{ref,user});
     await p.goto('http://localhost:8710/'+dir+'/'+query);
+    if(dir==='max' && user===team && !pilot){
+      await p.tap('#roleFind');
+      await p.waitForSelector('#s-requester.on');
+      await p.tap('#navBack');
+      await p.tap('#roleTech');
+      await p.tap('#s-start .role-change');
+      await p.tap('#roleTech');
+    } else {
+      await p.waitForSelector('#s-start.on');
+      assert.equal(await p.locator('#s-roles,.role-change').count(),0);
+    }
     await p.waitForSelector('#s-start.on');
     await p.waitForSelector('#demoBar');
     assert.equal(await p.isVisible('#pilotType'),pilot);

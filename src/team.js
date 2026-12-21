@@ -31,3 +31,10 @@ export const flagsFor = (team, cfg = CONFIG) => team ? {...cfg, ...(cfg.MAX_FLAG
 export function pilotFor(team, search, cfg = CONFIG){
   return cfg.INTERNAL_BUILD === true && team === true && new URLSearchParams(search).get('pilot') === '1';
 }
+
+// Οι δημόσιοι διακόπτες παραμένουν κλειστοί. Το pilot εξαιρείται και από μελλοντικό rollout.
+export function visionFor(team, search, cfg = CONFIG){
+  const flags = flagsFor(cfg.INTERNAL_BUILD === true && team === true,cfg);
+  const roles = flags.ROLES_ENABLED === true && !new URLSearchParams(search).getAll('pilot').includes('1');
+  return {roles, network:roles && flags.NETWORK_ENABLED === true, club:roles && flags.CLUB_ENABLED === true};
+}

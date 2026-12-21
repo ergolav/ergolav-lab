@@ -1,5 +1,5 @@
 // Επιλογή προβολής, ποτέ δικαίωμα πρόσβασης ή αλλαγή λογαριασμού.
-export function mountRoles({show,cta,technician}){
+
   const screen = (id,html) => {
     const el = document.createElement('section');
     el.className = 'screen';
@@ -23,7 +23,7 @@ export function mountRoles({show,cta,technician}){
     if(el.classList.contains('on')) el.querySelector('h1').focus();
   }
   function choose(){ enter(chooser,'Επιλογή ρόλου'); }
-  function find(){ enter(requester,'Αιτήματα'); }
+
   chooser.querySelector('#roleTech').onclick = technician;
   chooser.querySelector('#roleFind').onclick = find;
   for(const id of ['s-start','s-profile','s-requester']){
@@ -34,5 +34,6 @@ export function mountRoles({show,cta,technician}){
     b.onclick = choose;
     document.getElementById(id).prepend(b);
   }
+
   return {choose,find};
 }

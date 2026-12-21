@@ -56,7 +56,7 @@ const pilotOwner = CONFIG.INTERNAL_BUILD === true && storedSession()?.user;
 const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.user?.email);
 const vision = visionFor(TEAM, location.search);
 const roleModule = vision.roles ? await import('./max-roles.js' + new URL(import.meta.url).search) : null;
-let roles;
+
 const PILOT = TEAM && pilotFor(TEAM, location.search);
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT ? await Promise.all([
@@ -617,6 +617,7 @@ function buildLines(text, warning){
   renderLines();
 }
 function renderLines(){
+  club?.invalidate();
   mktWant();
   // Υλικά από υπολογισμό (κόλλα, αρμόστοκος) ακολουθούν την πηγή τους, εκτός αν ο χρήστης έγραψε δική του ποσότητα.
   // Πρόταση που υπήρχε μόνο λόγω της πηγής της (κόλλα για πλακάκια): αν η πηγή σβήστηκε, φεύγει κι αυτή.
@@ -1772,6 +1773,7 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
+
   if(roles && cur === 's-requester') return roles.choose();
   if(PILOT && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
   if(cur === 's-map'){ mapSection?.leave(); return toStart(); }
@@ -1813,9 +1815,7 @@ registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () 
   return {screen: cur, client: $('client').value, text: cur === 's-listen' ? transcript.textContent : lastText};
 }});
 const draft = authLocked ? null : takeDraft();
-if(vision.roles && !authLocked){
-  roles = roleModule.mountRoles({show,cta,technician:()=>PROFILE ? toStart() : openProfile(null)});
-  if(!draft) roles.choose();
+
   const checkOwner = () => {
     if(samePilotAccount()) return;
     document.body.hidden = true;

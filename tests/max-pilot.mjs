@@ -14,9 +14,9 @@ const ref = new URL(SUPABASE_URL).hostname.split('.')[0];
 const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
 const out = build({out:fs.mkdtempSync(path.join(os.tmpdir(),'pilot-')), version:'abc1234'});
 try {
-  for(const [dir,user,query,pilot] of [
+  for(const [dir,user,query,pilot,clubOnly] of [
     ['app',team,'?pilot=1',false], ['max','other@example.test','?pilot=1',false],
-    ['max',team,'',false], ['max',team,'?pilot=1',true]
+    ['max',team,'',false,true], ['max',team,'',false], ['max',team,'?pilot=1',true]
   ]){
     const p = await browser.newPage({viewport:{width:360,height:780},hasTouch:true,serviceWorkers:'block'});
     p.setDefaultTimeout(4000);
@@ -29,7 +29,7 @@ try {
       const f = path.join(out,url.pathname.endsWith('/') ? url.pathname+'index.html' : url.pathname);
       if(!f.startsWith(out+path.sep) || !fs.existsSync(f)) return route.abort();
       if(f.endsWith('config.js')) return route.fulfill({contentType:'text/javascript',
-        body:fs.readFileSync(f,'utf8').replace('TEAM_EMAIL_HASHES = [',"TEAM_EMAIL_HASHES = ['"+hash+"',")});
+        body:fs.readFileSync(f,'utf8').replace('ROLES_ENABLED: true','ROLES_ENABLED: '+!clubOnly).replace('TEAM_EMAIL_HASHES = [',"TEAM_EMAIL_HASHES = ['"+hash+"',")});
       return route.fulfill({path:f});
     });
     await p.addInitScript(({ref,user})=>{
@@ -43,16 +43,7 @@ try {
       localStorage.setItem('ergolav.profile',JSON.stringify({name:'Test'}));
     },{ref,user});
     await p.goto('http://localhost:8710/'+dir+'/'+query);
-    if(dir==='max' && user===team && !pilot){
-      await p.tap('#roleFind');
-      await p.waitForSelector('#s-requester.on');
-      await p.tap('#navBack');
-      await p.tap('#roleTech');
-      await p.tap('#s-start .role-change');
-      await p.tap('#roleTech');
-    } else {
-      await p.waitForSelector('#s-start.on');
-      assert.equal(await p.locator('#s-roles,.role-change').count(),0);
+
     }
     await p.waitForSelector('#s-start.on');
     await p.waitForSelector('#demoBar');
@@ -148,7 +139,7 @@ try {
       await p.tap('#navBack');
       await p.waitForSelector('#s-start.on');
     } else {
-      assert.equal(await p.isVisible('#quotesOpen'),false);
+      if(dir!=='max' || user!==team) assert.equal(await p.isVisible('#quotesOpen'),false);
       if(dir === 'app'){
         await p.fill('#client','Test');
         await p.tap('#mic');

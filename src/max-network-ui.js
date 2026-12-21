@@ -1,0 +1,123 @@
+import { network } from './max-network.js';
+import { esc } from './html.js';
+
+export function mountNetwork({show,cta,screen,requester,connection}){
+  const api = network(connection);
+  const tech = screen('s-network','<h1 tabindex="-1">Network</h1><div id="techNetwork"></div>');
+  const open = document.createElement('button');
+  open.type='button';
+  open.id='networkOpen';
+  open.className='ghost wide';
+  open.textContent='Network · Δουλειές και συνεργασίες';
+  document.getElementById('s-start').querySelector('.role-change').after(open);
+  const help = api.local
+    ? 'Δοκιμή σε αυτή την καρτέλα. Οι αγγελίες και απαντήσεις δεν αποστέλλονται. Χρησιμοποίησε μόνο πλασματικά στοιχεία.'
+    : 'Δοκιμαστική βάση dev. Τα μέλη βλέπουν τις αγγελίες. Μην γράφεις προσωπικά στοιχεία ή διεύθυνση.';
+  function board(root,kind){
+    const partner = kind==='partner';
+    root.className='network-board';
+    root.innerHTML = `
+      <p class="topbar warn">${help}</p>
+      <details class="card">
+        <summary>${partner?'Νέα αγγελία συνεργασίας':'Νέο αίτημα'}</summary>
+        <form>
+          <div class="field"><label>Ειδικότητα<input name="trade" required minlength="2" maxlength="50" placeholder="π.χ. Υδραυλικός"></label></div>
+          <div class="field"><label>Περιοχή στην Αθήνα<input name="area" required minlength="2" maxlength="60" placeholder="π.χ. Παγκράτι"></label></div>
+          <div class="field"><label>Περιγραφή<textarea name="description" rows="3" required minlength="5" maxlength="400"></textarea></label></div>
+          <button type="submit" class="primary">${api.local?'Προσθήκη στη δοκιμή':'Δημοσίευση στη dev'}</button>
+        </form>
+      </details>
+      <button class="ghost wide" type="button" data-refresh>Ανανέωση</button>
+      <p role="status"></p><div data-posts></div>`;
+    const posts = root.querySelector('[data-posts]'), status = root.querySelector('[role=status]');
+    const form = root.querySelector('form');
+    let busy = false;
+    async function run(action, success=''){
+      if(busy) return;
+      busy=true;
+      status.textContent='Φόρτωση…';
+      root.setAttribute('aria-busy','true');
+      try {
+        if(action) await action();
+        const data = await api.list();
+        posts.replaceChildren();
+        const mine = data.requests.filter(r=>r.owner_id===api.uid && r.kind===kind);
+        function group(text,rows){
+          const h = document.createElement('h2');
+          h.textContent = text+' ('+rows.length+')';
+          posts.append(h);
+          for(const row of rows) posts.append(card(row,data));
+        }
+        group(partner?'Οι συνεργασίες μου':'Τα αιτήματά μου',mine);
+        if(partner) group('Διαθέσιμες δουλειές και απαντήσεις',data.requests.filter(r=>r.owner_id!==api.uid &&
+          (!r.booked || data.bookings.some(b=>b.request_id===r.id && b.tech_id===api.uid))));
+        status.textContent = success || (posts.querySelector('article') ? '' : 'Δεν υπάρχουν ακόμα καταχωρίσεις.');
+      } catch(e){
+        status.textContent=e instanceof DOMException ? 'Δεν είναι διαθέσιμη η αποθήκευση.' : e.message;
+        status.scrollIntoView({block:'center'});
+      } finally { busy=false; root.removeAttribute('aria-busy'); }
+    }
+    function card(row,data){
+      const el = document.createElement('article');
+      const mine = row.owner_id===api.uid;
+      const replies = data.replies.filter(r=>r.request_id===row.id);
+      const booking = data.bookings.find(b=>b.request_id===row.id);
+      el.className='card';
+      el.innerHTML = `<small>${row.kind==='partner'?'Συνεργασία τεχνικών':'Εργασία'} · ${esc(row.area)}</small>
+        <h3>${esc(row.trade)}</h3><p>${esc(row.description)}</p>`;
+      if(booking){
+        const who = replies.find(r=>r.tech_id===booking.tech_id);
+        const info=document.createElement('p');
+        info.textContent = 'Ανάθεση · '+(mine?who?.alias || 'Τεχνικός':'Σε εσένα')+' · Ραντεβού '+
+          new Date(booking.appointment).toLocaleString('el-GR',{dateStyle:'medium',timeStyle:'short'});
+        el.append(info);
+      } else if(row.booked) el.append('Έγινε ανάθεση.');
+      else if(mine){
+        if(!replies.length){
+          el.append('Αναμονή απαντήσεων');
+          if(api.local){
+            const b=document.createElement('button');
+            b.type='button'; b.className='ghost wide'; b.textContent='Προσομοίωση απάντησης τεχνικού';
+            b.onclick=()=>run(()=>api.reply(row.id,'Τεχνικός Α',true),'Νέα δοκιμαστική απάντηση.');
+            el.append(b);
+          }
+        }
+        for(const reply of replies){
+          const f=document.createElement('form');
+          f.innerHTML=`<b>${esc(reply.alias)} · Διαθέσιμος</b>
+            <div class="field"><label>Ραντεβού · τοπική ώρα<input name="at" type="datetime-local" required></label></div>
+            <button type="submit" class="primary">Ανάθεση και ραντεβού</button>`;
+          f.onsubmit=e=>{
+            e.preventDefault();
+            if(confirm('Ανάθεση στον τεχνικό '+reply.alias+' για το επιλεγμένο ραντεβού;'))
+              run(()=>api.book(row.id,reply.tech_id,f.elements.namedItem('at').value),'Η ανάθεση ολοκληρώθηκε.');
+          };
+          el.append(f);
+        }
+      } else if(replies.some(r=>r.tech_id===api.uid)) el.append('Δήλωσες διαθεσιμότητα.');
+      else {
+        const f=document.createElement('form');
+        f.innerHTML='<div class="field"><label>Ψευδώνυμο τεχνικού<input name="alias" minlength="2" maxlength="40" required autocomplete="off"></label></div><button class="primary" type="submit">Είμαι διαθέσιμος</button>';
+        f.onsubmit=e=>{ e.preventDefault(); run(()=>api.reply(row.id,f.elements.alias.value),'Η διαθεσιμότητα καταχωρίστηκε.'); };
+        el.append(f);
+      }
+      return el;
+    }
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const fields=Object.fromEntries(new FormData(form));
+      run(async()=>{
+        await api.create(kind,fields);
+        form.reset();
+        form.parentElement.open=false;
+      },'Η καταχώριση αποθηκεύτηκε.');
+    };
+    root.querySelector('[data-refresh]').onclick=()=>run();
+    return ()=>run();
+  }
+  const loadTech=board(tech.querySelector('#techNetwork'),'partner');
+  requester.querySelector('.lede').textContent='Βρες τεχνικό για το έργο σου στην Αθήνα.';
+  const loadMine=board(requester.querySelector('#requesterHome'),'job');
+  open.onclick=()=>{show('s-network','Network');cta(null);tech.querySelector('h1').focus();loadTech();};
+  return loadMine;
+}

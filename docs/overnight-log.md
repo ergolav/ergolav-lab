@@ -55,3 +55,8 @@
 
 - #89 c8ae06f σε review με πράσινο GitHub check. Νέο dev-only schema εκτός της ακολουθίας migrations. Καμία σύνδεση του Max παραγωγής με απομακρυσμένη dev.
 - Έλεγχος σε απομονωμένο PGlite PostgreSQL 19 με pgcrypto και 4 πλασματικούς χρήστες έδωσε MAX NETWORK RLS OK. 687/687 npm test. Hosted dev σε αναμονή λόγω ελέγχου 2FA. Επόμενο η διεπαφή και η σύνδεση με το ίδιο dev project μόνο σε dev build.
+
+## Network · codex/max-network
+
+- #90 3ecf055 σε review, GitHub check πράσινο. Στο πλήρες Max της ομάδας δοκιμαστικές αγγελίες στην ίδια καρτέλα. Μόνο dev build με σωστή συνεδρία καλεί τις τέσσερις δομές dev μέσω της υπάρχουσας σύνδεσης. Χωρίς credentials στο repo.
+- 690/690 npm test, Chrome 4/4 με δοκιμή ανάθεσης και συνεργασίας. Το πρώτο browser test εντόπισε λανθασμένη σειρά δημιουργίας κουμπιών. Διορθώθηκε πριν το PR. Επόμενο το Club.

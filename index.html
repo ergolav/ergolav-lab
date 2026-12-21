@@ -171,6 +171,17 @@ h1{font-size:30px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:
 .start-grid>div:not([hidden]){display:contents}
 .start-grid .ghost{width:100%;min-height:58px;padding:10px 12px;display:flex;align-items:center;justify-content:center;
   text-align:center;line-height:1.25;font-size:15px;border-radius:14px}
+.network-board{overflow-wrap:anywhere}
+.network-board .card{margin-top:14px}
+.network-board summary{font-weight:700;cursor:pointer;padding:12px 0}
+.network-board .field{margin:12px 0}
+.network-board textarea{display:block;width:100%;font:inherit;background:var(--paper);color:var(--ink);border:0;resize:vertical}
+.network-board input{min-width:0;max-width:100%;font-size:16px}
+.network-board .field:focus-within{outline:2px solid var(--pen)}
+.network-board h2{margin-top:22px;font-size:18px}
+.network-board h3,.network-board p{margin:10px 0}
+.network-board form{margin-top:16px}
+.network-board [role=status]{color:var(--dim)}
 #s-roles .role-option{display:grid;gap:8px;width:100%;margin-top:16px;text-align:left;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:20px}
 #s-roles .role-option b{font-size:21px}
 #s-roles .role-option span{font-size:15px;line-height:1.45;color:var(--dim)}

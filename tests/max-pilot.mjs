@@ -14,9 +14,9 @@ const ref = new URL(SUPABASE_URL).hostname.split('.')[0];
 const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
 const out = build({out:fs.mkdtempSync(path.join(os.tmpdir(),'pilot-')), version:'abc1234'});
 try {
-  for(const [dir,user,query,pilot] of [
+  for(const [dir,user,query,pilot,clubOnly] of [
     ['app',team,'?pilot=1',false], ['max','other@example.test','?pilot=1',false],
-    ['max',team,'',false], ['max',team,'?pilot=1',true]
+    ['max',team,'',false,true], ['max',team,'',false], ['max',team,'?pilot=1',true]
   ]){
     const p = await browser.newPage({viewport:{width:360,height:780},hasTouch:true,serviceWorkers:'block'});
     p.setDefaultTimeout(4000);
@@ -29,7 +29,7 @@ try {
       const f = path.join(out,url.pathname.endsWith('/') ? url.pathname+'index.html' : url.pathname);
       if(!f.startsWith(out+path.sep) || !fs.existsSync(f)) return route.abort();
       if(f.endsWith('config.js')) return route.fulfill({contentType:'text/javascript',
-        body:fs.readFileSync(f,'utf8').replace('TEAM_EMAIL_HASHES = [',"TEAM_EMAIL_HASHES = ['"+hash+"',")});
+        body:fs.readFileSync(f,'utf8').replace('ROLES_ENABLED: true','ROLES_ENABLED: '+!clubOnly).replace('TEAM_EMAIL_HASHES = [',"TEAM_EMAIL_HASHES = ['"+hash+"',")});
       return route.fulfill({path:f});
     });
     await p.addInitScript(({ref,user})=>{
@@ -43,6 +43,15 @@ try {
       localStorage.setItem('ergolav.profile',JSON.stringify({name:'Test'}));
     },{ref,user});
     await p.goto('http://localhost:8710/'+dir+'/'+query);
+    if(clubOnly){
+      await p.tap('#clubOpen');
+      await p.waitForSelector('#s-club.on');
+      assert.equal(await p.locator('#networkOpen,#s-roles,.role-change').count(),0);
+      assert.deepEqual(errors,[]);
+      console.log('max Club only OK');
+      await p.close();
+      continue;
+    }
     if(dir==='max' && user===team && !pilot){
       assert.deepEqual(errors,[]);
       await p.tap('#roleFind');

@@ -1818,13 +1818,13 @@ registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () 
   return {screen: cur, client: $('client').value, text: cur === 's-listen' ? transcript.textContent : lastText};
 }});
 const draft = authLocked ? null : takeDraft();
-if(vision.roles && !authLocked){
-  roles = roleModule.mountRoles({show,cta,networkModule,
+if((vision.roles || vision.club) && pilotOwner && !authLocked){
+  roles = roleModule?.mountRoles({show,cta,networkModule,
     connection:{uid:pilotOwner.id,url:CONFIG.SUPABASE_URL,db:()=>account.db(),current:()=>!authLocked && samePilotAccount()},
     technician:()=>PROFILE ? toStart() : openProfile(null)});
   club = clubModule?.mountClub({show,cta,profile:()=>PROFILE,uid:pilotOwner.id,
     current:()=>!authLocked && samePilotAccount(),eur,lines:okLines});
-  if(!draft) roles.choose();
+  if(!draft) roles?.choose();
   const checkOwner = () => {
     if(samePilotAccount()) return;
     document.body.hidden = true;

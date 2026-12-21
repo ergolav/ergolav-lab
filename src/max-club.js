@@ -34,7 +34,9 @@ export function mountClub({show,cta,profile,uid,current,eur,lines}){
   button.id='clubOpen';
   button.className='ghost wide';
   button.textContent='Club · Προνόμια και εξοικονόμηση';
-  document.getElementById('s-start').querySelector('.role-change').after(button);
+  const home=document.getElementById('s-start'), switcher=home.querySelector('.role-change');
+  if(switcher) switcher.after(button);
+  else home.prepend(button);
   const screen=document.createElement('section');
   screen.className='screen';
   screen.id='s-club';

@@ -64,6 +64,14 @@ try {
       await p.getByText(/Ανάθεση · Τεχνικός Α/).waitFor();
       await p.tap('#navBack');
       await p.tap('#roleTech');
+      await p.tap('#clubOpen');
+      assert.equal(await p.locator('#s-club [data-perk]').count(),8);
+      assert.equal(await p.locator('#s-club details').count(),17);
+      assert.ok(await p.locator('.club-pass img').evaluate(img=>img.naturalWidth>0));
+      await p.locator('#s-club summary').first().click();
+      await p.click('[data-perk="0"]');
+      assert.match(await p.innerText('#clubTotal'),/4,50/);
+      await p.tap('#navBack');
       await p.tap('#networkOpen');
       await post('#techNetwork');
       await p.locator('#techNetwork [name=alias]').first().fill('Δοκιμή');
@@ -72,9 +80,25 @@ try {
       await p.tap('#navBack');
       await p.tap('#s-start .role-change');
       await p.tap('#roleTech');
+      await p.fill('#client','Test');
+      await p.tap('#mic');
+      await p.waitForFunction(()=>document.querySelector('#transcript').textContent.includes('μπαταρία'));
+      await p.tap('#ctaBtn');
+      await p.waitForFunction(()=>document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές');
+      await p.tap('#ctaBtn');
+      await p.click('#clubCompare > summary');
+      await p.waitForSelector('#clubCompare details');
+      await p.click('#clubCompare details summary');
+      assert.match(await p.innerText('#clubCompare'),/Προμηθευτής Α/);
+      await p.tap('#ctaBtn');
+      await p.waitForSelector('#s-pdf.on');
+      assert.doesNotMatch(await p.innerText('#pdf'),/Προμηθευτής [ΑΒΓ]/);
+      assert.doesNotMatch(await p.evaluate(()=>localStorage['ergolav.quotes']),/Προμηθευτής [ΑΒΓ]/);
+      await p.reload();
+      await p.tap('#roleTech');
     } else {
       await p.waitForSelector('#s-start.on');
-      assert.equal(await p.locator('#s-roles,.role-change,#networkOpen').count(),0);
+      assert.equal(await p.locator('#s-roles,.role-change,#networkOpen,#clubOpen,#clubCompare').count(),0);
     }
     await p.waitForSelector('#s-start.on');
     await p.waitForSelector('#demoBar');
@@ -170,7 +194,7 @@ try {
       await p.tap('#navBack');
       await p.waitForSelector('#s-start.on');
     } else {
-      assert.equal(await p.isVisible('#quotesOpen'),false);
+      if(dir!=='max' || user!==team) assert.equal(await p.isVisible('#quotesOpen'),false);
       if(dir === 'app'){
         await p.fill('#client','Test');
         await p.tap('#mic');

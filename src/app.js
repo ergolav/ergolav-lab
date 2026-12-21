@@ -57,7 +57,8 @@ const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.use
 const vision = visionFor(TEAM, location.search);
 const roleModule = vision.roles ? await import('./max-roles.js' + new URL(import.meta.url).search) : null;
 const networkModule = vision.network ? await import('./max-network-ui.js' + new URL(import.meta.url).search) : null;
-let roles;
+const clubModule = vision.club ? await import('./max-club.js' + new URL(import.meta.url).search) : null;
+let roles, club;
 const PILOT = TEAM && pilotFor(TEAM, location.search);
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT ? await Promise.all([
@@ -618,6 +619,7 @@ function buildLines(text, warning){
   renderLines();
 }
 function renderLines(){
+  club?.invalidate();
   mktWant();
   // Υλικά από υπολογισμό (κόλλα, αρμόστοκος) ακολουθούν την πηγή τους, εκτός αν ο χρήστης έγραψε δική του ποσότητα.
   // Πρόταση που υπήρχε μόνο λόγω της πηγής της (κόλλα για πλακάκια): αν η πηγή σβήστηκε, φεύγει κι αυτή.
@@ -1773,6 +1775,7 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
+  if(vision.club && cur === 's-club') return toStart();
   if(vision.network && cur === 's-network') return toStart();
   if(roles && cur === 's-requester') return roles.choose();
   if(PILOT && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
@@ -1819,6 +1822,8 @@ if(vision.roles && !authLocked){
   roles = roleModule.mountRoles({show,cta,networkModule,
     connection:{uid:pilotOwner.id,url:CONFIG.SUPABASE_URL,db:()=>account.db(),current:()=>!authLocked && samePilotAccount()},
     technician:()=>PROFILE ? toStart() : openProfile(null)});
+  club = clubModule?.mountClub({show,cta,profile:()=>PROFILE,uid:pilotOwner.id,
+    current:()=>!authLocked && samePilotAccount(),eur,lines:okLines});
   if(!draft) roles.choose();
   const checkOwner = () => {
     if(samePilotAccount()) return;

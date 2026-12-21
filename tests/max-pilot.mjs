@@ -43,6 +43,63 @@ try {
       localStorage.setItem('ergolav.profile',JSON.stringify({name:'Test'}));
     },{ref,user});
     await p.goto('http://localhost:8710/'+dir+'/'+query);
+    if(dir==='max' && user===team && !pilot){
+      assert.deepEqual(errors,[]);
+      await p.tap('#roleFind');
+      await p.waitForSelector('#s-requester.on');
+      async function post(root){
+        await p.tap(root+' summary');
+        await p.fill(root+' [name=area]','Παγκράτι');
+        await p.fill(root+' [name=trade]','Υδραυλικός');
+        await p.fill(root+' textarea','<img src=x> Δοκιμή');
+        await p.click(root+' details button');
+        await p.waitForSelector(root+' article');
+        assert.equal(await p.locator(root+' article img').count(),0);
+      }
+      await post('#requesterHome');
+      await p.tap('#requesterHome article button');
+      await p.fill('#requesterHome [name=at]','2099-05-01T14:30');
+      p.once('dialog',d=>d.accept());
+      await p.click('#requesterHome article form button');
+      await p.getByText(/Ανάθεση · Τεχνικός Α/).waitFor();
+      await p.tap('#navBack');
+      await p.tap('#roleTech');
+      await p.tap('#clubOpen');
+      assert.equal(await p.locator('#s-club [data-perk]').count(),8);
+      assert.equal(await p.locator('#s-club details').count(),17);
+      assert.ok(await p.locator('.club-pass img').evaluate(img=>img.naturalWidth>0));
+      await p.locator('#s-club summary').first().click();
+      await p.click('[data-perk="0"]');
+      assert.match(await p.innerText('#clubTotal'),/4,50/);
+      await p.tap('#navBack');
+      await p.tap('#networkOpen');
+      await post('#techNetwork');
+      await p.locator('#techNetwork [name=alias]').first().fill('Δοκιμή');
+      await p.getByText('Είμαι διαθέσιμος').first().click();
+      await p.getByText('Δήλωσες διαθεσιμότητα.').waitFor();
+      await p.tap('#navBack');
+      await p.tap('#s-start .role-change');
+      await p.tap('#roleTech');
+      await p.fill('#client','Test');
+      await p.tap('#mic');
+      await p.waitForFunction(()=>document.querySelector('#transcript').textContent.includes('μπαταρία'));
+      await p.tap('#ctaBtn');
+      await p.waitForFunction(()=>document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές');
+      await p.tap('#ctaBtn');
+      await p.click('#clubCompare > summary');
+      await p.waitForSelector('#clubCompare details');
+      await p.click('#clubCompare details summary');
+      assert.match(await p.innerText('#clubCompare'),/Προμηθευτής Α/);
+      await p.tap('#ctaBtn');
+      await p.waitForSelector('#s-pdf.on');
+      assert.doesNotMatch(await p.innerText('#pdf'),/Προμηθευτής [ΑΒΓ]/);
+      assert.doesNotMatch(await p.evaluate(()=>localStorage['ergolav.quotes']),/Προμηθευτής [ΑΒΓ]/);
+      await p.reload();
+      await p.tap('#roleTech');
+    } else {
+      await p.waitForSelector('#s-start.on');
+      assert.equal(await p.locator('#s-roles,.role-change,#networkOpen,#clubOpen,#clubCompare').count(),0);
+    }
     await p.waitForSelector('#s-start.on');
     await p.waitForSelector('#demoBar');
     assert.equal(await p.isVisible('#pilotType'),pilot);
@@ -137,7 +194,7 @@ try {
       await p.tap('#navBack');
       await p.waitForSelector('#s-start.on');
     } else {
-      assert.equal(await p.isVisible('#quotesOpen'),false);
+      if(dir!=='max' || user!==team) assert.equal(await p.isVisible('#quotesOpen'),false);
       if(dir === 'app'){
         await p.fill('#client','Test');
         await p.tap('#mic');

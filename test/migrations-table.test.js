@@ -44,3 +44,30 @@ test('supabase/tests/run-local.sh: τρέχει κάθε migration (δύο φο�
   for(const f of files) assert.equal(sh.split(`migrations/${f}"`).length - 1, 2, f);
   assert.match(sh, /migration-status\.sql/);
 });
+
+const dir = d => fs.readdirSync(new URL(`../supabase/${d}/`, import.meta.url)).filter(f => f.endsWith('.sql')).sort();
+
+test('ό,τι τρέχει στο SQL Editor της Supabase δεν έχει εντολές του psql (\\set, \\ir)', () => {
+  for(const d of ['migrations', 'rollback', 'tests']) for(const f of dir(d)) assert.doesNotMatch(read(`supabase/${d}/${f}`), /^\\/m, `${d}/${f}`);
+});
+
+test('locations-rls.sql: η μετατροπή των διευθύνσεων είναι ίδια με της migration, δύο φορές', () => {
+  const sql = read('supabase/migrations/20261219000000_client_locations.sql').match(/insert into public\.client_locations [\s\S]*?on conflict \(id\) do nothing;\n/)[0];
+  assert.equal(read('supabase/tests/locations-rls.sql').split(sql).length - 1, 2);
+});
+
+test('supabase/rollback: κάθε migration από την 12 έχει αναίρεση που παίρνει ό,τι έφτιαξε, σε μία συναλλαγή', () => {
+  const newer = names.filter(n => n >= '20261203');
+  assert.deepEqual(dir('rollback').map(f => f.replace(/\.sql$/, '')), newer);
+  const before = new Set();      // συναρτήσεις που υπήρχαν ήδη: η αναίρεση τις γυρίζει πίσω, δεν τις σβήνει
+  for(const n of newer){
+    const up = read(`supabase/migrations/${n}.sql`).replace(/--.*$/gm, ''), down = read(`supabase/rollback/${n}.sql`).replace(/--.*$/gm, '');
+    const has = (re, what) => assert.match(down, re, `${n}: μένει ${what}`);
+    for(const [, t] of up.matchAll(/create table if not exists (public\.\w+)/g)) has(new RegExp(`drop table if exists [^;]*${t}\\b`), t);
+    for(const [, f] of up.matchAll(/create or replace function (public\.\w+)/g)) has(before.has(f) ? new RegExp(`create or replace function ${f}\\(`) : new RegExp(`drop function if exists ${f}\\(`), f);
+    for(const [, f] of up.matchAll(/create or replace function (public\.\w+)/g)) before.add(f);
+    for(const [, c] of up.matchAll(/alter table public\.quotes add column if not exists (\w+)/g)) has(new RegExp(`drop column if exists ${c}\\b`), c);
+    for(const [, j] of up.matchAll(/cron\.schedule\('([^']+)'/g)) has(new RegExp(`'${j}'`), j);
+    assert.match(down, /^\s*begin;[\s\S]*\ncommit;\s*select '[A-Z ]+ REMOVED' as result;\s*$/, n);
+  }
+});

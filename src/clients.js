@@ -184,16 +184,17 @@ export const clientField = c => c.area ? `${c.name}, ${c.area}` : c.name;
 
 /**
  * Η προσφορά αποθηκεύεται: ο πελάτης της. picked = ο πελάτης που διάλεξε από τις προτάσεις (id) ή null.
+ * samePhone: ο πελάτης ήρθε από αίτημα· ίδιος με υπάρχοντα ΜΟΝΟ με ίδιο τηλέφωνο, ποτέ μόνο από το όνομα.
  * Χωρίς επιλογή: ίδιο όνομα (και ίδιο τηλέφωνο, αν γράφτηκαν και τα δύο) με υπάρχοντα → αυτός· αλλιώς νέος πελάτης.
  * Τα νέα τηλέφωνο/διεύθυνση της φόρμας μπαίνουν στην καρτέλα (κενά δεν σβήνουν ό,τι υπάρχει). null = χωρίς όνομα.
  */
-export function commitClient({client = '', phone = '', address = '', picked = null}, now = Date.now()){
+export function commitClient({client = '', phone = '', address = '', picked = null, samePhone = false}, now = Date.now()){
   const {name, area} = splitClient(client);
   if(!line(name, LIMITS.name)) return null;
   const p = phoneOf(phone), a = line(address, LIMITS.address);
   let c = picked ? getClient(picked) : null;
   if(c && norm(c.name) !== norm(name)) c = null;                  // άλλαξε το όνομα μετά την επιλογή: άλλος πελάτης
-  c ??= listClients().find(x => norm(x.name) === norm(name) && (!p || !x.phone || digits(x.phone) === digits(p))) ?? null;
+  c ??= listClients().find(x => norm(x.name) === norm(name) && (samePhone ? !!p && digits(x.phone) === digits(p) : !p || !x.phone || digits(x.phone) === digits(p))) ?? null;
   // Υπάρχων πελάτης: το όνομα μένει όπως είναι γραμμένο στην καρτέλα (π.χ. με τόνους), ό,τι κι αν γράφτηκε τώρα.
   const patch = {name: c ? c.name : name, ...(area && {area}), ...(p && {phone: p}), ...(a && {address: a}), last_job: now};
   return saveClient(c ? {...c, ...patch} : patch, now);

@@ -65,6 +65,7 @@ let roles, club;
 const PILOT = TEAM && (PLAY || pilotFor(TEAM, location.search));
 const INTRO = introFor(authGate().locked, location.search);
 const playModule = PLAY || INTRO ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
+playModule?.ownTab(storedSession()?.user?.id);      // άλλος λογαριασμός στην ίδια καρτέλα: τίποτα από τον προηγούμενο
 let play = null, playHome = null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
@@ -1648,6 +1649,7 @@ function teamRecheck(){
 // ανήκουν σε κανέναν (πριν από τους λογαριασμούς) τις παίρνει ο πρώτος που συνδέεται. Χωρίς λογαριασμό: όλες, όπως πριν.
 // authUi (όχι account): το onLockChange μπορεί να κληθεί μέσα στο mountAccount, πριν οριστεί το account.
 function viewerChanged(){
+  playModule?.ownTab(authUi?.userId?.() ?? storedSession()?.user?.id);
   sends?.reset();
   jobs?.reset();
   if(!authUi?.enabled) return;
@@ -1768,7 +1770,7 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), accept: id => updateQuote(id, {status: 'won'}), eur});
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), accept: id => updateQuote(id, {status: 'won'}), eur, newClient: () => clientsUi?.fromRequest()});
 }
 if(PLAY || INTRO){
   for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);

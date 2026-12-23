@@ -1,6 +1,6 @@
 // Το αίτημα της προεπισκόπησης, κοινό για τις δύο πλευρές. Στην εφαρμογή μένει ΜΟΝΟ στην καρτέλα (sessionStorage), καμία
 // κλήση στο δίκτυο. Τα στοιχεία επικοινωνίας είναι σε χωριστό κλειδί: ο τεχνικός τα διαβάζει μόνο με το contactIfPicked.
-const REQ = 'ergolav.play.request', CON = 'ergolav.play.contact';
+const REQ = 'ergolav.play.request', CON = 'ergolav.play.contact', OWNER = 'ergolav.play.owner';
 const PUBLIC = ['trade', 'jobs', 'text', 'area', 'place', 'floor', 'when', 'hours', 'want', 'budget', 'offers'];
 const tab = () => sessionStorage;
 const read = (k, store) => { try { return JSON.parse(store().getItem(k)); } catch { return null; } };
@@ -21,6 +21,14 @@ export function receive(req, contact = null, store = tab){
   if(contact) write(CON, contact, store);
   emit();
 }
+/** Το αίτημα ανήκει στον λογαριασμό που το είδε. Αποσύνδεση ή άλλος λογαριασμός στην ίδια καρτέλα: σβήνει, μαζί με τα στοιχεία
+ *  του πελάτη. Ό,τι γράφτηκε ΠΡΙΝ από τη σύνδεση το παίρνει ο πρώτος που συνδέεται. Καλείται πριν διαβάσει οποιαδήποτε οθόνη. */
+export function ownTab(uid, store = tab){
+  let had = '';
+  try { had = store().getItem(OWNER) || ''; } catch { return; }
+  if(had && had !== (uid || '')){ wipe(store); try { store().removeItem(OWNER); } catch { /* τίποτα */ } emit(); }
+  if(uid) try { store().setItem(OWNER, uid); } catch { /* τίποτα */ }
+}
 function wipe(store){ try { store().removeItem(REQ); store().removeItem(CON); } catch { /* τίποτα */ } }
 function patch(change, store){
   if(!write(REQ, {...readRequest(store), ...change}, store)) return false;
@@ -40,8 +48,10 @@ export function keepRequest(d, store = tab){
   return true;
 }
 export function readRequest(store = tab){
-  const d = read(REQ, store);
-  return d && typeof d.trade === 'string' && Array.isArray(d.jobs) && Array.isArray(d.hours) && Array.isArray(d.want) ? d : null;
+  const d = read(REQ, store), q = d?.quote;
+  // Μισό ή χαλασμένο αίτημα δεν ανοίγει καθόλου: καλύτερα άδεια οθόνη παρά κολλημένη εφαρμογή.
+  return d && typeof d.trade === 'string' && Array.isArray(d.jobs) && Array.isArray(d.hours) && Array.isArray(d.want)
+    && (d.picked !== 'me' || (d.reply && typeof d.reply === 'object')) && (!q || (Array.isArray(q.rows) && Number.isFinite(q.total) && d.picked === 'me')) ? d : null;
 }
 /** Η απάντηση του τεχνικού. Μετά την επιλογή δεν αλλάζει. */
 export function setReply(reply, store = tab){ const d = readRequest(store); return !!d && !d.picked && patch({reply}, store); }

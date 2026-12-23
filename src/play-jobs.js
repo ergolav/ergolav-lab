@@ -27,7 +27,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient}){
   const mine = a => !tradeOf(trade()) || a.trade === tradeOf(trade()) || a.own;
   const list = () => all().filter(a => filter === 'sent' ? !!reply(a.id) : filter === 'urgent' ? /Επείγον/.test(a.when) : filter === 'all' || mine(a));
   const tag = a => `<small class="fd-tag">${a.own ? 'Νέο αίτημα' : 'Παράδειγμα'}</small>`;
-  const head = a => `<div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === a.trade)[1])}</span><div><b>${esc(a.jobs[0] || a.trade)}</b><p>${esc(a.area)} · ${esc(a.ago)}</p></div></div>`;
+  const head = a => `<div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === a.trade)?.[1] || '')}</span><div><b>${esc(a.jobs[0] || a.trade)}</b><p>${esc(a.area)} · ${esc(a.ago)}</p></div></div>`;
   const chip = (k, t) => `<button type="button" class="fd-chip" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`;
   const status = a => picked(a.id) ? '<strong class="pj-ok">Σε διάλεξε</strong>' : lost(a.id) ? '<strong class="pj-wait">Διάλεξε άλλον τεχνικό</strong>' : reply(a.id) ? '<strong class="pj-wait">Απάντησες · περιμένεις</strong>' : '';
 
@@ -59,7 +59,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient}){
   const cur = () => all().find(a => a.id === open);
   function render(focus = true){
     const a = cur();
-    root.innerHTML = (a ? oneView(a) : listView()) + '<p class="play-free">Προεπισκόπηση: τίποτα δεν στέλνεται. Το δικό σου αίτημα συνδέεται μόνο μέσα σε αυτή την καρτέλα.</p>';
+    root.innerHTML = (a ? oneView(a) : listView()) + '<p class="play-free">Προεπισκόπηση: τίποτα δεν στέλνεται. Το δικό σου αίτημα συνδέεται μόνο μέσα σε αυτή την καρτέλα. Η προσφορά και ο πελάτης που γράφεις μένουν στη συσκευή σου.</p>';
     if(focus){ window.scrollTo({top: 0}); root.querySelector('h1').focus({preventScroll: true}); }
   }
   root.addEventListener('click', e => {

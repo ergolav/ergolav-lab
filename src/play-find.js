@@ -111,7 +111,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String} = {}){
     else root.innerHTML = `<div class="fd-top"><div class="fd-bar" role="progressbar" aria-label="Βήμα" aria-valuemin="1" aria-valuemax="${TITLES.length}" aria-valuenow="${step + 1}"><i style="width:${(step + 1) / TITLES.length * 100}%"></i></div><small>Βήμα ${step + 1} από ${TITLES.length}</small></div>
       <h1 tabindex="-1">${TITLES[step]}</h1><div class="fd-body">${views[step]()}</div>
       <div class="fd-next"><p role="alert"></p>${step ? `<button type="button" class="primary" data-next>${step === 5 ? 'Στείλε το αίτημα' : step === 4 ? 'Δες τη σύνοψη' : 'Συνέχεια'}</button>` : ''}</div>`;
-    root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν στέλνεται τίποτα. Όλα μένουν μόνο σε αυτή την καρτέλα.</p>');
+    root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν στέλνεται τίποτα. Το αίτημα μένει μόνο σε αυτή την καρτέλα.</p>');
     if(focus){ window.scrollTo({top: 0}); root.querySelector('h1').focus({preventScroll: true}); }
   }
   const go = n => { step = n; render(); };

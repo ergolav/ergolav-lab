@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TRADES, blank, missing, summary} from '../src/play-find.js';
 import {tradeOf, SAMPLES} from '../src/play-jobs.js';
-import {keepRequest, readRequest, setReply, setPicked, contactIfPicked, syncQuote, acceptQuote, receive, link, onRequest, clearRequest} from '../src/play-request.js';
+import {keepRequest, readRequest, setReply, setPicked, contactIfPicked, syncQuote, acceptQuote, receive, link, onRequest, clearRequest, ownTab} from '../src/play-request.js';
 
 test('Ψάχνω τεχνικό: κάθε βήμα ζητά μόνο τα απαραίτητα', () => {
   const d = blank();
@@ -52,4 +52,23 @@ test('Σύνδεση δύο συσκευών: οι αλλαγές φεύγουν
   setReply({name: 'Γ', when: 'αύριο'}, b); assert.deepEqual(Object.keys(out[1][1]), ['reply']);
   clearRequest(b); assert.equal(out[2][0], 'clear'); assert.equal(readRequest(b), null);
   off(); link(null);
+});
+
+test('Άλλος λογαριασμός στην ίδια καρτέλα: τίποτα από τον προηγούμενο, ούτε μετά την αποσύνδεση', () => {
+  const m = new Map(), store = () => ({setItem: (k, v) => m.set(k, v), getItem: k => m.get(k) ?? null, removeItem: k => m.delete(k)});
+  const make = () => { keepRequest(Object.assign(blank(), {trade: 'Υδραυλικός', area: 'Παγκράτι', name: 'Μαρία', phone: '6900000000'}), store); setReply({name: 'Γ', when: 'αύριο'}, store); setPicked('me', store); };
+  ownTab('', store); make();
+  ownTab('A', store); assert.ok(readRequest(store), 'ό,τι έγραψε πριν συνδεθεί δεν χάνεται');
+  ownTab('A', store); assert.ok(contactIfPicked(store));
+  ownTab('', store); assert.equal(readRequest(store), null, 'αποσύνδεση'); assert.doesNotMatch(JSON.stringify([...m]), /Μαρία|690/);
+  ownTab('A', store); make(); ownTab('B', store);
+  assert.equal(readRequest(store), null, 'άλλος λογαριασμός'); assert.equal(contactIfPicked(store), null); assert.doesNotMatch(JSON.stringify([...m]), /Μαρία|690/);
+  assert.doesNotThrow(() => ownTab('A', () => { throw new Error('ιδιωτική περιήγηση'); }));
+});
+
+test('Χαλασμένο αίτημα στην καρτέλα δεν ανοίγει', () => {
+  const ok = {trade: 'Υδραυλικός', jobs: [], hours: [], want: [], picked: '', reply: null, quote: null}, at = d => readRequest(() => ({getItem: () => JSON.stringify(d)}));
+  assert.ok(at(ok)); assert.ok(at({...ok, picked: 'ex1'}));
+  for(const bad of [{picked: 'me'}, {quote: {total: 1}}, {picked: 'me', reply: {}, quote: {total: 1}}, {picked: 'me', reply: {}, quote: {rows: [], total: null}}, {jobs: 'x'}])
+    assert.equal(at({...ok, ...bad}), null, JSON.stringify(bad));
 });

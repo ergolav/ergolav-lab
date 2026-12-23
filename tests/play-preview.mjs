@@ -15,7 +15,7 @@ const out = build({out: fs.mkdtempSync(path.join(os.tmpdir(), 'play-')), version
 const shots = process.env.PLAY_SHOTS;
 if(shots) fs.mkdirSync(shots, {recursive: true});
 
-async function open(dir, query, user, width, height, colorScheme){
+async function open(dir, query, user, width, height, colorScheme, seed = {}){
   const p = await browser.newPage({viewport: {width, height}, hasTouch: true, serviceWorkers: 'block', colorScheme, deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR'});
   p.setDefaultTimeout(5000);
   p.errors = [];
@@ -31,15 +31,18 @@ async function open(dir, query, user, width, height, colorScheme){
     if(f.endsWith('config.js')) return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', "TEAM_EMAIL_HASHES = ['" + hash + "',")});
     return route.fulfill({path: f});
   });
-  await p.addInitScript(({ref, user}) => {
+  await p.addInitScript(({ref, user, seed}) => {
     window.SpeechRecognition = class {
       start(){ setTimeout(() => this.onresult?.({results: [Object.assign([{transcript: 'Μία μπαταρία νιπτήρα εργασία 80 ευρώ'}], {isFinal: true})]}), 50); }
       stop(){ setTimeout(() => this.onend?.(), 10); }
       abort(){ this.stop(); }
     };
-    if(user) localStorage.setItem('sb-' + ref + '-auth-token', JSON.stringify({refresh_token: 'fixture', access_token: 'fixture',
-      expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: '00000000-0000-4000-8000-000000000001', email: user}}));
-  }, {ref, user});
+    if(!localStorage['test.seeded']) for(const [k, v] of Object.entries({...seed, 'test.seeded': '1'})) localStorage.setItem(k, v);
+    const uid = localStorage['test.uid'] ?? '00000000-0000-4000-8000-000000000001';      // '' = αποσυνδεδεμένος
+    localStorage.removeItem('sb-' + ref + '-auth-token');
+    if(user && uid) localStorage.setItem('sb-' + ref + '-auth-token', JSON.stringify({refresh_token: 'fixture', access_token: 'fixture',
+      expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: uid, email: user}}));
+  }, {ref, user, seed});
   await p.goto('http://localhost:8710/' + dir + '/' + query);
   return p;
 }
@@ -212,6 +215,40 @@ try {
     await p.close();
     console.log('play', w, mode, 'OK');
   }
+  // Υπάρχων πελάτης με το ίδιο μικρό όνομα μένει όπως ήταν, και άλλος λογαριασμός στην ίδια καρτέλα δεν βλέπει τίποτα.
+  for(const [w, h] of [[360, 780], [320, 680]]){
+    const real = {id: '11111111-1111-4111-8111-111111111111', name: 'Μαρία', phone: '', address: 'Οδός Δοκιμής 5', area: 'Βόλος', notes: '', created: 1e12, updated: 1e12, last_job: null, uid: '00000000-0000-4000-8000-000000000001'};
+    const p = await open('max', '?preview=play', team, w, h, 'light', {'ergolav.clients': JSON.stringify([real])});
+    const url = 'http://localhost:8710/max/?preview=play';
+    await p.click('#playTech'); await p.click('#playBegin');
+    await p.fill('#pfName', 'Τεχνικός Α'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.click('#pfSave');
+    await p.waitForSelector('#s-start.on');
+    const next = () => p.click('#s-wait [data-next]');
+    await p.click('#roleChange'); await p.click('#playFind'); await p.click('[data-trade="Υδραυλικός"]'); await p.click('[data-v="Διαρροή"]'); await next();
+    await p.fill('#fd-area', 'Παγκράτι'); await p.click('[data-v="Σπίτι"]'); await p.click('[data-v="Τις επόμενες μέρες"]'); await next(); await next();
+    await p.fill('#fd-name', 'Μαρία'); await p.fill('#fd-phone', '6900000009'); await p.check('[data-ok]'); await next(); await next();
+    await p.click('[data-tech]'); await p.click('#adsOpen'); await p.click('[data-open=own]'); await p.fill('#pjWhen', 'Αύριο'); await p.click('#s-ads [type=submit]');
+    await p.click('[data-client]'); await p.click('[data-pick=me]'); await p.click('[data-tech]'); await p.click('#adsOpen'); await p.click('[data-open=own]'); await p.click('[data-quote]');
+    await p.click('#mic'); await p.waitForFunction(() => document.querySelector('#transcript').textContent.includes('μπαταρία'));
+    await p.click('#ctaBtn'); await p.waitForFunction(() => document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές'); await p.click('#ctaBtn');
+    await p.waitForSelector('#s-lines.on'); await p.click('#ctaBtn'); await p.waitForSelector('#s-pdf.on');
+    const all = await p.evaluate(() => JSON.parse(localStorage['ergolav.clients'])), kept = all.find(c => c.id === real.id);
+    assert.equal(all.length, 2); assert.deepEqual([kept.phone, kept.address, kept.area], ['', real.address, 'Βόλος']);
+    for(const uid of ['00000000-0000-4000-8000-000000000002', '']){
+      await p.evaluate(() => { localStorage['test.uid'] = '00000000-0000-4000-8000-000000000001'; });
+      await p.goto(url); await p.evaluate(u => {
+        sessionStorage['ergolav.play.owner'] = '00000000-0000-4000-8000-000000000001';
+        sessionStorage['ergolav.play.contact'] = JSON.stringify({name: 'Μαρία', phone: '6900000009'});
+        sessionStorage['ergolav.play.request'] = JSON.stringify({trade: 'Υδραυλικός', jobs: ['Διαρροή'], hours: [], want: [], area: 'Παγκράτι', when: 'x', reply: {name: 'Τεχνικός Α', when: 'x'}, picked: 'me', pickedAt: 1, quote: null});
+        localStorage['test.uid'] = u; }, uid);
+      await p.goto(url); await p.waitForSelector('.screen.on'); await p.waitForTimeout(300);
+      const left = await p.evaluate(() => { const t = JSON.stringify(sessionStorage) + '|' + [...document.querySelectorAll('.screen')].map(x => x.id + ':' + x.innerHTML).join('|'); return (t.match(/.{60}(6900000009|Τεχνικός Α<|Σε διάλεξε πελάτης).{20}/gs) || []); });
+      assert.deepEqual(left, [], 'uid ' + uid);
+    }
+    assert.deepEqual(p.errors, []);
+    await p.close();
+  }
+  console.log('account switch OK');
   // Χωρίς λογαριασμό: πρώτα ο ρόλος, μετά ο λογαριασμός. Καμία οθόνη της εφαρμογής δεν ανοίγει κλειδωμένη.
   for(const [w, h] of [[360, 780], [320, 680]]){
     const p = await open('max', '?preview=play', null, w, h, 'light');

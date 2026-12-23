@@ -25,7 +25,7 @@ const navHtml = place => {
 export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote, onChange = () => {}, home, now = Date.now,
   onCard = () => {}, locationFor = null, onDeleted = () => {}}){
   const input = $('client');
-  let picked = null, pickedText = '', cardId = null, cardBack = null;
+  let picked = null, samePhone = false, pickedText = '', cardId = null, cardBack = null;
   $('clientMore').hidden = false;
 
   // ── Προτάσεις κάτω από το «Πελάτης»: ό,τι γράφει (ή λέει με το μικρόφωνο του πληκτρολογίου) ──
@@ -35,7 +35,8 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
     box.hidden = !list.length;
     box.innerHTML = list.map(x => `<button type="button" class="sug" role="option" data-id="${esc(x.client.id)}"><b>${esc(x.client.name)}</b>${esc(x.text.slice(x.client.name.length))}</button>`).join('');
   }
-  input.addEventListener('input', () => {
+  input.addEventListener('input', e => {
+    if(e.isTrusted) samePhone = false;           // γράφει ο ίδιος ο τεχνικός: ισχύουν οι κανονικοί κανόνες
     if(picked && input.value !== pickedText) picked = null;     // άλλαξε μετά την επιλογή: δεν είναι πια ο ίδιος
     renderSug();
   });
@@ -60,8 +61,9 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
   // ── Αποθήκευση της προσφοράς: ο πελάτης της (νέος, αν δεν υπάρχει) ──
   /** Τα πεδία της προσφοράς για τον πελάτη: {client_id?, client_phone?, client_address?}. */
   function commit(){
-    const c = commitClient({client: input.value, phone: $('clientPhone').value, address: $('clientAddress').value, picked});
+    const c = commitClient({client: input.value, phone: $('clientPhone').value, address: $('clientAddress').value, picked, samePhone});
     if(!c) return {};
+    samePhone = false;
     picked = c.id; pickedText = input.value;
     onChange();
     syncButton();
@@ -139,6 +141,8 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
     commit, syncButton, openCard, open,
     /** Ο πελάτης id μπαίνει στη νέα προσφορά (όπως το πάτημα σε πρόταση). */
     choose(id){ const c = getClient(id); if(c) pick(c); },
+    /** Ο επόμενος πελάτης έρχεται από αίτημα: δεν ενώνεται με υπάρχοντα επειδή έχει το ίδιο μικρό όνομα. */
+    fromRequest(){ picked = null; pickedText = ''; samePhone = true; },
     /** «Πίσω» της εφαρμογής: true αν το χειρίστηκε. */
     back(){
       const cur = document.querySelector('.screen.on')?.id;

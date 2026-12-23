@@ -4,6 +4,7 @@
 import { mountFind } from './play-find.js';
 import { mountJobsNear } from './play-jobs.js';
 import { readRequest, onRequest, syncQuote } from './play-request.js';
+export { ownTab } from './play-request.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };
@@ -62,7 +63,7 @@ export function mountIntro({show, cta, begin, eur}){
 }
 
 /** Η αρχική του τεχνικού. */
-export function mountPlay({type, choose, show, cta, home, profile, quotes, accept, eur}){
+export function mountPlay({type, choose, show, cta, home, profile, quotes, accept, eur, newClient = () => {}}){
   // Αρχική: πρώτα η νέα προσφορά με μεγάλο μικρόφωνο, μετά τα υπόλοιπα.
   const start = $('s-start');
   start.querySelector('h1').textContent = 'Τι δουλειά έχεις;';
@@ -98,7 +99,9 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
     quote: (a, c) => {
       home();
       // Ο πελάτης μπαίνει μόνος του στην προσφορά: ο τεχνικός λέει μόνο τη δουλειά.
-      for(const [id, v] of [['client', c?.name || a.area], ['clientPhone', c?.phone || ''], ['clientAddress', c ? a.area : '']]){ $(id).value = v; $(id).dispatchEvent(new Event('input', {bubbles: true})); }
+      // Η περιοχή δεν είναι διεύθυνση και το ίδιο μικρό όνομα δεν είναι ο ίδιος άνθρωπος: δεν πειράζουμε πελάτη που υπάρχει ήδη.
+      newClient();
+      for(const [id, v] of [['client', c?.name || a.area], ['clientPhone', c?.phone || ''], ['clientAddress', '']]){ $(id).value = v; $(id).dispatchEvent(new Event('input', {bubbles: true})); }
       $('mic').focus({preventScroll: true});
     }});
   const near = document.createElement('button');

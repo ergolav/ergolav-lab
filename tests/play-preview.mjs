@@ -264,7 +264,12 @@ try {
     await p.waitForSelector('.fd-track');
     assert.match(await p.evaluate(() => JSON.stringify(sessionStorage)), /6900000009/);
     for(const dir of ['app/', 'max/', 'max/?preview=play']){ await p.goto('http://localhost:8710/' + dir); assert.doesNotMatch(await p.evaluate(() => JSON.stringify(sessionStorage)), /6900000009|Μαρία/, dir); }
+    // Αντιγραμμένη καρτέλα (ίδιο sessionStorage, χωρίς λογαριασμό): ούτε εκεί.
+    await p.goto('http://localhost:8710/max/');
+    await p.evaluate(() => { sessionStorage['ergolav.play.contact'] = '{"name":"Μαρία","phone":"6900000009"}'; });
+    await p.goto('http://localhost:8710/max/?preview=play');
     await p.waitForSelector('#s-roles.on');
+    assert.doesNotMatch(await p.evaluate(() => JSON.stringify(sessionStorage)), /6900000009|Μαρία/, 'αντίγραφο');
     await p.click('#playTech');
     await p.waitForSelector('#s-welcome.on');
     await p.click('#playBegin');

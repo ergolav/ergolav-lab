@@ -65,6 +65,7 @@ let roles, club;
 const PILOT = TEAM && (PLAY || pilotFor(TEAM, location.search));
 const INTRO = introFor(authGate().locked, location.search);
 const playModule = PLAY || INTRO ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
+playModule?.dropUnowned();      // αντιγραμμένη ή επαναφερμένη καρτέλα: αίτημα χωρίς λογαριασμό δεν το παίρνει κανείς
 playModule?.ownTab(storedSession()?.user?.id);      // άλλος λογαριασμός στην ίδια καρτέλα: τίποτα από τον προηγούμενο
 let play = null, playHome = null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.

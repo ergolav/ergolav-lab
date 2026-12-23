@@ -4,7 +4,7 @@
 import { mountFind } from './play-find.js';
 import { mountJobsNear } from './play-jobs.js';
 import { readRequest, onRequest, syncQuote, dropUnowned } from './play-request.js';
-export { ownTab } from './play-request.js';
+export { ownTab, dropUnowned } from './play-request.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };
@@ -28,7 +28,7 @@ function screen(id, html){
 export function mountIntro({show, cta, begin, eur}){
   document.documentElement.classList.add('play');
   addEventListener('pagehide', () => dropUnowned());
-  addEventListener('pageshow', e => { if(e.persisted) location.reload(); });      // «πίσω» του browser: όχι παλιά οθόνη από τη μνήμη
+  addEventListener('pageshow', e => { if(e.persisted){ document.body.hidden = true; location.reload(); } });      // «πίσω» του browser: όχι παλιά οθόνη από τη μνήμη
   $('demoBar').textContent = 'Προεπισκόπηση';
 
   // Πρώτη οθόνη: ποιος είσαι. Ίδιες κάρτες με το εσωτερικό Max, χωρίς το ζωντανό Network.

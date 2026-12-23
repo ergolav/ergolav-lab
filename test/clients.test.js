@@ -217,3 +217,12 @@ test('migration: πίνακας clients με RLS (μόνο user_id = auth.uid())
   assert.match(read('supabase/tests/run-local.sh'), /clients-rls\.sql/);
   assert.match(read('supabase/tests/clients-rls.sql'), /CLIENTS RLS OK/);
 });
+
+test('πελάτης από αίτημα: ίδιο μικρό όνομα δεν πειράζει υπάρχοντα· ίδιος μόνο με ίδιο τηλέφωνο', () => {
+  const old = c.saveClient({name: 'Μαρία', phone: '', address: 'Οδός Δοκιμής 5'}, 1000);
+  const fresh = c.commitClient({client: 'Μαρία', phone: '6900000001', samePhone: true}, 2000);
+  assert.notEqual(fresh.id, old.id);
+  assert.deepEqual([c.getClient(old.id).phone, c.getClient(old.id).address], ['', 'Οδός Δοκιμής 5']);
+  assert.equal(c.commitClient({client: 'Μαρία', phone: '690 000 0001', samePhone: true}, 3000).id, fresh.id);
+  assert.notEqual(c.commitClient({client: 'Μαρία', samePhone: true}, 4000).id, old.id, 'χωρίς τηλέφωνο: ποτέ από το όνομα');
+});

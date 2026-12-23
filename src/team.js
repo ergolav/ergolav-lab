@@ -32,10 +32,22 @@ export function pilotFor(team, search, cfg = CONFIG){
   return cfg.INTERNAL_BUILD === true && team === true && new URLSearchParams(search).get('pilot') === '1';
 }
 
+// Προεπισκόπηση της δημόσιας έκδοσης (src/play-preview.js): πάνω στην προβολή του pilot, μόνο για την ομάδα.
+export function playFor(team, search, cfg = CONFIG){
+  return cfg.INTERNAL_BUILD === true && team === true && new URLSearchParams(search).get('preview') === 'play';
+}
+
+// Χωρίς συνδεδεμένο λογαριασμό δεν ξέρουμε αν είναι της ομάδας: στο /max/?preview=play φαίνονται μόνο οι οθόνες πριν από τη
+// σύνδεση (ρόλος, καλωσόρισμα, αναμονή). Μετά τη σύνδεση αποφασίζει ξανά το playFor.
+export function introFor(locked, search, cfg = CONFIG){
+  return cfg.INTERNAL_BUILD === true && locked === true && new URLSearchParams(search).get('preview') === 'play';
+}
+
 // Οι δημόσιοι διακόπτες παραμένουν κλειστοί. Το pilot εξαιρείται και από μελλοντικό rollout.
 export function visionFor(team, search, cfg = CONFIG){
   const flags = flagsFor(cfg.INTERNAL_BUILD === true && team === true,cfg);
-  const allowed = !new URLSearchParams(search).getAll('pilot').includes('1');
+  const q = new URLSearchParams(search);
+  const allowed = !q.getAll('pilot').includes('1') && !q.getAll('preview').includes('play');
   const roles = allowed && flags.ROLES_ENABLED === true;
   const workbench = allowed && team===true && cfg.INTERNAL_BUILD===true && flags.WORKBENCH_ENABLED===true;
   return {roles, workbench, network:roles && flags.NETWORK_ENABLED === true, club:allowed && flags.CLUB_ENABLED === true};

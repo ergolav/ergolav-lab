@@ -46,7 +46,7 @@ import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
-import { isTeam, flagsFor, pilotFor, visionFor } from './team.js';
+import { isTeam, flagsFor, pilotFor, playFor, introFor, visionFor } from './team.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
@@ -58,10 +58,16 @@ const vision = visionFor(TEAM, location.search);
 const roleModule = vision.roles ? await import('./max-roles.js' + new URL(import.meta.url).search) : null;
 const networkModule = vision.network ? await import('./max-network-ui.js' + new URL(import.meta.url).search) : null;
 const clubModule = vision.club ? await import('./max-club.js' + new URL(import.meta.url).search) : null;
-const contactEnabled = TEAM && CONFIG.MAX_FLAGS.CONTACT_ENABLED === true &&
+const PLAY = TEAM && playFor(TEAM, location.search);
+const contactEnabled = TEAM && !PLAY && CONFIG.MAX_FLAGS.CONTACT_ENABLED === true &&
   !new URLSearchParams(location.search).getAll('pilot').includes('1');
 let roles, club;
-const PILOT = TEAM && pilotFor(TEAM, location.search);
+const PILOT = TEAM && (PLAY || pilotFor(TEAM, location.search));
+const INTRO = introFor(authGate().locked, location.search);
+const playModule = PLAY || INTRO ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
+playModule?.dropUnowned();      // αντιγραμμένη ή επαναφερμένη καρτέλα: αίτημα χωρίς λογαριασμό δεν το παίρνει κανείς
+playModule?.ownTab(storedSession()?.user?.id);      // άλλος λογαριασμός στην ίδια καρτέλα: τίποτα από τον προηγούμενο
+let play = null, playHome = null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
   import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),
@@ -139,7 +145,7 @@ function show(id, step){
 }
 // «Πίσω» πάνω αριστερά: παντού εκτός από την αρχική — και την πρώτη φόρμα στοιχείων, όταν δεν υπάρχει πού να γυρίσει.
 function syncBack(id){
-  $('navBack').hidden = (vision.roles && id === 's-roles') || id === 's-start' || (id === 's-profile' && !PROFILE && !profileBack) || (authUi ? !authUi.canBack(id) : id === 's-login');
+  $('navBack').hidden = (vision.roles && id === 's-roles') || (play && id === 's-roles') || id === 's-start' || (id === 's-profile' && !PROFILE && !profileBack) || ((authUi ? !authUi.canBack(id) : id === 's-login') && !(play && authLocked && id === 's-login'));
   // Με «‹ Πίσω» η κεφαλίδα στενεύει: σε μικρή οθόνη το κουμπί λογαριασμού γίνεται μόνο εικονίδιο.
   document.querySelector('header').classList.toggle('has-back', !$('navBack').hidden);
 }
@@ -1021,6 +1027,7 @@ function buildPdf(){
   // Καρτέλα πελάτη: ο πελάτης της προσφοράς (νέος, αν δεν υπάρχει) και τα στοιχεία του μπαίνουν στην προσφορά.
   SHOWN = {...quoteData(), ...(clientsUi?.commit() ?? {})};
   SHOWN.unsaved = !saveQuote(SHOWN);
+  playHome?.quoted();
   if(!SHOWN.unsaved) quoteSync?.changed(quoteId);   // ανεβαίνει στον λογαριασμό στο παρασκήνιο
   if(!SHOWN.unsaved) askPersist();           // μία φορά: «μη σβήνεις τα δεδομένα» (docs/offline.md)
   show('s-pdf','Προεπισκόπηση');
@@ -1611,7 +1618,7 @@ if(vision.workbench) document.documentElement.classList.add('max-workbench');
 const sends = PILOT ? sendsModule.mountSends({
   viewer: pilotViewer,
   current: id => SHOWN?.id === id && !!getQuote(id),
-  mark: markSent
+  mark: markSent, play: PLAY
 }) : null;
 const account = authUi = mountAccount({show, cta, here: returnHere, home: () => toStart(), busy: () => mic.listening,
   needProfile: () => openProfile(null),
@@ -1635,7 +1642,7 @@ const account = authUi = mountAccount({show, cta, here: returnHere, home: () => 
 // /max/: άλλαξε ο λογαριασμός (σύνδεση, αποσύνδεση) και μαζί το αν είναι της ομάδας → ξαναφόρτωμα με τους σωστούς διακόπτες.
 function teamRecheck(){
   if(CONFIG.INTERNAL_BUILD !== true) return;
-  isTeam(storedSession()?.user?.email).then(t => { if(t !== TEAM) location.reload(); });
+  isTeam(storedSession()?.user?.email).then(t => { if(t !== TEAM || (INTRO && storedSession())) location.reload(); });
 }
 
 // ─── Κοινή συσκευή (εύρημα H4): κάθε λογαριασμός βλέπει μόνο τις δικές του προσφορές ───
@@ -1643,6 +1650,7 @@ function teamRecheck(){
 // ανήκουν σε κανέναν (πριν από τους λογαριασμούς) τις παίρνει ο πρώτος που συνδέεται. Χωρίς λογαριασμό: όλες, όπως πριν.
 // authUi (όχι account): το onLockChange μπορεί να κληθεί μέσα στο mountAccount, πριν οριστεί το account.
 function viewerChanged(){
+  playModule?.ownTab(authUi?.userId?.() ?? storedSession()?.user?.id);
   sends?.reset();
   jobs?.reset();
   if(!authUi?.enabled) return;
@@ -1763,6 +1771,14 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), accept: id => updateQuote(id, {status: 'won'}), eur, newClient: () => clientsUi?.fromRequest()});
+}
+if(PLAY || INTRO){
+  for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
+  play = playModule.mountIntro({show, cta, eur, begin: () => {
+    if(authLocked) return $('tabUp').click();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
+    PROFILE ? toStart() : openProfile(null);
+  }});
 }
 document.documentElement.classList.toggle('demo-basic', DEMO_MODE);
 $('productCatalogOpen').onclick = () => {
@@ -1771,7 +1787,7 @@ $('productCatalogOpen').onclick = () => {
   cta(null);
   if(!authLocked) void productCatalog.open();
 };
-function toStart(){ show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
+function toStart(){ playHome?.refresh(); show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
 function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
@@ -1779,12 +1795,15 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
+  if(playHome && cur === 's-ads') return playHome.adsBack();
+  if(play && ['s-wait', 's-welcome'].includes(cur)) return play.back(cur);
   if(contactEnabled && cur === 's-contact') return toStart();
   if(vision.club && cur === 's-club') return toStart();
   if(vision.network && cur === 's-network') return toStart();
   if(roles && cur === 's-requester') return roles.choose();
   if(jobs && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
   if(cur === 's-map'){ mapSection?.leave(); return toStart(); }
+  if(play && authLocked && cur === 's-login' && !account.canBack(cur)) return play.choose();
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη
   if(cur === 's-listen'){
@@ -1856,6 +1875,8 @@ if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotO
   window.addEventListener('pageshow',checkOwner);
   document.addEventListener('visibilitychange',checkOwner);
 }
+// Επιστροφή από Google ή σύνδεσμο email (?code, ?error): η σύνδεση συνεχίζει χωρίς να ξαναρωτήσουμε.
+if(play && !draft && (authLocked ? !/[?&](code|error)=/.test(location.search) : play.pending())) play.choose();
 if(draft){
   $('client').value = draft.client;
   if(draft.screen === 's-lines') buildLines(draft.text);

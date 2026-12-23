@@ -372,13 +372,28 @@ begin
 end $$;
 
 -- ── Ποιος εκτελεί τι: τίποτα στον anon ──
-revoke all on function public.job_member(), public.job_relation(uuid), public.job_caller(), public.job_texts(jsonb),
-  public.job_create(uuid, jsonb, text, text, text), public.job_reply(uuid, text, text, text, text), public.job_pick(uuid, uuid),
-  public.job_send_quote(uuid, text, bigint, bigint, jsonb), public.job_accept(uuid, integer), public.job_close(uuid),
-  public.job_reply_gone(), public.job_sync(), public.purge_job_requests() from public, anon, authenticated;
-grant execute on function public.job_member(), public.job_relation(uuid), public.job_create(uuid, jsonb, text, text, text),
-  public.job_reply(uuid, text, text, text, text), public.job_pick(uuid, uuid), public.job_send_quote(uuid, text, bigint, bigint, jsonb),
-  public.job_accept(uuid, integer), public.job_close(uuid), public.job_sync() to authenticated;
+revoke all on function public.job_member() from public, anon, authenticated;
+revoke all on function public.job_relation(uuid) from public, anon, authenticated;
+revoke all on function public.job_caller() from public, anon, authenticated;
+revoke all on function public.job_texts(jsonb) from public, anon, authenticated;
+revoke all on function public.job_create(uuid, jsonb, text, text, text) from public, anon, authenticated;
+revoke all on function public.job_reply(uuid, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.job_pick(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.job_send_quote(uuid, text, bigint, bigint, jsonb) from public, anon, authenticated;
+revoke all on function public.job_accept(uuid, integer) from public, anon, authenticated;
+revoke all on function public.job_close(uuid) from public, anon, authenticated;
+revoke all on function public.job_reply_gone() from public, anon, authenticated;
+revoke all on function public.job_sync() from public, anon, authenticated;
+revoke all on function public.purge_job_requests() from public, anon, authenticated;
+grant execute on function public.job_member() to authenticated;
+grant execute on function public.job_relation(uuid) to authenticated;
+grant execute on function public.job_create(uuid, jsonb, text, text, text) to authenticated;
+grant execute on function public.job_reply(uuid, text, text, text, text) to authenticated;
+grant execute on function public.job_pick(uuid, uuid) to authenticated;
+grant execute on function public.job_send_quote(uuid, text, bigint, bigint, jsonb) to authenticated;
+grant execute on function public.job_accept(uuid, integer) to authenticated;
+grant execute on function public.job_close(uuid) to authenticated;
+grant execute on function public.job_sync() to authenticated;
 
 do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then

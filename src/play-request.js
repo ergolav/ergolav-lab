@@ -125,6 +125,8 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     // Ίδιο περιεχόμενο: καμία οθόνη δεν ξαναζωγραφίζεται κάτω από το δάχτυλο.
     const same = bad === failed && JSON.stringify(next) === JSON.stringify(data);
     data = next; failed = bad;
+    // Φωτογραφία που δεν επιτρέπεται πια (διαλέχτηκε άλλος, έκλεισε): φεύγει και από τη μνήμη.
+    if(!bad){ const ok = new Set([...next.mine, ...next.near].flatMap(r => (r.photos || []).map(n => r.id + '/' + n))); for(const k of shots.keys()) if(!ok.has(k)) shots.delete(k); }
     if(!same) emit();
   }
   const refresh = () => uid ? flying ??= pull().finally(() => { flying = null; }) : Promise.resolve();
@@ -154,6 +156,7 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     },
     refresh,
     photos,
+    watch: onRequest,
     photoSrc: (id, n) => shots.get(id + '/' + n)?.src || '',
     /** Μία φωτογραφία, μία φορά. null = δεν υπάρχει πια ή δεν επιτρέπεται. */
     photo(id, n){
@@ -197,7 +200,7 @@ export const sameQuote = (q, sent) => { const p = quotePart(q); return !!sent &&
 // την καρτέλα. Μετά ανήκει στον λογαριασμό του, έως μισή ώρα.
 // sent/tried: τι είχε φύγει χωρίς απάντηση, ώστε μετά από ξαναφόρτωμα μια διόρθωση να μη χαθεί και να μη γίνει διπλό αίτημα.
 const DRAFT = 'ergolav.play.draft', RETURN = 'ergolav.play.return', DRAFT_MS = 30 * 60e3;
-export const saveDraft = (id, d, uid, store = tab, now = Date.now(), {sent = '', tried = [], photos = []} = {}) => write(DRAFT, {id, d, uid: uid || '', at: now, sent, tried, photos}, store);
+export const saveDraft = (id, d, uid, store = tab, now = Date.now(), {sent = '', tried = [], photos = [], lost = false} = {}) => write(DRAFT, {id, d, uid: uid || '', at: now, sent, tried, photos, lost}, store);
 /** Άφησε τη σύνδεση χωρίς να συνδεθεί. */
 export function dropUnclaimed(store = tab){ if(!read(DRAFT, store)?.uid) dropDraft(store); }
 export function dropDraft(store = tab){ try { store().removeItem(DRAFT); } catch { /* τίποτα */ } }

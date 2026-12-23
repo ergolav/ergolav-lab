@@ -26,14 +26,16 @@ begin
 end $$;
 create function pg_temp.check_that(ok boolean, what text) returns void language plpgsql as $$
 begin if ok is not true then raise exception 'FAIL: %', what; end if; end $$;
--- Ψεύτικο JPEG: η αρχή του και γέμισμα.
-create function pg_temp.jpg(fill text, size integer default 200) returns text language sql as $$
-  select translate(encode('\xffd8ffe0'::bytea || convert_to(repeat(fill, size), 'UTF8'), 'base64'), E'\n', '') $$;
+-- Ψεύτικο JPEG με σωστή δομή. extra: κομμάτι πριν από την εικόνα, tail: δεδομένα μετά το τέλος, w: πλάτος (hex).
+create function pg_temp.jpg(fill text, size integer default 200, extra bytea default '', tail bytea default '', w text default '0010') returns text language sql as $$
+  select translate(encode('\xffd8'::bytea || extra || decode('ffc0000b080010' || w || '01011100', 'hex') || '\xffda0008010100003f00'::bytea || convert_to(repeat(fill, size), 'UTF8') || '\xffd9'::bytea || tail, 'base64'), E'\n', '') $$;
+create function pg_temp.seg(marker text, body text) returns bytea language sql as $$
+  select decode('ff' || marker || lpad(to_hex(octet_length(convert_to(body, 'UTF8')) + 2), 4, '0'), 'hex') || convert_to(body, 'UTF8') $$;
 -- Πόσες φωτογραφίες αυτού του αιτήματος φτάνουν στον τωρινό χρήστη: πίνακας, συνάρτηση, οθόνη.
 create function pg_temp.sees(r uuid) returns text language sql as $$
   select concat_ws('/', (select count(*) from public.job_request_photos where request_id = r), (select count(*) from generate_series(1, 4) n where public.job_photo(r, n) is not null),
     (select coalesce(sum(jsonb_array_length(x -> 'photos')), 0) from jsonb_array_elements((public.job_sync() -> 'mine') || (public.job_sync() -> 'near')) x where x ->> 'id' = r::text)) $$;
-grant execute on function pg_temp.as_user(text), pg_temp.refused(text, text), pg_temp.check_that(boolean, text), pg_temp.jpg(text, integer), pg_temp.sees(uuid) to anon, authenticated;
+grant execute on function pg_temp.as_user(text), pg_temp.refused(text, text), pg_temp.check_that(boolean, text), pg_temp.jpg(text, integer, bytea, bytea, text), pg_temp.seg(text, text), pg_temp.sees(uuid) to anon, authenticated;
 
 select pg_temp.as_user(null);
 set local role anon;
@@ -52,9 +54,16 @@ select pg_temp.check_that(public.job_photo('99999999-0000-4000-8000-000000000001
 select pg_temp.refused(format('select public.job_photo_add(%L, %s, %s)', '99999999-0000-4000-8000-000000000001', n, img), 'job_invalid') from (values
   ('0', 'pg_temp.jpg(''a'')'), ('5', 'pg_temp.jpg(''a'')'), ('null', 'pg_temp.jpg(''a'')'), ('1', 'null'), ('1', '''###'''), ('1', '''YWJj'''),
   ('1', 'encode(convert_to(repeat(''<svg>'', 100), ''UTF8''), ''base64'')'), ('1', 'pg_temp.jpg(''a'', 300001)'), ('1', 'repeat(''A'', 500000)'),
-  ('1', 'encode(''\xffd8ffe1''::bytea || ''\x457869660000''::bytea || convert_to(repeat(''a'', 200), ''UTF8''), ''base64'')'),
-  ('1', 'encode(''\xffd8ffe1''::bytea || convert_to(''http://ns.adobe.com/xap/1.0/'' || repeat(''a'', 200), ''UTF8''), ''base64'')')) v(n, img);
-select pg_temp.refused(s, 'permission denied') from unnest(array['delete from public.job_request_photos', 'select user_id from public.job_request_photos', 'select * from public.job_request_photos',
+  ('1', 'pg_temp.jpg(''a'', 200, pg_temp.seg(''e1'', ''Exif GPS''))'), ('1', 'pg_temp.jpg(''a'', 200, pg_temp.seg(''ed'', ''Photoshop IPTC''))'),
+  ('1', 'pg_temp.jpg(''a'', 200, pg_temp.seg(''fe'', ''37.98 23.72''))'), ('1', 'pg_temp.jpg(''a'', 200, pg_temp.seg(''e2'', ''MPF δεύτερη εικόνα''))'),
+  ('1', 'pg_temp.jpg(''a'', 200, pg_temp.seg(''e0'', ''άλλο''))'), ('1', 'pg_temp.jpg(''a'', 200, '''', convert_to(''<script>'', ''UTF8''))'),
+  ('1', 'pg_temp.jpg(''a'', 200, '''', decode(pg_temp.jpg(''z''), ''base64''))'), ('1', 'pg_temp.jpg(''a'', 200, '''', '''', ''ffff'')'),
+  ('1', 'encode(''\xffd8ffe0''::bytea || convert_to(repeat(''a'', 200), ''UTF8'') || ''\xffd9''::bytea, ''base64'')')) v(n, img);
+-- Η ίδια θέση με άλλη εικόνα: έως 5 φορές. Η ίδια εικόνα ξανά: πάντα δεκτή.
+select public.job_photo_add('99999999-0000-4000-8000-000000000003', 4, pg_temp.jpg(chr(97 + n))) from generate_series(1, 5) n;
+select public.job_photo_add('99999999-0000-4000-8000-000000000003', 4, pg_temp.jpg(chr(102))) from generate_series(1, 9) n;
+select pg_temp.refused($s$select public.job_photo_add('99999999-0000-4000-8000-000000000003', 4, pg_temp.jpg('z'))$s$, 'job_limit_day');
+select pg_temp.refused(s, 'permission denied') from unnest(array['select public.job_jpeg_ok(''x'')', 'select writes from public.job_request_photos', 'delete from public.job_request_photos', 'select user_id from public.job_request_photos', 'select * from public.job_request_photos',
   $s$insert into public.job_request_photos (request_id, n, user_id, image) values ('99999999-0000-4000-8000-000000000001', 1, auth.uid(), '\x00')$s$, $s$update public.job_request_photos set n = 2$s$, 'select public.purge_job_requests()']) s;
 reset role;
 
@@ -133,9 +142,9 @@ select pg_temp.check_that(not exists (select 1 from public.job_request_photos wh
 
 select pg_temp.check_that((select relrowsecurity from pg_class where oid = 'public.job_request_photos'::regclass)
   and not exists (select 1 from information_schema.column_privileges where table_schema = 'public' and table_name = 'job_request_photos'
-    and (grantee in ('anon', 'PUBLIC') or (grantee = 'authenticated' and (privilege_type <> 'SELECT' or column_name = 'user_id')) or (grantee = 'service_role' and privilege_type not in ('SELECT')))), 'παραπάνω δικαιώματα');
+    and (grantee in ('anon', 'PUBLIC') or (grantee = 'authenticated' and (privilege_type <> 'SELECT' or column_name in ('user_id', 'writes'))) or (grantee = 'service_role' and privilege_type not in ('SELECT')))), 'παραπάνω δικαιώματα');
 select pg_temp.check_that(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and ((p.proname in ('job_photo', 'job_photo_add', 'job_sync') and has_function_privilege('anon', p.oid, 'EXECUTE'))
-  or (p.proname in ('job_photos_gone', 'purge_job_requests') and has_function_privilege('authenticated', p.oid, 'EXECUTE')))), 'συνάρτηση ανοιχτή σε λάθος ρόλο');
+  or (p.proname in ('job_photos_gone', 'job_jpeg_ok', 'purge_job_requests') and has_function_privilege('authenticated', p.oid, 'EXECUTE')))), 'συνάρτηση ανοιχτή σε λάθος ρόλο');
 
 select 'JOB PHOTOS RLS OK' as result;
 rollback;

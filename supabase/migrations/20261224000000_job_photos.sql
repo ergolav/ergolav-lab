@@ -8,13 +8,14 @@
 -- - Στη βάση και όχι στο Storage: το Storage δεν σβήνεται από SQL, ενώ εδώ η φωτογραφία φεύγει ΜΑΖΙ με το αίτημα, τη λήξη ή τον
 --   λογαριασμό, στην ίδια συναλλαγή. Κανένας δημόσιος σύνδεσμος. Μικρές (≤ 300 KB, έως 4), τις μικραίνει το κινητό.
 -- - Ανοιχτό αίτημα: τις βλέπει όποιος βλέπει το αίτημα. Μετά την επιλογή: ΜΟΝΟ ο πελάτης και ο τεχνικός που διάλεξε.
--- - Κανένα κρυφό στοιχείο (Exif: τοποθεσία, ώρα, συσκευή): τα βγάζει η συσκευή, και η βάση δεν δέχεται φωτογραφία που τα έχει.
+-- - Κρυφά στοιχεία της κάμερας (Exif: τοποθεσία, ώρα, συσκευή): τα βγάζει η συσκευή. Η βάση ελέγχει και η ίδια τη δομή (job_jpeg_ok).
 
 create table if not exists public.job_request_photos (
   request_id uuid not null references public.job_requests (id) on delete cascade,
   n          smallint not null check (n between 1 and 4),
   user_id    uuid not null references auth.users (id) on delete cascade,         -- ο πελάτης
   image      bytea not null check (octet_length(image) between 100 and 300000),
+  writes     smallint not null default 1,                                        -- πόσες φορές γράφτηκε η θέση: έως 5
   created_at timestamptz not null default now(),
   primary key (request_id, n)
 );
@@ -31,7 +32,33 @@ create policy "job_request_photos: read" on public.job_request_photos for select
   using ((select public.job_member()) and (public.job_relation(request_id) in ('owner', 'picked')
     or exists (select 1 from public.job_requests r where r.id = request_id and r.status = 'open' and r.expires_at > now())));
 
--- Μία φωτογραφία, σε base64. Ίδια θέση ξανά (κόπηκε το δίκτυο): γράφεται από πάνω, ποτέ διπλή.
+-- JPEG με γνωστή δομή: μόνο τα κομμάτια που χρειάζεται η εικόνα, έως 2000×2000. Όχι Exif, XMP, IPTC, σχόλια, δεύτερη εικόνα ή
+-- δεδομένα μετά το τέλος. Δεν αποκωδικοποιεί την εικόνα: δεν υπόσχεται ότι είναι όμορφη, μόνο ότι δεν κουβαλά κάτι άλλο στην αρχή ή στο τέλος.
+create or replace function public.job_jpeg_ok(b bytea) returns boolean
+language plpgsql immutable set search_path = '' as $$
+declare i integer := 2; z integer := octet_length(b); m integer; n integer; sized boolean := false;
+begin
+  if z not between 100 and 300000 or substring(b from 1 for 2) <> '\xffd8'::bytea or substring(b from z - 1 for 2) <> '\xffd9'::bytea then return false; end if;
+  for step in 1..60 loop
+    if i + 4 > z or get_byte(b, i) <> 255 then return false; end if;
+    m := get_byte(b, i + 1); n := get_byte(b, i + 2) * 256 + get_byte(b, i + 3);
+    if n < 2 or i + 2 + n > z then return false; end if;
+    if m = 218 then return sized and position('\xffd9'::bytea in substring(b from i + 1)) = z - i - 1; end if;      -- η εικόνα, και μετά τίποτα
+    if m in (192, 193, 194) then
+      if n < 8 or get_byte(b, i + 5) * 256 + get_byte(b, i + 6) not between 1 and 2000 or get_byte(b, i + 7) * 256 + get_byte(b, i + 8) not between 1 and 2000 then return false; end if;
+      sized := true;
+    elsif m = 224 then
+      if substring(b from i + 5 for 5) <> '\x4a46494600'::bytea or n > 16 then return false; end if;                -- JFIF χωρίς μικρογραφία
+    elsif m = 226 then
+      if substring(b from i + 5 for 12) <> '\x4943435f50524f46494c4500'::bytea then return false; end if;           -- χρωματικό προφίλ
+    elsif m not in (196, 219, 221) then return false;                                                               -- πίνακες της εικόνας
+    end if;
+    i := i + 2 + n;
+  end loop;
+  return false;
+end $$;
+
+-- Μία φωτογραφία, σε base64. Ίδια θέση ξανά (κόπηκε το δίκτυο): ποτέ διπλή. Άλλη εικόνα στην ίδια θέση: έως 5 φορές.
 create or replace function public.job_photo_add(p_request uuid, p_n integer, p_image text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare me uuid := public.job_caller(); r public.job_requests; b bytea;
@@ -44,18 +71,17 @@ begin
   exception when others then
     raise exception 'job_invalid' using errcode = '22023';
   end;
-  -- Μόνο JPEG, χωρίς Exif ή XMP.
-  if octet_length(b) not between 100 and 300000 or substring(b from 1 for 3) <> '\xffd8ff'::bytea
-     or position('\x457869660000'::bytea in b) > 0 or position('\x6e732e61646f62652e636f6d2f786170'::bytea in b) > 0 then
-    raise exception 'job_invalid' using errcode = '22023';
-  end if;
+  if public.job_jpeg_ok(b) is not true then raise exception 'job_invalid' using errcode = '22023'; end if;
   select * into r from public.job_requests x where x.id = p_request and x.user_id = me for update;
   if not found then raise exception 'job_not_yours' using errcode = '42501'; end if;
   if r.status not in ('open', 'picked') or (r.status = 'open' and r.expires_at <= now()) then
     raise exception 'job_not_open' using errcode = 'P0001';
   end if;
-  insert into public.job_request_photos (request_id, n, user_id, image) values (p_request, p_n, me, b)
-  on conflict (request_id, n) do update set image = excluded.image;
+  insert into public.job_request_photos as h (request_id, n, user_id, image) values (p_request, p_n, me, b)
+  on conflict (request_id, n) do update set image = excluded.image, writes = h.writes + 1 where h.image <> excluded.image and h.writes < 5;
+  if not found and not exists (select 1 from public.job_request_photos x where x.request_id = p_request and x.n = p_n and x.image = b) then
+    raise exception 'job_limit_day' using errcode = 'P0001';      -- όχι ατελείωτο γράψιμο στην ίδια θέση
+  end if;
 end $$;
 
 -- Διάβασμα μίας φωτογραφίας. SECURITY INVOKER: αποφασίζει ο κανόνας του πίνακα. null = δεν υπάρχει ή δεν επιτρέπεται.
@@ -126,6 +152,7 @@ end $$;
 
 revoke all on function public.job_photo_add(uuid, integer, text) from public, anon, authenticated;
 revoke all on function public.job_photo(uuid, integer) from public, anon, authenticated;
+revoke all on function public.job_jpeg_ok(bytea) from public, anon, authenticated;
 revoke all on function public.job_photos_gone() from public, anon, authenticated;
 revoke all on function public.job_sync() from public, anon, authenticated;
 revoke all on function public.purge_job_requests() from public, anon, authenticated;

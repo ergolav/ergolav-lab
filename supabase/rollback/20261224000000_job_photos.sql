@@ -48,6 +48,7 @@ end $$;
 drop function if exists public.job_photos_gone();
 drop function if exists public.job_photo(uuid, integer);
 drop function if exists public.job_photo_add(uuid, integer, text);
+drop function if exists public.job_jpeg_ok(bytea);
 drop table if exists public.job_request_photos;
 commit;
 select 'JOB PHOTOS REMOVED' as result;

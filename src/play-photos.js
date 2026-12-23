@@ -11,19 +11,25 @@ function toB64(bytes){ let s = ''; for(let i = 0; i < bytes.length; i += 0x8000)
 export const isB64 = s => typeof s === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(s);
 export const src = b64 => 'data:image/jpeg;base64,' + b64;
 
-/** JPEG χωρίς Exif, XMP, IPTC και σχόλια. Το canvas του Safari γράφει δικό του Exif, γι' αυτό δεν αρκεί το ξαναζωγράφισμα. null αν δεν είναι JPEG. */
+/** JPEG μόνο με όσα χρειάζεται η εικόνα (ίδιος κανόνας με το job_jpeg_ok της βάσης): όχι Exif, XMP, IPTC, σχόλια, δεύτερη εικόνα ή
+ *  δεδομένα μετά το τέλος. Το canvas του Safari γράφει δικό του Exif, γι' αυτό δεν αρκεί το ξαναζωγράφισμα. null αν δεν είναι JPEG. */
 export function stripMeta(b){
   if(!(b?.length > 4) || b[0] !== 0xff || b[1] !== 0xd8) return null;
-  const keep = [[0, 2]];
+  const keep = [[0, 2]], says = (at, text) => [...text].every((c, k) => b[at + k] === c.charCodeAt(0));
   let i = 2;
   while(i + 4 <= b.length){
     if(b[i] !== 0xff) return null;
     const m = b[i + 1];
     if(m === 0xff){ i++; continue; }                               // γέμισμα
-    if(m === 0xda){ keep.push([i, b.length]); i = -1; break; }     // από εδώ και κάτω η ίδια η εικόνα
+    if(m === 0xda){                                                // η ίδια η εικόνα, ως το τέλος της
+      let z = i + 2;
+      while(z + 1 < b.length && !(b[z] === 0xff && b[z + 1] === 0xd9)) z++;
+      if(z + 1 >= b.length) return null;
+      keep.push([i, z + 2]); i = -1; break;
+    }
     const end = i + 2 + (b[i + 2] << 8 | b[i + 3]);
     if(end > b.length || end < i + 4) return null;
-    if(m !== 0xfe && !(m >= 0xe1 && m <= 0xef && m !== 0xe2)) keep.push([i, end]);      // μένει το APP0 (JFIF) και το APP2 (χρώμα)
+    if([0xc0, 0xc1, 0xc2, 0xc4, 0xdb, 0xdd].includes(m) || (m === 0xe0 && end - i === 18 && says(i + 4, 'JFIF\0')) || (m === 0xe2 && says(i + 4, 'ICC_PROFILE\0'))) keep.push([i, end]);
     i = end;
   }
   if(i !== -1) return null;
@@ -72,7 +78,9 @@ export function tapPhoto(live, b){
   box.innerHTML = '<img alt="Φωτογραφία του αιτήματος"><button type="button" class="primary">Κλείσιμο</button>';
   box.querySelector('img').src = s;
   box.onclick = () => box.close();
-  box.onclose = () => { box.remove(); if(b.isConnected) b.focus({preventScroll: true}); };
+  // Διαλέχτηκε άλλος ή έκλεισε το αίτημα όσο ήταν ανοιχτή: κλείνει κι αυτή.
+  const stop = live.watch(() => { if(!live.photoSrc(b.dataset.of, +b.dataset.photo)) box.close(); });
+  box.onclose = () => { stop(); box.remove(); if(b.isConnected) b.focus({preventScroll: true}); };
   document.querySelector('#app').append(box);
   box.showModal();
   return true;
@@ -82,11 +90,12 @@ export function tapPhoto(live, b){
 const KEY = 'ergolav.play.upload', KEEP_MS = 30 * 60e3;
 const tab = () => sessionStorage;
 export function dropUpload(store = tab){ try { store().removeItem(KEY); } catch { /* τίποτα */ } }
-export function saveUpload(up, store = tab){ try { store().setItem(KEY, JSON.stringify(up)); return true; } catch { dropUpload(store); return false; } }
+export function saveUpload(up, store = tab){ if(!up.length){ dropUpload(store); return true; } try { store().setItem(KEY, JSON.stringify(up)); return true; } catch { dropUpload(store); return false; } }
+/** Λίστα: μία εγγραφή ανά αίτημα {id, uid, at, total, left: [{n, b64}]}. */
 export function readUpload(uid, store = tab, now = Date.now()){
   let v = null;
   try { v = JSON.parse(store().getItem(KEY)); } catch { /* χαλασμένο */ }
-  if(!v) return null;
-  if(!uid || v.uid !== uid || !(now - v.at < KEEP_MS) || !Array.isArray(v.left) || !v.left.length || !v.left.every(p => isB64(p?.b64) && p.n >= 1 && p.n <= 4)){ dropUpload(store); return null; }
-  return v;
+  const ok = !uid || !Array.isArray(v) ? [] : v.filter(u => u?.uid === uid && now - u.at < KEEP_MS && Array.isArray(u.left) && u.left.length && u.left.every(p => isB64(p?.b64) && p.n >= 1 && p.n <= 4));
+  if(!ok.length) dropUpload(store);
+  return ok;
 }

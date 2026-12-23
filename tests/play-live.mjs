@@ -446,7 +446,12 @@ async function photos(w){
   await c.waitForFunction(() => /δεν άνοιξε/.test(document.querySelector('#s-wait [role=alert]')?.textContent));
   await c.setInputFiles('[data-photo]', [{name: 'a.jpg', mimeType: 'image/jpeg', buffer: shot}, {name: 'b.png', mimeType: 'image/png', buffer: fs.readFileSync('icons/icon-512.png')}, {name: 'c.jpg', mimeType: 'image/jpeg', buffer: shot}]);
   await c.waitForFunction(() => document.querySelectorAll('.fd-photos img').length === 3);
-  assert.match(await c.innerText('#s-wait'), /Τις βλέπουν οι τεχνικοί πριν διαλέξεις/); await step(c, 'photos-form');
+  assert.match(await c.innerText('#s-wait'), /τις βλέπουν οι τεχνικοί, και μετά μόνο όποιος διαλέξεις/); await step(c, 'photos-form');
+  // Γράφει την ώρα που ετοιμάζονται, και διαλέγει περισσότερες από όσες χωράνε.
+  await c.focus('#fd-text'); await c.setInputFiles('[data-photo]', [1, 2].map(i => ({name: i + '.jpg', mimeType: 'image/jpeg', buffer: shot}))); await c.focus('#fd-text');
+  await c.waitForFunction(() => /Χωράνε έως 4/.test(document.querySelector('#s-wait [role=alert]')?.textContent)); assert.equal(await c.evaluate(() => document.activeElement.id), 'fd-text', 'έκλεισε το πληκτρολόγιο');
+  await c.keyboard.type('Στάζει');
+  assert.equal(await c.locator('.fd-photos img').count(), 4); await c.click('[data-del="3"]');
   await c.click('[data-del="2"]'); assert.equal(await c.locator('.fd-photos img').count(), 2);
   await next(c); await c.fill('#fd-area', 'Παγκράτι'); await c.click('[data-v="Σπίτι"]'); await c.click('[data-v="Τις επόμενες μέρες"]'); await next(c); await next(c);
   assert.match(await c.innerText('.play-check'), /και τις φωτογραφίες μου/);
@@ -462,6 +467,21 @@ async function photos(w){
   for(const n of [1, 2]){ const b = Buffer.from(db.call(me, 'job_photo', {p_request: row().id, p_n: n}), 'base64'); assert.ok(b.length <= 220000, 'μέγεθος ' + b.length); assert.ok(!b.includes('Exif') && !b.includes('GPS') && !b.includes('ΚΡΥΦΟ')); }
   if(await c.isVisible('#s-start.on')) await c.click('#roleChange'); if(await c.isVisible('#s-roles.on')) await c.click('#playFind');
   await c.waitForFunction(() => document.querySelectorAll('#s-wait .pj-photos img').length === 2); await step(c, 'photos-client');
+  // Νέο αίτημα όσο ανεβαίνουν του προηγούμενου: κανένα δεν χάνει φωτογραφίες, καμία δεν πάει σε λάθος αίτημα.
+  const both = () => db.call(me, 'job_sync', {}).mine;
+  for(const [area, count] of [['Αργό', 3], ['Νέο', 1]]){
+    await c.click('[data-new]'); await c.click('[data-trade="Υδραυλικός"]'); await c.click('[data-v="Διαρροή"]');
+    await c.setInputFiles('[data-photo]', Array.from({length: count}, () => ({name: 'a.jpg', mimeType: 'image/jpeg', buffer: shot}))); await c.waitForFunction(n => document.querySelectorAll('.fd-photos img').length === n, count);
+    await next(c); await c.fill('#fd-area', area); await c.click('[data-v="Σπίτι"]'); await c.click('[data-v="Τις επόμενες μέρες"]'); await next(c); await next(c);
+    await c.fill('#fd-name', 'Μαρία Δοκιμαστική'); await c.fill('#fd-phone', '6900000001'); await c.check('[data-ok]'); await next(c); if(area === 'Αργό') c.slow = 500; await next(c); await c.waitForSelector('.fd-track');
+  }
+  await c.waitForFunction(() => !sessionStorage['ergolav.play.upload'], null, {timeout: 15000}); c.slow = 0;
+  assert.deepEqual(both().map(r => [r.area, r.photos.length]).sort(), [['Αργό', 3], ['Νέο', 1], ['Παγκράτι', 2]]);
+  for(const r of both()) if(r.area !== 'Παγκράτι') db.call(me, 'job_close', {p_request: r.id});
+  // Έμεινε ανέβασμα στη μέση και άνοιξε το /app/: οι φωτογραφίες δεν μένουν στην καρτέλα.
+  await c.evaluate(() => { sessionStorage['ergolav.play.upload'] = '[{"left":[{"b64":"/9j/x"}]}]'; sessionStorage['ergolav.play.draft'] = '{"d":{"phone":"6900000001"}}'; });
+  await c.goto(ORIGIN + '/app/'); await c.waitForSelector('.screen.on'); assert.doesNotMatch(await c.evaluate(() => JSON.stringify(sessionStorage)), /9j|690/);
+  await c.goto(PLAY); await c.waitForSelector('.screen.on');
   // Δύο τεχνικοί τις βλέπουν. Πάτημα: μεγάλη.
   const t = await tech('tech', w, 'Τεχνικός Ένα'), o = await tech('other', w, 'Τεχνικός Δύο');
   for(const p of [t, o]){
@@ -474,9 +494,9 @@ async function photos(w){
   await step(t, 'photos-ad'); await t.click('[data-photo="1"]'); await t.waitForSelector('dialog.pj-view[open] img'); await t.waitForTimeout(150);
   assert.equal(await t.evaluate(() => { const r = document.querySelector('.pj-view').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), true);
   await step(t, 'photos-big'); await t.click('.pj-view button'); await t.waitForSelector('dialog.pj-view', {state: 'detached'});
-  await role2(t, 'Τώρα', '50'); await role2(o, 'Αύριο', '60');
+  await role2(t, 'Τώρα', '50'); await role2(o, 'Αύριο', '60'); await o.click('[data-photo="1"]'); await o.waitForSelector('dialog.pj-view[open]');
   db.call(me, 'job_pick', {p_request: row().id, p_reply: row().replies.find(y => y.name === 'Τεχνικός Ένα').id});
-  await wake(o); await o.waitForFunction(() => /Διάλεξε άλλον/.test(document.querySelector('#s-ads').innerText)); assert.equal(await o.locator('.pj-photos').count(), 0);
+  await wake(o); await o.waitForSelector('dialog.pj-view', {state: 'detached'}); await o.waitForFunction(() => /Διάλεξε άλλον/.test(document.querySelector('#s-ads').innerText)); assert.equal(await o.locator('.pj-photos').count(), 0);
   await o.goto(PLAY); await o.waitForSelector('#adsOpen'); assert.doesNotMatch(await everything(o), /data:image\/jpeg/);
   await wake(t); await t.waitForSelector('.pj-won'); await t.waitForFunction(() => document.querySelectorAll('.pj-photos img').length === 2);
   // Κλείσιμο: φεύγουν από τη βάση. Και τίποτα δεν μένει στην καρτέλα.

@@ -64,7 +64,6 @@ if(LIVE) try {
 if(LIVE && !/[?&]preview=/.test(location.search)) try {
   // Γύρισε από το Google χωρίς το ?preview: συνεχίζει εκεί που ήταν. Αλλιώς, κανένα αίτημα που περιμένει σύνδεση δεν μένει εδώ.
   if(+sessionStorage.getItem('ergolav.play.return') && /[?&](code|error)=/.test(location.search)) window.history.replaceState(window.history.state, '', location.pathname + '?preview=play' + location.search.replace(/^\?/, '&') + location.hash);
-  else for(const k of ['draft', 'upload']) sessionStorage.removeItem('ergolav.play.' + k);
 } catch { /* ιδιωτική περιήγηση */ }
 const vision = visionFor(TEAM, location.search);
 const roleModule = vision.roles ? await import('./max-roles.js' + new URL(import.meta.url).search) : null;
@@ -77,6 +76,9 @@ let roles, club;
 const PILOT = TEAM && (PLAY || pilotFor(TEAM, location.search));
 const INTRO = introFor(authGate().locked, location.search);
 const playModule = PLAY || INTRO ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
+// Κανένα αίτημα, στοιχείο ή φωτογραφία της προεπισκόπησης δεν μένει στην καρτέλα όταν ανοίγει σελίδα που δεν την έχει (/app/, απλό /max/,
+// ή λογαριασμός εκτός ομάδας). Για όποιον δεν την άνοιξε ποτέ, δεν υπάρχει τίποτα να σβηστεί.
+if(!playModule) try { for(const k of Object.keys(sessionStorage)) if(k.startsWith('ergolav.play.') && k !== 'ergolav.play.seen') sessionStorage.removeItem(k); } catch { /* ιδιωτική περιήγηση */ }
 playModule?.dropUnowned();      // αντιγραμμένη ή επαναφερμένη καρτέλα: αίτημα χωρίς λογαριασμό δεν το παίρνει κανείς
 playModule?.ownTab(storedSession()?.user?.id);      // άλλος λογαριασμός στην ίδια καρτέλα: τίποτα από τον προηγούμενο
 if(LIVE) try { sessionStorage.removeItem('ergolav.play.return'); } catch { /* τίποτα */ }

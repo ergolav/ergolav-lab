@@ -36,6 +36,7 @@ create table if not exists public.job_requests (
   status       text not null default 'open' check (status in ('open', 'picked', 'won', 'closed')),
   picked_reply uuid,
   picked_at    timestamptz,
+  quote_seq    integer not null default 0,                                       -- αρίθμηση προσφορών, συνεχίζει και με άλλον τεχνικό
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now(),
   expires_at   timestamptz not null default now() + interval '14 days',
@@ -52,6 +53,9 @@ create table if not exists public.job_request_contacts (
   phone      text not null check (length(phone) <= 30),
   contact    text not null default 'Τηλέφωνο' check (length(contact) <= 30)
 );
+-- Χωρίς στατιστικά: ούτε η εκτίμηση γραμμών της βάσης να μην προδίδει αν υπάρχει ένα τηλέφωνο ή όνομα.
+alter table public.job_request_contacts alter column phone set statistics 0;
+alter table public.job_request_contacts alter column name set statistics 0;
 create index if not exists job_request_contacts_user on public.job_request_contacts (user_id);
 
 -- ── Οι απαντήσεις: μία ανά τεχνικό και αίτημα ──
@@ -71,20 +75,19 @@ create index if not exists job_replies_user on public.job_replies (user_id, crea
 -- ── Η προσφορά του τεχνικού που διαλέχτηκε. Ποσά σε λεπτά του ευρώ ──
 create table if not exists public.job_quotes (
   request_id uuid primary key references public.job_requests (id) on delete cascade,
-  reply_id   uuid not null references public.job_replies (id) on delete cascade,
+  reply_id   uuid not null,      -- χωρίς foreign key: το job_reply_gone σβήνει την προσφορά, με το ίδιο κλείδωμα (όχι deadlock)
   user_id    uuid not null references auth.users (id) on delete cascade,         -- ο τεχνικός
   quote_id   text not null check (length(quote_id) between 1 and 64),
   total      bigint not null check (total between 1 and 1000000000),
   labor      bigint not null check (labor between 0 and 1000000000),
   lines      jsonb not null check (jsonb_typeof(lines) = 'array' and pg_column_size(lines) <= 60000),
-  version    integer not null default 1,
+  version    integer not null,
   status     text not null default 'sent' check (status in ('sent', 'won')),
   sent_at    timestamptz not null default now(),
   won_at     timestamptz,
   constraint job_quotes_won check ((status = 'won') = (won_at is not null))
 );
 create index if not exists job_quotes_user on public.job_quotes (user_id);
-create index if not exists job_quotes_reply on public.job_quotes (reply_id);
 
 -- ── Ποιος είμαι ──
 create or replace function public.job_member() returns boolean
@@ -170,14 +173,15 @@ end $$;
 -- Νέο αίτημα ΜΑΖΙ με τα στοιχεία, σε μία συναλλαγή. Το p_id το φτιάχνει η συσκευή: διπλό πάτημα = ένα αίτημα.
 create or replace function public.job_create(p_id uuid, p_request jsonb, p_name text, p_phone text, p_contact text)
 returns uuid language plpgsql security definer set search_path = '' as $$
-declare me uuid := public.job_caller(); r jsonb := p_request; owner uuid; v_name text := btrim(coalesce(p_name, ''));
+declare me uuid := public.job_caller(); r jsonb := p_request; owner uuid; v_status text; v_name text := btrim(coalesce(p_name, ''));
   v_phone text := btrim(coalesce(p_phone, '')); v_contact text := btrim(coalesce(p_contact, 'Τηλέφωνο'));
   v_jobs text[]; v_hours text[]; v_want text[];
 begin
   if p_id is null or r is null or jsonb_typeof(r) <> 'object' then raise exception 'job_invalid' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtextextended('ergolav-job:' || me::text, 0));      -- τα όρια μετριούνται ένα ένα
-  select q.user_id into owner from public.job_requests q where q.id = p_id;
+  select q.user_id, q.status into owner, v_status from public.job_requests q where q.id = p_id;
   if found then
+    if owner = me and v_status = 'closed' then raise exception 'job_not_open' using errcode = 'P0001'; end if;
     if owner = me then return p_id; end if;
     raise exception 'job_invalid' using errcode = '22023';
   end if;
@@ -193,6 +197,10 @@ begin
   end if;
   if (select count(*) from public.job_requests q where q.user_id = me and q.status = 'open' and q.expires_at > now()) >= 3 then
     raise exception 'job_limit_open' using errcode = 'P0001';
+  end if;
+  if (select count(*) from public.job_requests q where q.user_id = me
+      and q.created_at >= date_trunc('day', now() at time zone 'Europe/Athens') at time zone 'Europe/Athens') >= 10 then
+    raise exception 'job_limit_day' using errcode = 'P0001';      -- όχι ατελείωτο «φτιάξε και κλείσε»
   end if;
   insert into public.job_requests (id, user_id, trade, jobs, details, area, place, floor, needed, hours, want, budget, offers)
   values (p_id, me, btrim(r ->> 'trade'), v_jobs, btrim(coalesce(r ->> 'text', '')), btrim(r ->> 'area'), coalesce(r ->> 'place', ''),
@@ -240,8 +248,8 @@ begin
   select * into r from public.job_requests q where q.id = p_request and q.user_id = me for update;
   if not found then raise exception 'job_not_yours' using errcode = '42501'; end if;
   if r.status in ('picked', 'won') and r.picked_reply = p_reply then return; end if;      -- διπλό πάτημα
-  if r.status <> 'open' then raise exception 'job_taken' using errcode = 'P0001'; end if;
-  if r.expires_at <= now() then raise exception 'job_not_open' using errcode = 'P0001'; end if;
+  if r.status in ('picked', 'won') then raise exception 'job_taken' using errcode = 'P0001'; end if;
+  if r.status <> 'open' or r.expires_at <= now() then raise exception 'job_not_open' using errcode = 'P0001'; end if;
   if not exists (select 1 from public.job_replies z where z.id = p_reply and z.request_id = p_request) then
     raise exception 'job_invalid' using errcode = '22023';
   end if;
@@ -274,12 +282,11 @@ begin
   select * into q from public.job_quotes x where x.request_id = p_request;
   if found and q.quote_id = p_quote_id and q.total = p_total and q.labor = p_labor and q.lines = v_lines then return q.version; end if;
   if r.status <> 'picked' then raise exception 'job_quote_locked' using errcode = 'P0001'; end if;
-  insert into public.job_quotes as x (request_id, reply_id, user_id, quote_id, total, labor, lines)
-  values (p_request, y, me, p_quote_id, p_total, p_labor, v_lines)
-  on conflict (request_id) do update set quote_id = excluded.quote_id, total = excluded.total, labor = excluded.labor,
-    lines = excluded.lines, version = x.version + 1, sent_at = now()
-  returning x.version into v;
-  update public.job_requests set updated_at = now() where id = p_request;
+  update public.job_requests set quote_seq = quote_seq + 1, updated_at = now() where id = p_request returning quote_seq into v;
+  insert into public.job_quotes (request_id, reply_id, user_id, quote_id, total, labor, lines, version)
+  values (p_request, y, me, p_quote_id, p_total, p_labor, v_lines, v)
+  on conflict (request_id) do update set reply_id = excluded.reply_id, user_id = excluded.user_id, quote_id = excluded.quote_id,
+    total = excluded.total, labor = excluded.labor, lines = excluded.lines, version = excluded.version, sent_at = now();
   return v;
 end $$;
 
@@ -290,10 +297,10 @@ declare me uuid := public.job_caller(); r public.job_requests; q public.job_quot
 begin
   select * into r from public.job_requests x where x.id = p_request and x.user_id = me for update;
   if not found then raise exception 'job_not_yours' using errcode = '42501'; end if;
+  if r.status not in ('picked', 'won') then raise exception 'job_not_open' using errcode = 'P0001'; end if;
   select * into q from public.job_quotes x where x.request_id = p_request;
   if not found or p_version is null or q.version <> p_version then raise exception 'job_quote_changed' using errcode = 'P0001'; end if;
   if r.status = 'won' then return; end if;                                                -- διπλό πάτημα
-  if r.status <> 'picked' then raise exception 'job_not_open' using errcode = 'P0001'; end if;
   update public.job_quotes set status = 'won', won_at = now() where request_id = p_request;
   update public.job_requests set status = 'won', updated_at = now() where id = p_request;
 end $$;
@@ -310,13 +317,19 @@ begin
   update public.job_requests set status = 'closed', picked_reply = null, picked_at = null, updated_at = now() where id = p_request;
 end $$;
 
--- Έφυγε ο τεχνικός που είχε διαλεχτεί (διαγραφή λογαριασμού): το αίτημα ξανανοίγει. Αν η δουλειά είχε κλείσει, μένει κλειστή.
+-- Έφυγε ο τεχνικός που είχε διαλεχτεί (διαγραφή λογαριασμού): το αίτημα ξανανοίγει, με τουλάχιστον 7 μέρες μπροστά του.
+-- Αν η δουλειά είχε κλείσει, μένει κλειστή και τα στοιχεία επικοινωνίας σβήνονται αμέσως.
+-- Πρώτα κλειδώνει το αίτημα, ακόμα κι αν δεν τον είχαν διαλέξει: επιλογή την ίδια στιγμή περιμένει και μετά βλέπει ότι έφυγε.
 create or replace function public.job_reply_gone() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare r public.job_requests;
 begin
-  update public.job_requests set status = case status when 'won' then 'closed' else 'open' end,
-    picked_reply = null, picked_at = null, updated_at = now()
-  where id = old.request_id and picked_reply = old.id;
+  select * into r from public.job_requests x where x.id = old.request_id for update;
+  if not found or r.picked_reply is distinct from old.id then return null; end if;
+  delete from public.job_quotes where request_id = r.id;
+  if r.status = 'won' then delete from public.job_request_contacts where request_id = r.id; end if;
+  update public.job_requests set status = case r.status when 'won' then 'closed' else 'open' end, picked_reply = null, picked_at = null,
+    updated_at = now(), expires_at = greatest(r.expires_at, now() + interval '7 days') where id = r.id;
   return null;
 end $$;
 drop trigger if exists job_reply_gone on public.job_replies;

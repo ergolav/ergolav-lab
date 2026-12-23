@@ -3,6 +3,12 @@
 -- Επιτυχία = «JOB REQUESTS RLS OK». Αποτυχία = κόκκινο σφάλμα «FAIL: …».
 begin;
 
+do $$ begin
+  if exists (select 1 from public.job_requests) then
+    raise exception 'ΣΤΑΜΑΤΑ: υπάρχουν ήδη αιτήματα δοκιμής. Το test τρέχει μόνο αμέσως μετά τη migration. Δεν χάλασε τίποτα.';
+  end if;
+end $$;
+
 insert into auth.users (id, email, aud, role)
 select ('00000000-0000-4000-8000-0000000000' || k)::uuid, 'job-' || k || '@example.invalid', 'authenticated', 'authenticated'
 from unnest(array['c1', 'c2', 'f1', 'f2', 'f3', 'f9']) k;
@@ -79,12 +85,20 @@ select pg_temp.refused(s, 'permission denied') from unnest(array[
   $s$update public.job_requests set status = 'won'$s$, $s$delete from public.job_requests$s$, $s$select user_id from public.job_requests$s$, $s$select * from public.job_requests$s$,
   $s$insert into public.job_testers values ('00000000-0000-4000-8000-0000000000f9')$s$, $s$delete from public.job_testers$s$,
   $s$update public.job_request_contacts set phone = '6900000003'$s$, $s$insert into public.job_replies (request_id, user_id, name, available) values ('aaaaaaaa-0000-4000-8000-000000000001', auth.uid(), 'x', 'y')$s$,
-  $s$update public.job_quotes set status = 'won'$s$, $s$select public.job_caller()$s$, $s$select public.purge_job_requests()$s$, $s$truncate public.job_requests$s$]) s;
+  $s$update public.job_quotes set status = 'won'$s$, $s$select public.job_caller()$s$, $s$select public.job_texts('[]')$s$, $s$select quote_seq from public.job_requests$s$, $s$select public.purge_job_requests()$s$, $s$truncate public.job_requests$s$]) s;
 select pg_temp.check_that((select count(*) = 1 from public.job_testers), 'βλέπει και άλλους στη λίστα της δοκιμής');
 -- Έως 3 ανοιχτά
 select public.job_create(('aaaaaaaa-0000-4000-8000-00000000000' || n)::uuid, '{"trade":"Βαψίματα","area":"Α"}', 'Μυστική', '6900000001', 'Viber') from generate_series(2, 3) n;
 select pg_temp.refused($s$select public.job_create(gen_random_uuid(), '{"trade":"Βαψίματα","area":"Α"}', 'Μυστική', '6900000001', 'Viber')$s$, 'job_limit_open');
 select public.job_close(('aaaaaaaa-0000-4000-8000-00000000000' || n)::uuid) from generate_series(2, 3) n;
+select pg_temp.refused($s$select public.job_create('aaaaaaaa-0000-4000-8000-000000000002', '{"trade":"Βαψίματα","area":"Α"}', 'Μυστική', '6900000001', 'Viber')$s$, 'job_not_open');
+select pg_temp.refused($s$select public.job_pick('aaaaaaaa-0000-4000-8000-000000000002', gen_random_uuid())$s$, 'job_not_open');
+select pg_temp.refused($s$select public.job_accept('aaaaaaaa-0000-4000-8000-000000000002', 1)$s$, 'job_not_open');
+-- Έως 10 τη μέρα, ακόμα κι αν τα κλείνει
+do $$ declare x uuid; begin
+  for n in 1..7 loop x := gen_random_uuid(); perform public.job_create(x, '{"trade":"Βαψίματα","area":"Α"}', 'Μυστική', '6900000001', 'Viber'); perform public.job_close(x); end loop;
+end $$;
+select pg_temp.refused($s$select public.job_create(gen_random_uuid(), '{"trade":"Βαψίματα","area":"Α"}', 'Μυστική', '6900000001', 'Viber')$s$, 'job_limit_day');
 reset role;
 select pg_temp.check_that((select count(*) = 1 from public.job_request_contacts), 'το κλείσιμο άφησε στοιχεία επικοινωνίας');
 
@@ -176,6 +190,14 @@ set local role authenticated;
 select pg_temp.check_that(pg_temp.sees() !~ '13000|Μπαταρία', 'άλλος τεχνικός βλέπει την προσφορά');
 reset role;
 
+-- Βγήκε από τη δοκιμή ο τεχνικός που είχε διαλεχτεί: δεν βλέπει πια τίποτα
+delete from public.job_testers where user_id = '00000000-0000-4000-8000-0000000000f1';
+select pg_temp.as_user('f1');
+set local role authenticated;
+select pg_temp.check_that(pg_temp.sees() !~ 'Μυστική|690|Παγκράτι', 'εκτός δοκιμής και βλέπει ακόμα στοιχεία');
+reset role;
+insert into public.job_testers (user_id) values ('00000000-0000-4000-8000-0000000000f1');
+
 -- ── Αποδοχή: μόνο αυτή που είδε, μία φορά, και μετά κλειδώνει ──
 select pg_temp.as_user('c1');
 set local role authenticated;
@@ -193,11 +215,20 @@ select pg_temp.check_that((select total = 13000 and status = 'won' from public.j
 reset role;
 
 -- ── Λήξη: κρύβεται, δεν δέχεται απάντηση ή επιλογή ──
+select pg_temp.as_user('f2');
+set local role authenticated;
+select public.job_reply('aaaaaaaa-0000-4000-8000-0000000000c2', 'Τεχνικός Δύο', 'αύριο', '', '');
+reset role;
 update public.job_requests set expires_at = now() - interval '1 minute' where id = 'aaaaaaaa-0000-4000-8000-0000000000c2';
 select pg_temp.as_user('f3');
 set local role authenticated;
 select pg_temp.check_that(pg_temp.sees() !~ 'Κυψέλη', 'ληγμένο αίτημα φαίνεται');
 select pg_temp.refused($s$select public.job_reply('aaaaaaaa-0000-4000-8000-0000000000c2', 'Τρίτος', 'τώρα', '', '')$s$, 'job_not_open');
+reset role;
+
+select pg_temp.as_user('c2');
+set local role authenticated;
+select pg_temp.refused($s$select public.job_pick('aaaaaaaa-0000-4000-8000-0000000000c2', (select id from public.job_replies where request_id = 'aaaaaaaa-0000-4000-8000-0000000000c2'))$s$, 'job_not_open');
 reset role;
 
 -- ── Έως 30 απαντήσεις τη μέρα ──
@@ -210,7 +241,16 @@ select pg_temp.refused($s$select public.job_reply('bbbbbbbb-0000-4000-8000-00000
 reset role;
 
 -- ── Καθάρισμα ──
+insert into public.job_requests (id, user_id, trade, area, status, picked_reply, picked_at, updated_at, expires_at)
+select ('cccccccc-0000-4000-8000-00000000000' || k)::uuid, '00000000-0000-4000-8000-0000000000c2', 'Καθάρισμα', 'Α', st,
+  case when st in ('picked', 'won') then gen_random_uuid() end, case when st in ('picked', 'won') then now() end, now() - make_interval(days => age), now() - make_interval(days => age - 14)
+from (values (1, 'open', 0), (2, 'open', 43), (3, 'open', 45), (4, 'closed', 29), (5, 'closed', 31), (6, 'picked', 89), (7, 'picked', 91), (8, 'won', 89), (9, 'won', 91)) v(k, st, age);
+insert into public.job_request_contacts (request_id, user_id, name, phone)
+select id, user_id, 'Δοκιμή', '6900000008' from public.job_requests where trade = 'Καθάρισμα' and status <> 'closed';
 select public.purge_job_requests();
+select pg_temp.check_that((select string_agg(right(id::text, 1), '' order by id) = '12468' from public.job_requests where trade = 'Καθάρισμα'), 'το καθάρισμα έσβησε λάθος αιτήματα');
+select pg_temp.check_that((select string_agg(right(request_id::text, 1), '' order by request_id) = '168' from public.job_request_contacts where name = 'Δοκιμή'), 'το καθάρισμα έσβησε ή κράτησε λάθος στοιχεία');
+delete from public.job_requests where trade = 'Καθάρισμα';
 select pg_temp.check_that(not exists (select 1 from public.job_request_contacts where request_id = 'aaaaaaaa-0000-4000-8000-0000000000c2'), 'ληγμένο αίτημα κρατά στοιχεία επικοινωνίας');
 select pg_temp.check_that(exists (select 1 from public.job_request_contacts where request_id = 'aaaaaaaa-0000-4000-8000-000000000001'), 'το καθάρισμα έσβησε ζωντανά στοιχεία');
 
@@ -219,10 +259,45 @@ select pg_temp.check_that(exists (select 1 from public.job_request_contacts wher
 select pg_temp.as_user('c2');
 set local role authenticated;
 select public.job_pick('bbbbbbbb-0000-4000-8000-000000000001', (select id from public.job_replies where request_id = 'bbbbbbbb-0000-4000-8000-000000000001'));
+select public.job_pick('bbbbbbbb-0000-4000-8000-000000000002', (select id from public.job_replies where request_id = 'bbbbbbbb-0000-4000-8000-000000000002'));
 reset role;
+select pg_temp.as_user('f3');
+set local role authenticated;
+select pg_temp.check_that(public.job_send_quote(('bbbbbbbb-0000-4000-8000-00000000000' || n)::uuid, 'f3q', 100, 0, '[]') = 1, 'πρώτη προσφορά του f3') from generate_series(1, 2) n;
+reset role;
+-- Κλείσιμο από τον πελάτη μετά την επιλογή: φεύγουν προσφορά και στοιχεία
+select pg_temp.as_user('c2');
+set local role authenticated;
+select public.job_close('bbbbbbbb-0000-4000-8000-000000000002');
+reset role;
+select pg_temp.check_that(not exists (select 1 from public.job_quotes where request_id = 'bbbbbbbb-0000-4000-8000-000000000002')
+  and (select status = 'closed' from public.job_requests where id = 'bbbbbbbb-0000-4000-8000-000000000002'), 'το κλείσιμο άφησε την προσφορά');
+update public.job_requests set expires_at = now() - interval '1 day' where id = 'bbbbbbbb-0000-4000-8000-000000000001';
 delete from auth.users where id = '00000000-0000-4000-8000-0000000000f3';
-select pg_temp.check_that((select status = 'open' and picked_reply is null from public.job_requests where id = 'bbbbbbbb-0000-4000-8000-000000000001'), 'έφυγε ο τεχνικός και το αίτημα έμεινε κλειδωμένο');
+select pg_temp.check_that((select status = 'open' and picked_reply is null and expires_at > now() + interval '6 days' from public.job_requests where id = 'bbbbbbbb-0000-4000-8000-000000000001'), 'έφυγε ο τεχνικός και το αίτημα έμεινε κλειδωμένο');
 select pg_temp.check_that(not exists (select 1 from public.job_replies where name = 'Τρίτος'), 'έμειναν απαντήσεις σβησμένου τεχνικού');
+select pg_temp.check_that(not exists (select 1 from public.job_quotes where quote_id = 'f3q'), 'έμεινε προσφορά σβησμένου τεχνικού');
+-- Ο επόμενος τεχνικός στο ίδιο αίτημα: η αρίθμηση συνεχίζει, παλιά οθόνη δεν αποδέχεται άλλη προσφορά
+select pg_temp.as_user('f2');
+set local role authenticated;
+select public.job_reply('bbbbbbbb-0000-4000-8000-000000000001', 'Τεχνικός Δύο', 'αύριο', '', '');
+reset role;
+select pg_temp.as_user('c2');
+set local role authenticated;
+select public.job_pick('bbbbbbbb-0000-4000-8000-000000000001', (select id from public.job_replies where request_id = 'bbbbbbbb-0000-4000-8000-000000000001'));
+reset role;
+select pg_temp.as_user('f2');
+set local role authenticated;
+select pg_temp.check_that(public.job_send_quote('bbbbbbbb-0000-4000-8000-000000000001', 'f2q', 999900, 0, '[]') = 2, 'η αρίθμηση ξεκίνησε από την αρχή');
+reset role;
+select pg_temp.as_user('c2');
+set local role authenticated;
+select pg_temp.refused($s$select public.job_accept('bbbbbbbb-0000-4000-8000-000000000001', 1)$s$, 'job_quote_changed');
+reset role;
+-- Έφυγε ο τεχνικός μιας κλεισμένης δουλειάς: μένει κλειστή, χωρίς στοιχεία του πελάτη
+delete from auth.users where id = '00000000-0000-4000-8000-0000000000f1';
+select pg_temp.check_that((select status = 'closed' from public.job_requests where id = 'aaaaaaaa-0000-4000-8000-000000000001')
+  and not exists (select 1 from public.job_request_contacts where request_id = 'aaaaaaaa-0000-4000-8000-000000000001'), 'έφυγε ο τεχνικός κλεισμένης δουλειάς και έμειναν στοιχεία');
 -- Με τη σειρά του delete-account, ως service_role
 set local role service_role;
 delete from public.job_quotes where user_id = '00000000-0000-4000-8000-0000000000c1';
@@ -238,6 +313,9 @@ select pg_temp.check_that(not exists (select 1 from public.job_requests where us
 select pg_temp.check_that((select count(*) = 5 and bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relname like 'job\_%'), 'πίνακας χωρίς RLS');
 select pg_temp.check_that(not exists (select 1 from information_schema.column_privileges where table_schema = 'public' and table_name like 'job\_%'
   and (grantee in ('anon', 'PUBLIC') or (grantee = 'authenticated' and (privilege_type <> 'SELECT' or (column_name = 'user_id' and table_name <> 'job_testers'))))), 'παραπάνω δικαιώματα');
+
+select pg_temp.check_that((select count(*) = 10 and bool_and(privilege_type in ('SELECT', 'DELETE')) from information_schema.role_table_grants
+  where table_schema = 'public' and table_name like 'job\_%' and grantee = 'service_role'), 'το service_role έχει άλλα δικαιώματα');
 
 select 'JOB REQUESTS RLS OK' as result;
 rollback;

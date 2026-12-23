@@ -317,5 +317,10 @@ select pg_temp.check_that(not exists (select 1 from information_schema.column_pr
 select pg_temp.check_that((select count(*) = 10 and bool_and(privilege_type in ('SELECT', 'DELETE')) from information_schema.role_table_grants
   where table_schema = 'public' and table_name like 'job\_%' and grantee = 'service_role'), 'το service_role έχει άλλα δικαιώματα');
 
+select pg_temp.check_that(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('job_reply_gone', 'purge_job_requests', 'job_caller', 'job_texts')
+  and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'))), 'εσωτερική συνάρτηση ανοιχτή στην εφαρμογή');
+select pg_temp.check_that((select count(*) = 2 from pg_attribute where attrelid = 'public.job_request_contacts'::regclass and attname in ('name', 'phone') and attstattarget = 0), 'στατιστικά στα στοιχεία επικοινωνίας');
+select pg_temp.check_that(not exists (select 1 from public.job_quotes q where not exists (select 1 from public.job_replies y where y.id = q.reply_id)), 'προσφορά χωρίς απάντηση');
+
 select 'JOB REQUESTS RLS OK' as result;
 rollback;

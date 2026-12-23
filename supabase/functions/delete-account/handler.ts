@@ -125,7 +125,9 @@ export async function handle(req: Request, admin: Admin, allowed: string[] = ALL
     // στο σχήμα να μην αφήσει ποτέ στοιχεία πελατών. Αν ο πίνακας δεν υπάρχει ακόμα (η migration δεν έτρεξε), συνεχίζει.
     // Το ίδιο για τις ρυθμίσεις και τη μνήμη του (user_settings: ΦΠΑ, μνήμη τιμών, αναλύσεις ανά προσφορά).
     for (const table of USER_TABLES) {
-      const { error: qError } = await admin.from(table).delete().eq('user_id', uid);
+      let { error: qError } = await admin.from(table).delete().eq('user_id', uid);
+      // Δύο άνθρωποι σβήνουν την ίδια στιγμή απαντήσεις στα ίδια αιτήματα: η βάση σταματά τον έναν (40P01). Ξανά, έως 3 φορές.
+      for (let i = 0; i < 2 && String(qError?.code ?? '') === '40P01'; i++) ({ error: qError } = await admin.from(table).delete().eq('user_id', uid));
       if (qError && !NO_TABLE.includes(String(qError.code ?? ''))) throw new Error(`${table}_failed`);
     }
     // Οι τιμές από τεχνικούς δεν συνδέονται με τον λογαριασμό (μόνο ψευδώνυμο): σβήνονται ΠΡΙΝ φύγει το uid.

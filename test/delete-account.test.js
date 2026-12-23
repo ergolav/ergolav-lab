@@ -67,6 +67,17 @@ test('προσφορές που δεν σβήνονται → 500 και ο λο
   }
 });
 
+test('deadlock στις απαντήσεις (40P01): ξαναδοκιμάζει· αν επιμένει → 500 και ο λογαριασμός μένει', async () => {
+  for(const [times, status] of [[1, 200], [2, 200], [3, 500]]){
+    const admin = fakeAdmin(), from = admin.from;
+    let n = 0;
+    admin.from = table => table === 'job_replies' ? {delete: () => ({eq: async () => ({error: n++ < times ? {code: '40P01'} : null})})} : from(table);
+    const res = await handleAt(req({headers: {Authorization: `Bearer ${FRESH}`}}), admin);
+    assert.equal(res.status, status, String(times));
+    assert.deepEqual(admin.log.deleted, status === 200 ? [A] : []);
+  }
+});
+
 test('χωρίς JWT ή με άκυρο JWT: 401, τίποτα δεν σβήνεται', async () => {
   for(const headers of [{}, {Authorization: 'Bearer'}, {Authorization: 'Bearer bogus-token'}]){
     const admin = fakeAdmin();

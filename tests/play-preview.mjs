@@ -28,7 +28,7 @@ async function open(dir, query, user, width, height, colorScheme, seed = {}){
     if(url.origin !== 'http://localhost:8710') return route.fulfill({status: 503, headers: {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'}, contentType: 'application/json', body: '{}'});
     const f = path.join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname);
     if(!f.startsWith(out + path.sep) || !fs.existsSync(f)) return route.abort();
-    if(f.endsWith('config.js')) return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', "TEAM_EMAIL_HASHES = ['" + hash + "',")});
+    if(f.endsWith('config.js')) return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', "TEAM_EMAIL_HASHES = ['" + hash + "',").replace('REQUESTS_ENABLED: true', 'REQUESTS_ENABLED: false')});      // η προεπισκόπηση χωρίς βάση
     return route.fulfill({path: f});
   });
   await p.addInitScript(({ref, user, seed}) => {

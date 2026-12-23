@@ -65,7 +65,7 @@ let roles, club;
 const PILOT = TEAM && (PLAY || pilotFor(TEAM, location.search));
 const INTRO = introFor(authGate().locked, location.search);
 const playModule = PLAY || INTRO ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
-let play = null;
+let play = null, playHome = null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
   import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),
@@ -1767,7 +1767,7 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) playModule.mountPlay({type, choose: () => play.choose()});
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), trade: () => PROFILE?.trade || ''});
 }
 if(PLAY || INTRO){
   for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
@@ -1791,8 +1791,8 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
-  if(play && cur === 's-wait' && play.findBack()) return;
-  if(play && ['s-wait', 's-welcome'].includes(cur)) return play.choose();
+  if(playHome && cur === 's-ads') return playHome.adsBack();
+  if(play && ['s-wait', 's-welcome'].includes(cur)) return play.back(cur);
   if(contactEnabled && cur === 's-contact') return toStart();
   if(vision.club && cur === 's-club') return toStart();
   if(vision.network && cur === 's-network') return toStart();

@@ -859,6 +859,28 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
 .play #playClient summary::after{content:'';width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-3px,-3px)}
 .play #playClient[open] summary::after{transform:rotate(-135deg) translate(-3px,-3px)}
 .play #playClient[open]{padding-bottom:16px}
+.play #adsOpen{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 4px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--ok) 45%,var(--paper));border-radius:16px;background:color-mix(in srgb,var(--ok) 12%,var(--paper));color:var(--ink);font:inherit;text-align:left}
+.play #adsOpen b{display:block;font-size:17px}
+.play #adsOpen small{display:block;margin-top:2px;font-size:13px;color:var(--dim)}
+.play #adsOpen i{font-style:normal;font-size:30px;line-height:1;color:var(--ok)}
+.play :is(#s-ads,#s-wait) h1:focus{outline:none}
+.play main:has(> #s-ads.on) ~ .disclaimer{display:none}
+.play #s-ads{overflow-wrap:anywhere}
+.play #s-ads h1{font-size:28px;line-height:1.2}
+.play .pj-filter{margin:18px 0}
+.play .pj-text{margin:0 0 12px;line-height:1.45}
+.play .fd-card .fd-who{margin:12px 0}
+.play .pj-meta{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 14px;font-size:14px}
+.play .pj-meta span{padding:4px 11px;border-radius:9px;background:var(--bg)}
+.play .pj-meta .hot{background:var(--warn-soft);color:var(--warn);font-weight:600}
+.play :is(.pj-ok,.pj-wait){display:block;margin-bottom:12px;color:var(--ok)}
+.play .pj-wait{color:var(--pen)}
+.play #s-ads .fd-tag{display:inline-block;padding:3px 10px;border-radius:9px;background:var(--warn-soft);color:var(--warn);font-weight:600;font-size:13px}
+.play #s-ads>.fd-tag{margin:10px 0 14px}
+.play .pj-one>div{display:block}
+.play .pj-form .field{margin-top:12px}
+.play #s-ads .card p{margin:8px 0 12px;line-height:1.45}
+.play .fd-see{margin-bottom:10px}
 /* «Ψάχνω τεχνικό» (src/play-find.js) */
 .play #s-wait{overflow-wrap:anywhere}
 .play #s-wait h1{font-size:28px;line-height:1.2;margin:14px 0 18px}

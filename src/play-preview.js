@@ -2,6 +2,7 @@
 // αλλάζει μόνο κείμενα, σειρά και εμφάνιση. Καμία κλήση στο δίκτυο και καμία νέα αποθήκευση, εκτός από το «το είδα»
 // του καλωσορίσματος στην καρτέλα (sessionStorage).
 import { mountFind } from './play-find.js';
+import { mountJobsNear, keepRequest } from './play-jobs.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };
@@ -14,15 +15,15 @@ const steps = [
 ];
 
 const $ = id => document.getElementById(id);
+function screen(id, html){
+  const el = document.createElement('section');
+  el.id = id; el.className = 'screen'; el.innerHTML = html;
+  document.querySelector('main').append(el);
+  return el;
+}
 
 /** Οι οθόνες πριν από οτιδήποτε άλλο: δουλεύουν και χωρίς λογαριασμό. */
 export function mountIntro({show, cta, begin}){
-  const screen = (id, html) => {
-    const el = document.createElement('section');
-    el.id = id; el.className = 'screen'; el.innerHTML = html;
-    document.querySelector('main').append(el);
-    return el;
-  };
   document.documentElement.classList.add('play');
   $('demoBar').textContent = 'Προεπισκόπηση';
 
@@ -49,17 +50,18 @@ export function mountIntro({show, cta, begin}){
   welcome.querySelector('#playBegin').onclick = () => { remember(); begin(); };
 
   const wait = screen('s-wait', '');
-  const find = mountFind(wait);
+  const find = mountFind(wait, {onDone: keepRequest, seeTech: () => roles.querySelector('#playTech').click()});
 
   return {
     pending: () => !seen(),
     choose,
-    findBack: () => find.back()
+    /** «Πίσω» στις οθόνες της προεπισκόπησης. */
+    back(id){ if(id !== 's-wait' || !find.back()) choose(); }
   };
 }
 
 /** Η αρχική του τεχνικού. */
-export function mountPlay({type, choose}){
+export function mountPlay({type, choose, show, cta, home, trade}){
   // Αρχική: πρώτα η νέα προσφορά με μεγάλο μικρόφωνο, μετά τα υπόλοιπα.
   const start = $('s-start');
   start.querySelector('h1').textContent = 'Τι δουλειά έχεις;';
@@ -88,4 +90,13 @@ export function mountPlay({type, choose}){
   find.textContent = 'Αλλαγή: τεχνικός ή ψάχνω τεχνικό';
   find.onclick = choose;
   start.append(find);
+
+  // Τα αιτήματα από το «Ψάχνω τεχνικό», στην αρχική του τεχνικού.
+  const jobs = mountJobsNear(screen('s-ads', ''), {trade, quote: a => { home(); $('client').value = a.area; $('client').dispatchEvent(new Event('input', {bubbles: true})); }});
+  const near = document.createElement('button');
+  near.type = 'button'; near.id = 'adsOpen';
+  near.innerHTML = '<span><b>Δουλειές κοντά σου</b><small>Δες ποιοι ψάχνουν τεχνικό τώρα</small></span><i aria-hidden="true">›</i>';
+  near.onclick = () => { show('s-ads', 'Δουλειές'); cta(null); jobs.open(); };
+  start.querySelector('.lede').after(near);
+  return {adsBack(){ if(!jobs.back()) home(); }};
 }

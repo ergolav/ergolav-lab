@@ -1,8 +1,8 @@
-// «Ψάχνω τεχνικό» στην προεπισκόπηση της δημόσιας έκδοσης: αίτημα σε βήματα. Οι απαντήσεις μένουν ΜΟΝΟ στη μνήμη της
-// σελίδας. Τίποτα δεν αποθηκεύεται ή στέλνεται, και το λέει η οθόνη.
+// «Ψάχνω τεχνικό» στην προεπισκόπηση της δημόσιας έκδοσης: αίτημα σε βήματα. Οι απαντήσεις μένουν στη μνήμη της
+// σελίδας· το αίτημα χωρίς στοιχεία επικοινωνίας μένει στην καρτέλα (src/play-jobs.js). Τίποτα δεν στέλνεται, και το λέει η οθόνη.
 import { esc } from './html.js';
 
-const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 // [όνομα, εικονίδιο, συχνές δουλειές]
 export const TRADES = [
   ['Υδραυλικός', '<path d="M4 9h9a4 4 0 0 1 4 4v1M4 5v8M10 9V5M7 5h6M14 14h6v2h-6zM17 19v2"/>', ['Διαρροή', 'Βουλωμένη αποχέτευση', 'Αλλαγή μπαταρίας', 'Λεκάνη ή καζανάκι', 'Θερμοσίφωνας', 'Νέο μπάνιο']],
@@ -52,7 +52,7 @@ export function summary(d, photos = 0){
   ];
 }
 
-export function mountFind(root){
+export function mountFind(root, {onDone = () => {}, seeTech = null} = {}){
   let d = blank(), step = 0, photos = [], done = false;
   const drop = () => { photos.forEach(p => URL.revokeObjectURL(p)); photos = []; };
   const chips = (key, list, many = false) => `<div class="fd-chips" role="group">${list.map(v =>
@@ -85,14 +85,14 @@ export function mountFind(root){
     <article class="fd-card"><small class="fd-tag">Παράδειγμα, όχι πραγματικός τεχνικός</small>
       <div class="fd-who"><span aria-hidden="true">${icon(trade()?.[1] || '')}</span><div><b>Όνομα τεχνικού</b><p>${esc(d.trade)} · ${esc(d.area.trim())}</p></div></div>
       <ul><li>Πότε μπορεί να έρθει</li><li>Τιμή ή εύρος τιμής</li><li>Χρόνια εμπειρίας και άδεια</li><li>Αξιολογήσεις από πελάτες</li><li>Φωτογραφίες από δουλειές του</li></ul></article>
-    <button type="button" class="ghost wide" data-new>Νέο αίτημα</button>`;
+    ${seeTech ? '<button type="button" class="primary fd-see" data-tech>Δες το όπως ο τεχνικός</button>' : ''}<button type="button" class="ghost wide" data-new>Νέο αίτημα</button>`;
 
   function render(focus = true){
     if(done) root.innerHTML = doneView();
     else root.innerHTML = `<div class="fd-top"><div class="fd-bar" role="progressbar" aria-label="Βήμα" aria-valuemin="1" aria-valuemax="${TITLES.length}" aria-valuenow="${step + 1}"><i style="width:${(step + 1) / TITLES.length * 100}%"></i></div><small>Βήμα ${step + 1} από ${TITLES.length}</small></div>
       <h1 tabindex="-1">${TITLES[step]}</h1><div class="fd-body">${views[step]()}</div>
       <div class="fd-next"><p role="alert"></p>${step ? `<button type="button" class="primary" data-next>${step === 5 ? 'Στείλε το αίτημα' : step === 4 ? 'Δες τη σύνοψη' : 'Συνέχεια'}</button>` : ''}</div>`;
-    root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν αποθηκεύεται και δεν στέλνεται τίποτα.</p>');
+    root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν στέλνεται τίποτα. Το αίτημα μένει μόνο σε αυτή την καρτέλα, χωρίς όνομα και τηλέφωνο.</p>');
     if(focus){ window.scrollTo({top: 0}); root.querySelector('h1').focus({preventScroll: true}); }
   }
   const go = n => { step = n; render(); };
@@ -111,11 +111,12 @@ export function mountFind(root){
     }
     if(s.del){ const [p] = photos.splice(+s.del, 1); URL.revokeObjectURL(p); return render(false); }
     if(s.go) return go(+s.go);
+    if('tech' in s) return seeTech();
     if('new' in s){ drop(); d = blank(); done = false; return go(0); }
     if('next' in s){
       const m = missing(step, d);
       if(m){ root.querySelector('[role=alert]').textContent = m; return; }
-      if(step === 5){ done = true; return render(); }
+      if(step === 5){ done = true; onDone(d); return render(); }
       go(step + 1);
     }
   });

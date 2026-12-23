@@ -54,6 +54,14 @@ const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
 // άνοιγμα από την αποθηκευμένη συνεδρία· στη σύνδεση/αποσύνδεση η σελίδα ξαναφορτώνει. Στο /app/ πάντα false.
 const pilotOwner = CONFIG.INTERNAL_BUILD === true && storedSession()?.user;
 const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.user?.email);
+// Αιτήματα με τη βάση (REQUESTS_ENABLED). Στο /max/ ισχύει και πριν από τη σύνδεση, που δεν ξέρουμε ακόμα αν είναι της ομάδας.
+const LIVE = CONFIG.INTERNAL_BUILD === true && (CONFIG.REQUESTS_ENABLED === true || CONFIG.MAX_FLAGS.REQUESTS_ENABLED === true);
+if(LIVE && !/[?&]preview=/.test(location.search)) try {
+  // Γύρισε από το Google χωρίς το ?preview: συνεχίζει εκεί που ήταν. Αλλιώς, κανένα αίτημα που περιμένει σύνδεση δεν μένει εδώ.
+  const at = +sessionStorage.getItem('ergolav.play.return');
+  if(at && Date.now() - at < 30 * 60e3) window.history.replaceState(window.history.state, '', location.pathname + '?preview=play' + location.search.replace(/^\?/, '&') + location.hash);
+  else sessionStorage.removeItem('ergolav.play.draft');
+} catch { /* ιδιωτική περιήγηση */ }
 const vision = visionFor(TEAM, location.search);
 const roleModule = vision.roles ? await import('./max-roles.js' + new URL(import.meta.url).search) : null;
 const networkModule = vision.network ? await import('./max-network-ui.js' + new URL(import.meta.url).search) : null;
@@ -67,7 +75,14 @@ const INTRO = introFor(authGate().locked, location.search);
 const playModule = PLAY || INTRO ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
 playModule?.dropUnowned();      // αντιγραμμένη ή επαναφερμένη καρτέλα: αίτημα χωρίς λογαριασμό δεν το παίρνει κανείς
 playModule?.ownTab(storedSession()?.user?.id);      // άλλος λογαριασμός στην ίδια καρτέλα: τίποτα από τον προηγούμενο
+if(LIVE) try { sessionStorage.removeItem('ergolav.play.return'); } catch { /* τίποτα */ }
 let play = null, playHome = null;
+// Ο λογαριασμός φορτώνει λίγο μετά τη σελίδα: περιμένουμε, αντί να πούμε «χωρίς σύνδεση».
+const live = LIVE ? playModule?.createLive({getDb: async () => {
+  if(!online()) await probe();      // απέτυχε πριν λίγο: πρώτα κοιτά αν γύρισε το σήμα, ώστε το «Δοκίμασε ξανά» να δοκιμάζει
+  for(let i = 0; i < 40 && online(); i++){ const db = await authUi?.db?.(); if(db) return db; await new Promise(r => setTimeout(r, 250)); }
+  return null;
+}}) ?? null : null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
   import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),
@@ -1027,7 +1042,7 @@ function buildPdf(){
   // Καρτέλα πελάτη: ο πελάτης της προσφοράς (νέος, αν δεν υπάρχει) και τα στοιχεία του μπαίνουν στην προσφορά.
   SHOWN = {...quoteData(), ...(clientsUi?.commit() ?? {})};
   SHOWN.unsaved = !saveQuote(SHOWN);
-  playHome?.quoted();
+  playHome?.quoted(SHOWN);
   if(!SHOWN.unsaved) quoteSync?.changed(quoteId);   // ανεβαίνει στον λογαριασμό στο παρασκήνιο
   if(!SHOWN.unsaved) askPersist();           // μία φορά: «μη σβήνεις τα δεδομένα» (docs/offline.md)
   show('s-pdf','Προεπισκόπηση');
@@ -1046,6 +1061,7 @@ function openSaved(key){
   installationPanel?.reset();
   analysisPanel?.reset();
   SHOWN = {...q, fromHistory: true};
+  playHome?.shown?.(SHOWN);
   show('s-pdf', `Προσφορά ${q.no}`);
   pdfMode(true);
   renderPdf(SHOWN);
@@ -1649,8 +1665,18 @@ function teamRecheck(){
 // Ο συνδεδεμένος: από τη βιβλιοθήκη, ή (στο άνοιγμα, πριν φορτώσει) από την αποθηκευμένη συνεδρία. Όσες προσφορές δεν
 // ανήκουν σε κανέναν (πριν από τους λογαριασμούς) τις παίρνει ο πρώτος που συνδέεται. Χωρίς λογαριασμό: όλες, όπως πριν.
 // authUi (όχι account): το onLockChange μπορεί να κληθεί μέσα στο mountAccount, πριν οριστεί το account.
+// Αιτήματα με τη βάση: ποιος είναι συνδεδεμένος ΤΩΡΑ σε αυτή τη συσκευή (και από άλλη καρτέλα). Άλλος από πριν: όλα κρύβονται
+// αμέσως και η σελίδα ξεκινά από την αρχή, ώστε τίποτα του προηγούμενου να μη μείνει στην οθόνη ή στη μνήμη.
+function liveViewer(){
+  if(!live) return null;
+  const me = storedSession()?.user?.id ?? null, before = live.user();
+  if(live.setUser(me)) playModule.claimDraft(me);
+  if(before && before !== me){ document.body.hidden = true; location.reload(); }
+  return document.hidden || document.body.hidden ? null : me;
+}
 function viewerChanged(){
   playModule?.ownTab(authUi?.userId?.() ?? storedSession()?.user?.id);
+  liveViewer();
   sends?.reset();
   jobs?.reset();
   if(!authUi?.enabled) return;
@@ -1771,11 +1797,17 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), accept: id => updateQuote(id, {status: 'won'}), eur, newClient: () => clientsUi?.fromRequest()});
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), accept: id => updateQuote(id, {status: 'won'}), eur, live,
+    markSent: id => { if(getQuote(id)?.status === 'draft' && updateQuote(id, {status: 'sent'}) && SHOWN?.id === id) SHOWN.status = 'sent'; },
+    newClient: () => {
+      // Με τη βάση, νέα προσφορά: ποτέ πάνω σε αυτήν που είναι ανοιχτή. false = ο τεχνικός δεν θέλει να χάσει μια μη αποθηκευμένη.
+      if(live){ if(!leaveOk()) return false; leaving = false; quoteNo = null; quoteId = null; SHOWN = null; }
+      clientsUi?.fromRequest();
+    }});
 }
 if(PLAY || INTRO){
   for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
-  play = playModule.mountIntro({show, cta, eur, begin: () => {
+  play = playModule.mountIntro({show, cta, eur, live, login: () => $('tabUp').click(), begin: () => {
     if(authLocked) return $('tabUp').click();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
     PROFILE ? toStart() : openProfile(null);
   }});
@@ -1876,7 +1908,8 @@ if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotO
   document.addEventListener('visibilitychange',checkOwner);
 }
 // Επιστροφή από Google ή σύνδεσμο email (?code, ?error): η σύνδεση συνεχίζει χωρίς να ξαναρωτήσουμε.
-if(play && !draft && (authLocked ? !/[?&](code|error)=/.test(location.search) : play.pending())) play.choose();
+if(play && !draft && !authLocked && play.resume()) { /* το αίτημα που περίμενε τη σύνδεση */ }
+else if(play && !draft && (authLocked ? !/[?&](code|error)=/.test(location.search) : play.pending())) play.choose();
 if(draft){
   $('client').value = draft.client;
   if(draft.screen === 's-lines') buildLines(draft.text);
@@ -1895,3 +1928,11 @@ function fresh(){ if(leaveOk()) location.reload(); }
 window.addEventListener('beforeunload', e => { if(atRisk() && !leaving){ e.preventDefault(); e.returnValue = ''; } });
 // Συνδεδεμένος από πριν (πριν υπάρξει η οδηγία): μία φορά και σε αυτόν, στο Safari του iPhone.
 if(!authLocked && account.enabled && authGate().required) offlineUi.iosHint();
+// Αιτήματα με τη βάση: στο άνοιγμα, όταν η σελίδα ξαναγίνεται ορατή, και κάθε 10″ όσο είναι ανοιχτή η σχετική οθόνη.
+if(live){
+  const on = () => document.querySelector('.screen.on')?.id;
+  void live.refresh();
+  document.addEventListener('visibilitychange', () => { if(liveViewer()) void live.refresh(); });
+  window.addEventListener('storage', liveViewer);
+  setInterval(() => { if(liveViewer() && (on() === 's-ads' || (on() === 's-wait' && play.polling()))) void live.refresh(); }, 10000);
+}

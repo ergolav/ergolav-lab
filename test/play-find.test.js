@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TRADES, blank, missing, summary} from '../src/play-find.js';
-import {tradeOf, SAMPLES} from '../src/play-jobs.js';
-import {keepRequest, readRequest, setReply, setPicked, contactIfPicked, syncQuote, acceptQuote, receive, link, onRequest, clearRequest, ownTab, dropUnowned} from '../src/play-request.js';
+import {TRADES, blank, missing, summary, hasPhone} from '../src/play-find.js';
+import {tradeOf, SAMPLES, ago} from '../src/play-jobs.js';
+import {keepRequest, readRequest, setReply, setPicked, contactIfPicked, syncQuote, acceptQuote, onRequest, clearRequest, ownTab, dropUnowned, createLive, jobError, JOB_MSG, quotePart, sameQuote, saveDraft, readDraft, leaveForGoogle} from '../src/play-request.js';
 
 test('Ψάχνω τεχνικό: κάθε βήμα ζητά μόνο τα απαραίτητα', () => {
   const d = blank();
@@ -40,20 +40,6 @@ test('Δουλειές κοντά σου: ο τεχνικός δεν παίρν�
   assert.ok(SAMPLES.every(s => s.sample && TRADES.some(t => t[0] === s.trade)));
 });
 
-test('Σύνδεση δύο συσκευών: οι αλλαγές φεύγουν μία φορά και ό,τι έρχεται δεν ξαναστέλνεται', () => {
-  const mk = () => { const m = new Map(); return () => ({setItem: (k, v) => m.set(k, v), getItem: k => m.get(k) ?? null, removeItem: k => m.delete(k)}); };
-  const a = mk(), b = mk(), out = [];
-  link({create: (r, c) => out.push(['create', r, c]), patch: p => out.push(['patch', p]), clear: () => out.push(['clear'])});
-  let n = 0; const off = onRequest(() => n++);
-  keepRequest(Object.assign(blank(), {trade: 'Υδραυλικός', name: 'Μαρία', phone: '6900000000'}), a);
-  assert.equal(out.length, 1); assert.doesNotMatch(JSON.stringify(out[0][1]), /Μαρία|690/);
-  receive(out[0][1], null, b); assert.equal(out.length, 1); assert.equal(n, 2);
-  receive(out[0][1], null, b); assert.equal(n, 2, 'ίδιο περιεχόμενο: καμία ειδοποίηση');
-  setReply({name: 'Γ', when: 'αύριο'}, b); assert.deepEqual(Object.keys(out[1][1]), ['reply']);
-  clearRequest(b); assert.equal(out[2][0], 'clear'); assert.equal(readRequest(b), null);
-  off(); link(null);
-});
-
 test('Άλλος λογαριασμός στην ίδια καρτέλα: τίποτα από τον προηγούμενο, ούτε μετά την αποσύνδεση', () => {
   const m = new Map(), store = () => ({setItem: (k, v) => m.set(k, v), getItem: k => m.get(k) ?? null, removeItem: k => m.delete(k)});
   const make = () => { keepRequest(Object.assign(blank(), {trade: 'Υδραυλικός', area: 'Παγκράτι', name: 'Μαρία', phone: '6900000000'}), store); setReply({name: 'Γ', when: 'αύριο'}, store); setPicked('me', store); };
@@ -73,4 +59,57 @@ test('Χαλασμένο αίτημα στην καρτέλα δεν ανοίγ�
   assert.ok(at(ok)); assert.ok(at({...ok, picked: 'ex1'}));
   for(const bad of [{picked: 'me'}, {quote: {total: 1}}, {picked: 'me', reply: {}, quote: {total: 1}}, {picked: 'me', reply: {}, quote: {rows: [], total: null}}, {picked: 'me', reply: {}, quote: {rows: [null], total: 1}}, {jobs: 'x'}])
     assert.equal(at({...ok, ...bad}), null, JSON.stringify(bad));
+});
+
+const mem = () => { const m = new Map(); return Object.assign(() => ({setItem: (k, v) => m.set(k, v), getItem: k => m.get(k) ?? null, removeItem: k => m.delete(k)}), {all: () => JSON.stringify([...m])}); };
+const defer = () => { let ok; const p = new Promise(r => { ok = r; }); return {p, ok}; };
+
+test('Με τη βάση: απάντηση που άργησε και ανήκει σε προηγούμενο λογαριασμό πετιέται', async () => {
+  const first = defer(); let calls = 0, who = 'A';
+  const live = createLive({getDb: async () => ({userId: who, client: {rpc: () => ++calls === 1 ? first.p : Promise.resolve({data: {member: true, mine: [], near: []}})}})});
+  assert.equal(live.setUser('A'), true); assert.equal(live.setUser('A'), false);
+  const slow = live.refresh();
+  await new Promise(r => setTimeout(r, 5));
+  who = 'B'; live.setUser('B');
+  first.ok({data: {member: true, mine: [{id: 'του Α'}], near: []}});
+  await slow; await live.refresh();
+  assert.deepEqual(live.mine(), []);
+  live.setUser(null); assert.equal(live.loaded(), false); assert.deepEqual(live.near(), []);
+});
+
+test('Με τη βάση: επιτυχία μόνο αν το πει η βάση, και τα σφάλματα δεν δείχνουν λεπτομέρειες', async () => {
+  let reply = {data: null};
+  const sent = [], live = createLive({timeoutMs: 20, getDb: async () => ({userId: 'A', client: {rpc: async (fn, a) => { sent.push([fn, a]); return fn === 'job_sync' ? {data: {member: true}} : reply; }}})});
+  live.setUser('A');
+  const d = Object.assign(blank(), {trade: 'Υδραυλικός', area: 'Α', name: ' Μαρία ', phone: '6900000000', ok: true});
+  await live.create('id1', d);
+  assert.deepEqual(Object.keys(sent[0][1].p_request).sort(), ['area', 'budget', 'floor', 'hours', 'jobs', 'offers', 'place', 'text', 'trade', 'want', 'when']);
+  assert.doesNotMatch(JSON.stringify(sent[0][1].p_request), /Μαρία|690/, 'όνομα ή τηλέφωνο στο κομμάτι που βλέπουν όλοι'); assert.equal(sent[0][1].p_name, 'Μαρία');
+  reply = {error: {message: 'job_limit_open'}};
+  await assert.rejects(live.create('id2', d), e => jobError(e) === JOB_MSG.job_limit_open);
+  assert.equal(jobError({message: 'duplicate key (6900000000)'}), JOB_MSG.other); assert.equal(jobError({message: 'TypeError: Failed to fetch'}), JOB_MSG.timeout);
+  const off = createLive({getDb: async () => null}); off.setUser('A');
+  await assert.rejects(off.create('x', d), e => jobError(e) === JOB_MSG.offline); await off.refresh(); assert.equal(off.failed(), 'offline'); assert.equal(off.loaded(), false);
+  const hung = createLive({timeoutMs: 20, getDb: async () => ({userId: 'A', client: {rpc: () => new Promise(() => {})}})}); hung.setUser('A');
+  await assert.rejects(hung.pick('x', 'y'), e => jobError(e) === JOB_MSG.timeout);
+});
+
+test('Πρόχειρο μέχρι τη σύνδεση: το παίρνει ο πρώτος, για μισή ώρα, και κανείς άλλος', () => {
+  const s = mem(), d = Object.assign(blank(), {trade: 'Υδραυλικός', phone: '6900000000'}), t = 1e12;
+  saveDraft('id1', d, '', s, t);
+  assert.equal(readDraft('A', s, t + 1000).id, 'id1'); assert.equal(readDraft('A', s, t + 2000).d.phone, '6900000000', 'χάθηκε στο ξαναφόρτωμα');
+  assert.equal(readDraft('B', s, t + 3000), null); assert.doesNotMatch(s.all(), /690/);
+  saveDraft('id1', d, '', s, t); assert.equal(readDraft('A', s, t + 31 * 60e3), null); assert.doesNotMatch(s.all(), /690/);
+  saveDraft('id1', d, '', s); dropUnowned(s); assert.doesNotMatch(s.all(), /690/, 'έφυγε από τη σελίδα χωρίς σύνδεση');
+  saveDraft('id1', d, '', s); leaveForGoogle(s); dropUnowned(s); assert.match(s.all(), /690/, 'πάει στο Google');
+});
+
+test('Τηλέφωνο στην περιγραφή, «πριν…», και τι φεύγει από την προσφορά', () => {
+  for(const t of ['690 000 0000', 'πάρε 6900000000 τώρα', '+30 690-000-0000', '(210) 000.0000']) assert.ok(hasPhone('', t), t);
+  for(const t of ['μπάνιο 5 τ.μ., 3ος όροφος', '1.000 € έως 2.000 €', '12/12/2026 στις 10']) assert.ok(!hasPhone(t), t);
+  const now = Date.parse('2026-12-23T12:00:00Z'), at = m => new Date(now - m * 60e3).toISOString();
+  assert.deepEqual([0, 1, 12, 60, 180, 1440, 4320].map(m => ago(at(m), now)), ['μόλις τώρα', 'πριν 1 λεπτό', 'πριν 12 λεπτά', 'πριν 1 ώρα', 'πριν 3 ώρες', 'πριν 1 μέρα', 'πριν 3 μέρες']);
+  const q = {id: 'q', client: 'Μαρία', client_phone: '690', sum: {total: 12400.4, lab: null}, rows: [{name: 'Μπαταρία', mat: 2000.6, id: 'mixer'}, {name: 'Χ', mat: null}]};
+  assert.deepEqual(quotePart(q), {id: 'q', total: 12400, lab: 0, rows: [{name: 'Μπαταρία', mat: 2001}, {name: 'Χ', mat: 0}]});
+  assert.ok(sameQuote(q, {...quotePart(q), version: 3, rows: [{mat: 2001, name: 'Μπαταρία'}, {mat: 0, name: 'Χ'}]})); assert.ok(!sameQuote({...q, sum: {total: 1}}, quotePart(q))); assert.ok(!sameQuote(q, null));
 });

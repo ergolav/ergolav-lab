@@ -1,5 +1,7 @@
-// Το αίτημα της προεπισκόπησης, κοινό για τις δύο πλευρές. Στην εφαρμογή μένει ΜΟΝΟ στην καρτέλα (sessionStorage), καμία
-// κλήση στο δίκτυο. Τα στοιχεία επικοινωνίας είναι σε χωριστό κλειδί: ο τεχνικός τα διαβάζει μόνο με το contactIfPicked.
+// Το αίτημα, κοινό για τις δύο πλευρές. Δύο τρόποι:
+// - REQUESTS_ENABLED κλειστό: μένει ΜΟΝΟ στην καρτέλα (sessionStorage), καμία κλήση στο δίκτυο.
+// - ανοιχτό: createLive() πιο κάτω· πολλά αιτήματα και πολλές απαντήσεις, από τη βάση, για κάθε συσκευή.
+// Τα στοιχεία επικοινωνίας είναι σε χωριστό κλειδί: ο τεχνικός τα διαβάζει μόνο με το contactIfPicked.
 const REQ = 'ergolav.play.request', CON = 'ergolav.play.contact', OWNER = 'ergolav.play.owner';
 const PUBLIC = ['trade', 'jobs', 'text', 'area', 'place', 'floor', 'when', 'hours', 'want', 'budget', 'offers'];
 const tab = () => sessionStorage;
@@ -10,17 +12,6 @@ const subs = new Set();
 /** f() σε κάθε αλλαγή του αιτήματος, από όποια πλευρά. */
 export const onRequest = f => { subs.add(f); return () => subs.delete(f); };
 const emit = () => { for(const f of subs) f(); };
-// Σύνδεση με άλλη συσκευή, αν υπάρξει: {create(req, contact), patch(αλλαγές), clear()}. Στην εφαρμογή δεν υπάρχει καμία.
-let remote = null;
-export const link = r => { remote = r; };
-/** Ήρθε από την άλλη συσκευή. null = το αίτημα έσβησε. */
-export function receive(req, contact = null, store = tab){
-  const same = JSON.stringify(readRequest(store)) === JSON.stringify(req) && (!contact || !!read(CON, store));
-  if(same) return;
-  if(req) write(REQ, req, store); else wipe(store);
-  if(contact) write(CON, contact, store);
-  emit();
-}
 /** Το αίτημα ανήκει στον λογαριασμό που το είδε. Αποσύνδεση ή άλλος λογαριασμός στην ίδια καρτέλα: σβήνει, μαζί με τα στοιχεία
  *  του πελάτη. Ό,τι γράφτηκε ΠΡΙΝ από τη σύνδεση το παίρνει ο πρώτος που συνδέεται. Καλείται πριν διαβάσει οποιαδήποτε οθόνη. */
 export function ownTab(uid, store = tab){
@@ -31,11 +22,13 @@ export function ownTab(uid, store = tab){
 }
 /** Φεύγει από τη σελίδα χωρίς να έχει συνδεθεί: αίτημα χωρίς λογαριασμό δεν περιμένει στην καρτέλα τον επόμενο που θα συνδεθεί.
  *  Στη σύνδεση το ownTab έχει ήδη γράψει τον λογαριασμό πριν από το ξαναφόρτωμα, άρα τότε δεν χάνεται. */
-export function dropUnowned(store = tab){ try { if(!store().getItem(OWNER)) wipe(store); } catch { /* τίποτα */ } }
+export function dropUnowned(store = tab){
+  try { if(!store().getItem(OWNER)) wipe(store); } catch { /* τίποτα */ }
+  if(!read(DRAFT, store)?.uid && !leftForGoogle(store)) dropDraft(store);
+}
 function wipe(store){ try { store().removeItem(REQ); store().removeItem(CON); } catch { /* τίποτα */ } }
 function patch(change, store){
   if(!write(REQ, {...readRequest(store), ...change}, store)) return false;
-  remote?.patch(change);
   emit();
   return true;
 }
@@ -46,7 +39,6 @@ export function keepRequest(d, store = tab){
   const contact = {name: d.name.trim(), phone: d.phone.trim(), contact: d.contact};
   const req = {...publicPart(d), reply: null, picked: '', quote: null, at: Date.now()};
   if(!write(CON, contact, store) || !write(REQ, req, store)) return false;
-  remote?.create(req, contact);
   emit();
   return true;
 }
@@ -61,7 +53,7 @@ export function setReply(reply, store = tab){ const d = readRequest(store); retu
 /** Ο πελάτης διαλέγει: 'me' ο τεχνικός που απάντησε, αλλιώς παράδειγμα. */
 export function setPicked(who, store = tab){ const d = readRequest(store); return !!d && (who !== 'me' || !!d.reply) && patch({picked: who, pickedAt: Date.now()}, store); }
 export const contactIfPicked = (store = tab) => readRequest(store)?.picked === 'me' ? read(CON, store) : null;
-export function clearRequest(store = tab){ wipe(store); remote?.clear(); emit(); }
+export function clearRequest(store = tab){ wipe(store); emit(); }
 
 /** Πλευρά του τεχνικού: η προσφορά που έγραψε για αυτόν τον πελάτη, αφού τον διάλεξε, μπαίνει στο αίτημα. */
 export function syncQuote(quotes, store = tab){
@@ -73,3 +65,114 @@ export function syncQuote(quotes, store = tab){
 }
 /** Πλευρά του πελάτη. */
 export function acceptQuote(store = tab){ const d = readRequest(store); return !!d?.quote && patch({quote: {...d.quote, status: 'won'}}, store); }
+
+// ══ Σύνδεση με τη βάση (REQUESTS_ENABLED, migration 20261223000000_job_requests) ══
+// Ό,τι ήρθε από τη βάση μένει στη μνήμη της σελίδας, ποτέ στη συσκευή. Ποιος βλέπει τι το αποφασίζει η βάση (RLS).
+export const JOB_MSG = {
+  offline: 'Δεν υπάρχει σύνδεση. Δεν στάλθηκε τίποτα.',
+  timeout: 'Δεν πήραμε απάντηση. Δεν ξέρουμε αν στάλθηκε. Δοκίμασε ξανά, δεν θα σταλεί δύο φορές.',
+  job_not_member: 'Ο λογαριασμός σου δεν συμμετέχει ακόμα στη δοκιμή.',
+  job_limit_open: 'Έχεις ήδη 3 ανοιχτά αιτήματα. Κλείσε ένα για να στείλεις νέο.',
+  job_limit_day: 'Έφτασες το όριο για σήμερα. Δοκίμασε ξανά αύριο.',
+  job_not_open: 'Η δουλειά δεν είναι πια διαθέσιμη.',
+  job_taken: 'Έχεις ήδη διαλέξει τεχνικό.',
+  job_already_replied: 'Έχεις ήδη απαντήσει σε αυτό το αίτημα.',
+  job_quote_changed: 'Η προσφορά άλλαξε. Δες την ξανά πριν την αποδεχτείς.',
+  job_quote_locked: 'Η προσφορά έχει ήδη κλείσει και δεν αλλάζει.',
+  job_invalid: 'Κάτι δεν είναι σωστό στα στοιχεία. Έλεγξέ τα και δοκίμασε ξανά.',
+  other: 'Κάτι πήγε στραβά. Δεν στάλθηκε. Δοκίμασε ξανά.'
+};
+/** Σφάλμα → μήνυμα. Ποτέ το κείμενο του σφάλματος. */
+export function jobError(e){
+  const m = String(e?.message || '');
+  if(JOB_MSG[m]) return JOB_MSG[m];
+  if(m === 'job_not_yours' || m === 'job_own') return JOB_MSG.job_not_open;
+  return e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(m) ? JOB_MSG.timeout : JOB_MSG.other;
+}
+const RPC_TIMEOUT_MS = 15000;
+
+/**
+ * getDb(): {client, userId} ή null χωρίς σήμα (src/account.js). Μία πηγή για όλες τις οθόνες· οι οθόνες ακούν με onRequest.
+ * Κάθε απάντηση που άργησε και ανήκει σε προηγούμενο λογαριασμό, ή ξεκίνησε πριν από μια αλλαγή, πετιέται.
+ */
+export function createLive({getDb, timeoutMs = RPC_TIMEOUT_MS}){
+  let uid = null, data = null, failed = '', turn = 0, flying = null;
+  async function rpc(fn, args){
+    const me = uid, db = me ? await getDb() : null;
+    if(!db || db.userId !== me || uid !== me) throw new Error('offline');
+    let t;
+    const late = new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout')), timeoutMs); });
+    try {
+      const {data: out, error} = await Promise.race([db.client.rpc(fn, args), late]);
+      if(uid !== me) throw new Error('offline');
+      if(error) throw error;
+      return out;
+    } finally { clearTimeout(t); }
+  }
+  async function pull(){
+    const my = ++turn, me = uid;
+    let next = data, bad = '';
+    try {
+      const out = await rpc('job_sync');
+      next = {member: out?.member === true, mine: Array.isArray(out?.mine) ? out.mine : [], near: Array.isArray(out?.near) ? out.near : []};
+    } catch(e) { bad = ['offline', 'timeout'].includes(e?.message) || jobError(e) === JOB_MSG.timeout ? 'offline' : 'other'; }
+    if(my !== turn || me !== uid) return;
+    // Ίδιο περιεχόμενο: καμία οθόνη δεν ξαναζωγραφίζεται κάτω από το δάχτυλο.
+    const same = bad === failed && JSON.stringify(next) === JSON.stringify(data);
+    data = next; failed = bad;
+    if(!same) emit();
+  }
+  const refresh = () => uid ? flying ??= pull().finally(() => { flying = null; }) : Promise.resolve();
+  // Αλλαγή: επιστρέφει μόνο αν το επιβεβαίωσε η βάση, αλλιώς ρίχνει σφάλμα. Μετά διαβάζει ξανά από την αρχή.
+  async function act(fn, args){
+    const me = uid;
+    const out = await rpc(fn, args);
+    turn++; flying = null;
+    if(me === uid) await refresh();
+    return out;
+  }
+  return {
+    user: () => uid,
+    /** Άλλος λογαριασμός ή αποσύνδεση: τίποτα από τον προηγούμενο. true αν άλλαξε. */
+    setUser(next){
+      if((next || null) === uid) return false;
+      uid = next || null; data = null; failed = ''; turn++; flying = null;
+      emit();
+      return true;
+    },
+    refresh,
+    loaded: () => !!data,
+    failed: () => failed,
+    member: () => data?.member !== false,
+    mine: () => data?.mine || [],
+    near: () => data?.near || [],
+    create: (id, d) => act('job_create', {p_id: id, p_request: publicPart(d), p_name: d.name.trim(), p_phone: d.phone.trim(), p_contact: d.contact}),
+    reply: (id, r) => act('job_reply', {p_request: id, p_name: r.name, p_available: r.when, p_price: r.price, p_note: r.note}),
+    pick: (id, reply) => act('job_pick', {p_request: id, p_reply: reply}),
+    accept: (id, version) => act('job_accept', {p_request: id, p_version: version}),
+    close: id => act('job_close', {p_request: id}),
+    quote: (id, q) => { const p = quotePart(q); return act('job_send_quote', {p_request: id, p_quote_id: p.id, p_total: p.total, p_labor: p.lab, p_lines: p.rows}); }
+  };
+}
+/** Ό,τι φεύγει από την προσφορά του τεχνικού προς τον πελάτη: σύνολο, εργασία και οι γραμμές. Τίποτα άλλο. */
+export const quotePart = q => ({id: q.id, total: Math.round(q.sum.total), lab: Math.max(0, Math.round(q.sum.lab || 0)),
+  rows: q.rows.map(r => ({name: String(r.name || '').slice(0, 200), mat: Math.max(0, Math.round(r.mat || 0))}))});
+/** Η προσφορά που έχει ο πελάτης είναι ακριβώς αυτή; */
+export const sameQuote = (q, sent) => { const p = quotePart(q); return !!sent && sent.id === p.id && sent.total === p.total && sent.lab === p.lab
+  && JSON.stringify(sent.rows.map(r => [r.name, r.mat])) === JSON.stringify(p.rows.map(r => [r.name, r.mat])); };
+
+// ── Πρόχειρο αίτημα, από το «Στείλε το αίτημα» μέχρι να συνδεθεί ──
+// Ανήκει σε όποιον συνδεθεί πρώτος, για μισή ώρα. Άλλος λογαριασμός: σβήνει. Οι φωτογραφίες δεν κρατιούνται.
+const DRAFT = 'ergolav.play.draft', RETURN = 'ergolav.play.return', DRAFT_MS = 30 * 60e3;
+export const saveDraft = (id, d, uid, store = tab, now = Date.now()) => write(DRAFT, {id, d, uid: uid || '', at: now}, store);
+export function dropDraft(store = tab){ try { store().removeItem(DRAFT); } catch { /* τίποτα */ } }
+export function readDraft(uid, store = tab, now = Date.now()){
+  const v = read(DRAFT, store);
+  if(!v) return null;
+  if(!v.d || typeof v.d.trade !== 'string' || typeof v.d.phone !== 'string' || !(now - v.at < DRAFT_MS) || (v.uid && v.uid !== (uid || ''))){ dropDraft(store); return null; }
+  if(uid && !v.uid) write(DRAFT, {...v, uid}, store);
+  return {id: v.id, d: v.d};
+}
+/** Φεύγει για το Google: το πρόχειρο μένει, και η επιστροφή ξέρει ότι πρέπει να ξανανοίξει αυτή η έκδοση. */
+export const leaveForGoogle = (store = tab, now = Date.now()) => write(RETURN, now, store);
+export const leftForGoogle = (store = tab, now = Date.now()) => now - (read(RETURN, store) || 0) < DRAFT_MS;

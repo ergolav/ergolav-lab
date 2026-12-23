@@ -44,6 +44,18 @@ node tools/team-hash.mjs
 **Ποτέ** στο `MAX_FLAGS` διακόπτης που θέλει migration στη Supabase (`QUOTES_SYNC_ENABLED`, `TECH_PRICES_ENABLED`) ή
 άδειες καταστημάτων (`PRODUCT_CATALOG_ENABLED`). Το `test/max.test.js` το ελέγχει.
 
+## Αιτήματα ανάμεσα σε συσκευές (`REQUESTS_ENABLED`)
+
+Κλειστό: το «Ψάχνω τεχνικό» του `?preview=play` δουλεύει μόνο μέσα στην ίδια καρτέλα, με παραδείγματα. Ανοιχτό: μιλά με τη
+βάση (`supabase/migrations/20261223000000_job_requests.sql`) και συμμετέχουν μόνο οι λογαριασμοί του `job_testers`.
+
+- Σειρά: migration στο dev, μετά στο prod, και **μετά** `REQUESTS_ENABLED: true` στο `MAX_FLAGS` (με αλλαγή στο `test/max.test.js`).
+- Η σύνδεση ζητείται μόνο στο «Στείλε το αίτημα». Ό,τι έγραψε περιμένει στην καρτέλα έως μισή ώρα και το παίρνει ο πρώτος που
+  συνδέεται από εκεί. Οι φωτογραφίες δεν στέλνονται και δεν κρατιούνται.
+- Ό,τι έρχεται από τη βάση μένει μόνο στη μνήμη της σελίδας. Στη συσκευή γράφονται μόνο οι κωδικοί προσφοράς ↔ αιτήματος, και η
+  προσφορά και ο πελάτης του τεχνικού, όπως σε κάθε προσφορά.
+- Test: `node tests/play-live.mjs` (τρία κινητά, ψεύτικη βάση)· με `PLAY_PSQL` τρέχει πάνω σε τοπική PostgreSQL.
+
 ## Google
 
 Για το «Συνέχεια με Google» στο `/max/`: Supabase dev και prod → Authentication → URL Configuration → Redirect URLs →

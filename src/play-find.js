@@ -115,7 +115,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     else if(r.picked !== 'me'){ const x = EXAMPLES.find(e => e[0] === r.picked) || EXAMPLES[0];
       body = `<h2 class="play-h2">Διάλεξες</h2>${person(r, ...x.slice(1), '<p class="fd-hint">Αυτός είναι παράδειγμα, οπότε η διαδρομή σταματά εδώ. Κάνε νέο αίτημα και απάντησε εσύ σαν τεχνικός, για να τη δεις ολόκληρη.</p>', 'Παράδειγμα')}`; }
     else body = `<h2 class="play-h2">${won ? 'Κλείσατε τη δουλειά' : q ? 'Η προσφορά του' : 'Διάλεξες'}</h2>
-      ${q ? quoteCard(q, won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός τη βλέπει στις εργασίες του.</strong>' : '<button type="button" class="primary" data-accept>Αποδέχομαι την προσφορά</button>') : ''}
+      ${q ? quoteCard(q, won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός το βλέπει στις προσφορές του.</strong>' : '<button type="button" class="primary" data-accept>Αποδέχομαι την προσφορά</button>') : ''}
       ${person(r, me.name, me.when, me.price, me.note, q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>')}
       ${won ? '' : '<button type="button" class="ghost wide" data-tech>Δες το όπως ο τεχνικός</button>'}`;
     return `<h1 tabindex="-1">Το αίτημά σου</h1><p class="lede">${esc([r.jobs[0] || r.trade, r.area, r.when].join(' · '))}</p>${track(at)}${body}
@@ -154,7 +154,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
         ${r.replies.map(y => person(r, y.name, y.when, y.price, y.note, b('primary', `data-choose="${esc(y.id)}"`, busy === y.id ? 'Περίμενε…' : 'Διαλέγω αυτόν'))).join('') ||
           '<div class="card"><b>Δεν έχει απαντήσει κανείς ακόμα</b><p>Μόλις απαντήσει τεχνικός, θα τον δεις εδώ.</p></div>'}` :
       `<h2 class="play-h2">${won ? 'Κλείσατε τη δουλειά' : q ? 'Η προσφορά του' : 'Διάλεξες'}</h2>
-      ${q ? quoteCard(q, won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός τη βλέπει στις εργασίες του.</strong>' : changed + b('primary', `data-yes="${+q.version}" ${hold ? 'disabled' : ''}`, busy === 'yes' ? 'Περίμενε…' : 'Αποδέχομαι την προσφορά')) : ''}
+      ${q ? quoteCard(q, won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός το βλέπει στις προσφορές του.</strong>' : changed + b('primary', `data-yes="${+q.version}" ${hold ? 'disabled' : ''}`, busy === 'yes' ? 'Περίμενε…' : 'Αποδέχομαι την προσφορά')) : ''}
       ${person(r, chosen.name, chosen.when, chosen.price, chosen.note, q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>')}`;
     const pickOne = live.mine().length > 1 ? `<div class="fd-chips pj-filter" role="group" aria-label="Τα αιτήματά σου">${live.mine().map(x =>
       `<button type="button" class="fd-chip" data-sel="${esc(x.id)}" aria-pressed="${x === r}">${esc([x.jobs[0] || x.trade, x.area].join(', '))}</button>`).join('')}</div>` : '';

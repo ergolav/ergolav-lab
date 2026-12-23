@@ -280,12 +280,12 @@ async function journey(w){
   await wake(t); await t.waitForTimeout(300);
   assert.equal(await status(), 'lost', 'ξαναγύρισε σε won');
   await t.evaluate(() => { const q = JSON.parse(localStorage['ergolav.quotes']); q[0].status = 'won'; localStorage['ergolav.quotes'] = JSON.stringify(q); });
-  await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await t.click('#jobsOpen'); await t.waitForSelector('#s-jobs.on');
-  assert.match(await t.innerText('#s-jobs'), /Μαρία Αλλαγμένη/);
-  await step(t, 'jobs');
+  await t.goto(PLAY); await t.waitForSelector('#s-start.on'); assert.equal(await t.locator('#jobsOpen').count(), 0); await t.click('#quotesOpen'); await t.waitForSelector('#s-history.on');
+  assert.match(await t.innerText('#s-history'), /Μαρία Αλλαγμένη[^]*Κλείστηκε/);
+  await step(t, 'quotes');
   // Η αποδεκτή δεν ξαναστέλνεται, και δεν βρίσκεται άλλη φορά «Στείλε».
   await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await t.click('#adsOpen'); await t.waitForSelector('#s-ads [data-open]'); await t.click('#s-ads [data-open]');
-  assert.match(await t.innerText('.pj-won'), /Αποδέχτηκε την προσφορά\. Είναι στις Εργασίες/);
+  assert.match(await t.innerText('.pj-won'), /Αποδέχτηκε την προσφορά\. Είναι στις Προσφορές/);
   assert.equal(await t.locator('[data-quote]').count(), 0);
   // 8. Δεύτερο αίτημα δίπλα στο πρώτο, και κλείσιμο.
   await c.click('[data-new]'); await form(c, {area: 'Κυψέλη'}); await next(c); await c.waitForSelector('.fd-chip[data-sel]');

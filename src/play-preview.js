@@ -39,7 +39,7 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
   const roles = screen('s-roles', `
     <h1 tabindex="-1">Τι θες να κάνεις;</h1>
     <p class="lede">Αλλάζεις επιλογή όποτε θέλεις.</p>
-    ${option('playTech', 'Είμαι τεχνικός', 'Φτιάξε προσφορές και οργάνωσε πελάτες και εργασίες.', helmet)}
+    ${option('playTech', 'Είμαι τεχνικός', 'Φτιάξε προσφορές και οργάνωσε τους πελάτες σου.', helmet)}
     ${option('playFind', 'Ψάχνω τεχνικό', 'Βρες τεχνικό για το σπίτι, την πολυκατοικία ή το έργο σου.', house)}`);
   // Όποιος αφήσει τη σύνδεση και διαλέξει ξανά ρόλο: το αίτημά του μένει στη φόρμα, όχι στην καρτέλα για τον επόμενο.
   const choose = () => { if(live) dropUnclaimed(); show('s-roles', 'Επιλογή'); cta(null); roles.querySelector('h1').focus({preventScroll: true}); };
@@ -97,7 +97,6 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
   nav.className = 'play-h2';
   nav.textContent = 'Η δουλειά μου';
   more.after(nav, $('startGrid'));
-  $('jobsOpen').textContent = '🧰 Εργασίες και εισπράξεις';
   // Η ανάγνωση φωτογραφίας ζητά προσωπικό κλειδί AI: δεν ταιριάζει σε νέο χρήστη.
   $('photo').parentElement.hidden = true;
   const find = document.createElement('button');
@@ -137,7 +136,7 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
       closed: id => !!id && links.isWon(id), adsBack(){ if(!jobs.back()) home(); }};
   }
   onRequest(() => {
-    // Ο πελάτης αποδέχτηκε: η προσφορά κλείνει και μπαίνει στις εργασίες.
+    // Ο πελάτης αποδέχτηκε: η προσφορά γίνεται «Κλείστηκε».
     const q = readRequest()?.quote;
     if(q?.status === 'won' && quotes().some(x => x.id === q.id && x.status !== 'won')) accept(q.id);
     refresh();
@@ -206,7 +205,7 @@ function quoteSender({live, links, quotes, markSent, eur}){
     const same = sameQuote(q, a.quote), won = a.quote?.status === 'won';
     box.innerHTML = '<b></b><p></p><p role="alert"></p><button type="button" class="primary"></button>';
     box.querySelector('b').textContent = won ? same ? 'Ο πελάτης αποδέχτηκε την προσφορά' : 'Ο πελάτης αποδέχτηκε άλλη προσφορά σου' : same ? 'Στάλθηκε στον πελάτη' : 'Στείλ’ τη στον πελάτη';
-    box.querySelector('p').textContent = won ? same ? 'Δεν αλλάζει πια.' : 'Αποδέχτηκε αυτήν των ' + eur(a.quote.total) + '. Αυτή εδώ δεν ισχύει.' : same ? 'Μόλις την αποδεχτεί, θα μπει στις εργασίες σου.' :
+    box.querySelector('p').textContent = won ? same ? 'Δεν αλλάζει πια.' : 'Αποδέχτηκε αυτήν των ' + eur(a.quote.total) + '. Αυτή εδώ δεν ισχύει.' : same ? 'Μόλις την αποδεχτεί, θα γράψει «Κλείστηκε» στις Προσφορές.' :
       (a.contact?.name || 'Ο πελάτης') + ' θα τη δει στο ergolav και θα απαντήσει από εκεί.' + (a.quote ? ' Τώρα βλέπει την προηγούμενη, των ' + eur(a.quote.total) + '.' : '');
     box.querySelector('[role=alert]').textContent = bad;
     const btn = box.querySelector('button');

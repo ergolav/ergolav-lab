@@ -1,0 +1,151 @@
+// Προεπισκόπηση δημόσιας έκδοσης. Εκτέλεση από τη ρίζα, χρειάζεται playwright και Chromium. Πλασματικά στοιχεία, κανένα εξωτερικό αίτημα.
+// PLAY_SHOTS=φάκελος → στιγμιότυπα όλης της διαδρομής.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {build} from '../tools/build-pages.mjs';
+import {emailHash} from '../src/team.js';
+import {SUPABASE_URL} from '../src/config.js';
+
+const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const team = 'giorgos@example.test', hash = await emailHash(team), ref = new URL(SUPABASE_URL).hostname.split('.')[0];
+const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
+const out = build({out: fs.mkdtempSync(path.join(os.tmpdir(), 'play-')), version: 'abc1234'});
+const shots = process.env.PLAY_SHOTS;
+if(shots) fs.mkdirSync(shots, {recursive: true});
+
+async function open(dir, query, user, width, height, colorScheme){
+  const p = await browser.newPage({viewport: {width, height}, hasTouch: true, serviceWorkers: 'block', colorScheme, deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR'});
+  p.setDefaultTimeout(5000);
+  p.errors = [];
+  p.modules = [];
+  p.on('pageerror', e => p.errors.push(e.message));
+  p.on('request', r => { if(r.url().includes('/src/')) p.modules.push(new URL(r.url()).pathname); });
+  await p.route('**/*', route => {
+    const url = new URL(route.request().url());
+    // Εξωτερικά: απάντηση 503 αντί για κομμένη σύνδεση, ώστε η εφαρμογή να μη δείχνει «Χωρίς σήμα».
+    if(url.origin !== 'http://localhost:8710') return route.fulfill({status: 503, headers: {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'}, contentType: 'application/json', body: '{}'});
+    const f = path.join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname);
+    if(!f.startsWith(out + path.sep) || !fs.existsSync(f)) return route.abort();
+    if(f.endsWith('config.js')) return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', "TEAM_EMAIL_HASHES = ['" + hash + "',")});
+    return route.fulfill({path: f});
+  });
+  await p.addInitScript(({ref, user}) => {
+    window.SpeechRecognition = class {
+      start(){ setTimeout(() => this.onresult?.({results: [Object.assign([{transcript: 'Μία μπαταρία νιπτήρα εργασία 80 ευρώ'}], {isFinal: true})]}), 50); }
+      stop(){ setTimeout(() => this.onend?.(), 10); }
+      abort(){ this.stop(); }
+    };
+    localStorage.setItem('sb-' + ref + '-auth-token', JSON.stringify({refresh_token: 'fixture', access_token: 'fixture',
+      expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: '00000000-0000-4000-8000-000000000001', email: user}}));
+  }, {ref, user});
+  await p.goto('http://localhost:8710/' + dir + '/' + query);
+  return p;
+}
+
+try {
+  for(const [w, h] of [[360, 780], [320, 680]]) for(const mode of ['light', 'dark']){
+    const p = await open('max', '?preview=play', team, w, h, mode);
+    let n = 0;
+    // Σε κάθε οθόνη: χωρίς οριζόντια κύλιση και χωρίς εσωτερικά ονόματα.
+    const step = async name => {
+      n++;
+      await p.waitForTimeout(250);
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, name + ' ' + w);
+      const text = await p.evaluate(() => document.querySelector('#app').innerText);
+      assert.doesNotMatch(text, /\bMax\b|\bPro\b|pilot|Πιλοτικ|Εσωτερικ|μάστορ|\bClub\b|Network/i, name);
+      if(shots && w === 360) await p.screenshot({path: path.join(shots, String(n).padStart(2, '0') + '-' + name + '-' + mode + '.png')});
+    };
+    await p.waitForSelector('#s-welcome.on');
+    assert.equal(await p.isVisible('#navBack'), false);
+    await step('welcome');
+    await p.click('#playBegin');
+    await p.waitForSelector('#s-profile.on');
+    await p.fill('#pfName', 'Γιώργος Παπαδάκης');
+    await p.fill('#pfTrade', 'Υδραυλικός');
+    await p.fill('#pfPhone', '6900000000');
+    await p.evaluate(() => scrollTo(0, 0));
+    await step('profile');
+    await p.click('#pfSave');
+    await p.waitForSelector('#s-start.on');
+    await step('home');
+    assert.equal(await p.isVisible('#photo'), false);
+    assert.equal(await p.locator('#clubOpen,#networkOpen,#s-roles,#contactOpen,#clubCompare').count(), 0);
+    assert.equal(await p.isVisible('#mapOpen'), false);
+    await p.locator('#waitOpen').scrollIntoViewIfNeeded();
+    await step('home-more');
+    const before = await p.evaluate(() => JSON.stringify(localStorage));
+    await p.click('#waitOpen');
+    await p.waitForSelector('#s-wait.on');
+    await p.fill('#waitArea', 'Παγκράτι');
+    await p.fill('#waitPhone', '6900000000');
+    await p.click('#s-wait [type=submit]');
+    assert.match(await p.innerText('#s-wait [role=status]'), /συγκατάθεσ/);
+    await p.check('#waitOk');
+    await step('waitlist');
+    await p.click('#s-wait [type=submit]');
+    assert.match(await p.innerText('#s-wait [role=status]'), /Δεν κρατήσαμε/);
+    assert.equal(await p.evaluate(() => JSON.stringify(localStorage)), before);
+    await p.click('#navBack');
+    await p.fill('#client', 'Μαρία Δοκιμαστική');
+    await p.click('#mic');
+    await p.waitForFunction(() => document.querySelector('#transcript').textContent.includes('μπαταρία'));
+    await step('voice');
+    await p.click('#ctaBtn');
+    await p.waitForFunction(() => document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές');
+    await p.click('#ctaBtn');
+    await p.waitForSelector('#s-lines.on');
+    await step('lines');
+    await p.click('#ctaBtn');
+    await p.waitForSelector('#s-pdf.on');
+    await step('pdf');
+    await p.click('#signOpen');
+    await p.waitForSelector('#signPad:not([hidden])');
+    await p.fill('#signName', 'Μαρία Δοκιμαστική');
+    const box = await p.locator('#signCanvas').boundingBox();
+    await p.mouse.move(box.x + 50, box.y + 90);
+    await p.mouse.down();
+    for(let i = 0; i < 40; i++) await p.mouse.move(box.x + 50 + i * 4.5, box.y + 90 + Math.sin(i / 2.2) * 26);
+    await p.mouse.up();
+    await step('signature');
+    await p.click('#signSave');
+    await p.waitForSelector('#signPad', {state: 'hidden'});
+    await p.goto('http://localhost:8710/max/?preview=play');
+    await p.waitForSelector('#s-start.on');           // ίδια καρτέλα: το καλωσόρισμα δεν ξαναβγαίνει
+    // Κλείνει η προσφορά, για να φανούν γεμάτες οι λίστες.
+    await p.evaluate(() => { const q = JSON.parse(localStorage['ergolav.quotes']); const l = Array.isArray(q) ? q : Object.values(q); l.forEach(x => { x.status = 'won'; }); localStorage['ergolav.quotes'] = JSON.stringify(q); });
+    await p.reload();
+    await p.waitForSelector('#s-start.on');
+    await p.click('#quotesOpen');
+    await p.waitForSelector('#s-history.on');
+    await step('quotes');
+    await p.click('#navBack');
+    await p.click('#clientsOpen');
+    await p.waitForSelector('#s-clients.on');
+    await step('clients');
+    await p.click('#navBack');
+    await p.click('#jobsOpen');
+    await p.waitForSelector('#s-jobs.on');
+    await step('jobs');
+    if(await p.locator('#s-jobs .ghost.wide').count()){
+      await p.locator('#s-jobs .ghost.wide').first().click();
+      await p.waitForSelector('#jobDue');
+      await step('job');
+    }
+    assert.deepEqual(p.errors, []);
+    await p.close();
+    console.log('play', w, mode, 'OK');
+  }
+  // Αλλού δεν φορτώνεται και δεν αλλάζει τίποτα.
+  for(const [dir, query, user] of [['app', '?preview=play', team], ['max', '?preview=play', 'other@example.test'], ['max', '', team], ['max', '?pilot=1', team]]){
+    const p = await open(dir, query, user, 360, 780, 'light');
+    await p.waitForSelector('.screen.on');
+    await p.waitForTimeout(300);
+    assert.equal(p.modules.some(m => m.includes('play-preview')), false, dir + query);
+    assert.equal(await p.locator('html.play,#s-welcome,#s-wait').count(), 0, dir + query);
+    assert.deepEqual(p.errors, []);
+    await p.close();
+  }
+  console.log('no leak OK');
+} finally { await browser.close(); }

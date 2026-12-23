@@ -51,7 +51,7 @@ export function clearUsage(uid, store = () => globalThis.localStorage){
   } catch { return false; }
 }
 
-export function mountSends({viewer, current, mark}){
+export function mountSends({viewer, current, mark, play = false}){
   const summary = document.createElement('details');
   summary.className = 'card';
   summary.innerHTML = '<summary>Οι αποστολές μου και το απόρρητο</summary><p role="status"></p><p>Μετράμε μόνο όσα επιβεβαιώνεις μετά την αποστολή, μία φορά ανά προσφορά. Για τη μέτρηση κρατάμε εδώ τους κωδικούς λογαριασμού και προσφοράς και την ημέρα επιβεβαίωσης στην Ελλάδα. Χωρίς στοιχεία πελάτη. Δεν στέλνουμε τη μέτρηση στην ομάδα. Παραμένει στη συσκευή και μετά την αποσύνδεση μέχρι να τη διαγράψεις.</p><button class="ghost" type="button">Διαγραφή μετρήσεων</button>';
@@ -59,7 +59,7 @@ export function mountSends({viewer, current, mark}){
   const output = summary.querySelector('[role=status]');
   summary.ontoggle = () => {
     const u = summary.open && usage(viewer());
-    output.textContent = u ? 'Αυτόν τον μήνα (' + u.month + ') · ' + u.count + ' — Δοκιμή 5–18/1/2027 · ' + u.trial : 'Δεν υπάρχουν διαθέσιμες μετρήσεις.';
+    output.textContent = u ? 'Αυτόν τον μήνα (' + u.month + ') · ' + u.count + (play ? '' : ' — Δοκιμή 5–18/1/2027 · ' + u.trial) : 'Δεν υπάρχουν διαθέσιμες μετρήσεις.';
   };
   summary.querySelector('button').onclick = () => {
     const uid = viewer();
@@ -70,6 +70,11 @@ export function mountSends({viewer, current, mark}){
   const box = document.createElement('div');
   box.className = 'card';
   box.innerHTML = '<p>Έφυγε το PDF για πραγματικό πελάτη; Η κοινοποίηση ή η λήψη μόνη της δεν μετράει. Με την επιβεβαίωση κρατάμε για τη μέτρηση μόνο σε αυτή τη συσκευή τους κωδικούς λογαριασμού και προσφοράς και την ημέρα. Διαγραφή από «Οι αποστολές μου και το απόρρητο».</p><button id="pilotConfirm" type="button" class="primary">Ναι, το έστειλα σε πελάτη</button><p role="status"></p>';
+  if(play){
+    summary.querySelector('summary').textContent = 'Οι αποστολές μου';
+    box.querySelector('p').textContent = 'Το έλαβε ο πελάτης; Πάτα το κουμπί για να μπει στις σταλμένες. Κρατάμε την ημέρα μόνο σε αυτή τη συσκευή.';
+    box.querySelector('button').textContent = 'Ναι, το έστειλα';
+  }
   document.getElementById('sentTo').parentElement.after(box);
   const button = box.querySelector('button'), status = box.querySelector('[role=status]');
   return {
@@ -84,7 +89,7 @@ export function mountSends({viewer, current, mark}){
         const date = recordSend(uid,id);
         if(!date){ status.textContent = 'Δεν αποθηκεύτηκε η επιβεβαίωση. Δοκίμασε ξανά.'; return; }
         button.disabled = true;
-        status.textContent = 'Πρώτη επιβεβαίωση · ' + date + '. Η προσφορά μετράει μία φορά.' +
+        status.textContent = (play ? 'Μπήκε στις σταλμένες.' : 'Πρώτη επιβεβαίωση · ' + date + '. Η προσφορά μετράει μία φορά.') +
           (mark() ? '' : ' Η κατάσταση στο ιστορικό δεν αποθηκεύτηκε.');
       };
     }

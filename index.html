@@ -824,6 +824,39 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
 #s-network button.primary{color:var(--paper);padding:10px 6px}
 #s-network button.ghost.wide:not([data-refresh]){font-size:15px;color:var(--pen);padding:10px}
 #s-network [role=status]:empty{margin:0}
+/* Προεπισκόπηση δημόσιας έκδοσης (src/play-preview.js) · κανόνες μόνο κάτω από .play */
+.play #demoBar{align-self:center;width:max-content;margin-inline:auto;padding:2px 12px;font-size:12px;border-radius:999px}
+.play #s-welcome{padding-top:18px}
+.play .play-mark{width:72px;color:var(--pen);margin-bottom:18px}
+.play .play-mark svg{display:block;width:100%}
+.play #s-welcome h1{font-size:32px;line-height:1.15;letter-spacing:-.02em}
+.play :is(#s-welcome,#s-wait) h1:focus{outline:none}
+.play .play-steps{list-style:none;margin:24px 0;padding:0;counter-reset:s;display:grid;gap:18px}
+.play .play-steps li{counter-increment:s;display:grid;grid-template-columns:36px minmax(0,1fr);gap:14px}
+.play .play-steps li::before{content:counter(s);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--pen-soft);color:var(--pen);font-weight:700}
+.play .play-steps b{display:block;font-size:17px}
+.play .play-steps span{color:var(--dim);font-size:15px;line-height:1.45}
+.play .play-free{margin-top:14px;text-align:center;color:var(--dim);font-size:14px;line-height:1.45}
+.play main:has(> :is(#s-welcome,#s-wait,#s-profile).on) ~ .disclaimer{display:none}
+.play .mic-wrap{display:flex;margin:26px 0 14px;gap:14px}
+.play #mic{width:124px;height:124px;box-shadow:0 0 0 10px var(--pen-soft)}
+.play #mic svg{width:44px;height:44px}
+.play .mic-hint{font-size:17px}
+.play .mic-note{font-size:14px;max-width:32ch}
+.play #s-start>#pilotType{width:100%;min-height:52px}
+.play .play-voice{margin:10px 4px 0;font-size:13px;line-height:1.45;color:var(--dim);text-align:center}
+.play .play-h2{font-size:18px;margin:30px 0 12px}
+.play #startGrid{max-width:none;margin-bottom:14px}
+.play #startGrid .ghost{min-height:60px}
+.play #playClient{margin-top:4px}
+.play #playClient summary{color:var(--pen);font-size:15px}
+.play #waitOpen{display:block;margin:10px auto 0}
+.play #s-done>.card:not(:has(button)):not(:has(.stat)){display:none}
+.play #s-wait .field{margin-top:12px}
+.play .play-check{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;margin:18px 0;font-size:15px;line-height:1.45}
+.play .play-check input{width:24px;height:24px;margin:0;accent-color:var(--pen)}
+.play .play-status{min-height:24px;margin-top:12px;font-size:15px}
+.play .primary{color:var(--paper)}
 </style>
 </head>
 <body>

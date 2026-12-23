@@ -46,7 +46,7 @@ import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
-import { isTeam, flagsFor, pilotFor, visionFor } from './team.js';
+import { isTeam, flagsFor, pilotFor, playFor, visionFor } from './team.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
@@ -58,10 +58,13 @@ const vision = visionFor(TEAM, location.search);
 const roleModule = vision.roles ? await import('./max-roles.js' + new URL(import.meta.url).search) : null;
 const networkModule = vision.network ? await import('./max-network-ui.js' + new URL(import.meta.url).search) : null;
 const clubModule = vision.club ? await import('./max-club.js' + new URL(import.meta.url).search) : null;
-const contactEnabled = TEAM && CONFIG.MAX_FLAGS.CONTACT_ENABLED === true &&
+const PLAY = TEAM && playFor(TEAM, location.search);
+const contactEnabled = TEAM && !PLAY && CONFIG.MAX_FLAGS.CONTACT_ENABLED === true &&
   !new URLSearchParams(location.search).getAll('pilot').includes('1');
 let roles, club;
-const PILOT = TEAM && pilotFor(TEAM, location.search);
+const PILOT = TEAM && (PLAY || pilotFor(TEAM, location.search));
+const playModule = PLAY ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
+let play = null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
   import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),
@@ -139,7 +142,7 @@ function show(id, step){
 }
 // «Πίσω» πάνω αριστερά: παντού εκτός από την αρχική — και την πρώτη φόρμα στοιχείων, όταν δεν υπάρχει πού να γυρίσει.
 function syncBack(id){
-  $('navBack').hidden = (vision.roles && id === 's-roles') || id === 's-start' || (id === 's-profile' && !PROFILE && !profileBack) || (authUi ? !authUi.canBack(id) : id === 's-login');
+  $('navBack').hidden = (vision.roles && id === 's-roles') || (PLAY && id === 's-welcome') || id === 's-start' || (id === 's-profile' && !PROFILE && !profileBack) || (authUi ? !authUi.canBack(id) : id === 's-login');
   // Με «‹ Πίσω» η κεφαλίδα στενεύει: σε μικρή οθόνη το κουμπί λογαριασμού γίνεται μόνο εικονίδιο.
   document.querySelector('header').classList.toggle('has-back', !$('navBack').hidden);
 }
@@ -1611,7 +1614,7 @@ if(vision.workbench) document.documentElement.classList.add('max-workbench');
 const sends = PILOT ? sendsModule.mountSends({
   viewer: pilotViewer,
   current: id => SHOWN?.id === id && !!getQuote(id),
-  mark: markSent
+  mark: markSent, play: PLAY
 }) : null;
 const account = authUi = mountAccount({show, cta, here: returnHere, home: () => toStart(), busy: () => mic.listening,
   needProfile: () => openProfile(null),
@@ -1763,6 +1766,7 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
+  if(PLAY) play = playModule.mountPlay({show, cta, type, begin: () => PROFILE ? toStart() : openProfile(null)});
 }
 document.documentElement.classList.toggle('demo-basic', DEMO_MODE);
 $('productCatalogOpen').onclick = () => {
@@ -1779,6 +1783,7 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
+  if(PLAY && cur === 's-wait') return toStart();
   if(contactEnabled && cur === 's-contact') return toStart();
   if(vision.club && cur === 's-club') return toStart();
   if(vision.network && cur === 's-network') return toStart();
@@ -1856,6 +1861,7 @@ if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotO
   window.addEventListener('pageshow',checkOwner);
   document.addEventListener('visibilitychange',checkOwner);
 }
+if(play && !draft && !authLocked && play.pending()) play.welcome();
 if(draft){
   $('client').value = draft.client;
   if(draft.screen === 's-lines') buildLines(draft.text);

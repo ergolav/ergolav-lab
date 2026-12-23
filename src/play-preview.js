@@ -1,6 +1,7 @@
 // Προεπισκόπηση της δημόσιας έκδοσης (/max/?preview=play), μόνο για την ομάδα. Στηρίζεται στην προβολή του pilot και
 // αλλάζει μόνο κείμενα, σειρά και εμφάνιση. Καμία κλήση στο δίκτυο και καμία νέα αποθήκευση, εκτός από το «το είδα»
 // του καλωσορίσματος στην καρτέλα (sessionStorage).
+import { mountFind } from './play-find.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };
@@ -36,7 +37,7 @@ export function mountIntro({show, cta, begin}){
     if(seen()) return begin();
     show('s-welcome', 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus();
   };
-  roles.querySelector('#playFind').onclick = () => { status.textContent = ''; show('s-wait', 'Ψάχνω τεχνικό'); cta(null); wait.querySelector('h1').focus(); };
+  roles.querySelector('#playFind').onclick = () => { show('s-wait', 'Ψάχνω τεχνικό'); cta(null); find.open(); };
 
   const welcome = screen('s-welcome', `
     <div class="lg-logo" role="img" aria-label="ergolav"></div>
@@ -47,33 +48,13 @@ export function mountIntro({show, cta, begin}){
     <p class="play-free">Δωρεάν όσο είμαστε σε δοκιμή. Αργότερα θα έχει συνδρομή.</p>`);
   welcome.querySelector('#playBegin').onclick = () => { remember(); begin(); };
 
-  // Λίστα αναμονής: μόνο η εμφάνιση. Τίποτα δεν αποθηκεύεται ή στέλνεται, και το λέει η ίδια η οθόνη.
-  const wait = screen('s-wait', `
-    <h1 tabindex="-1">Ψάχνεις τεχνικό;</h1>
-    <p class="lede">Δεν έχει ανοίξει ακόμα. Άφησε περιοχή και τηλέφωνο, και σε ειδοποιούμε μόλις ξεκινήσουμε κοντά σου.</p>
-    <form novalidate>
-      <div class="field"><label for="waitArea">Περιοχή</label><input id="waitArea" autocomplete="off" maxlength="80" placeholder="π.χ. Παγκράτι"></div>
-      <div class="field"><label for="waitPhone">Τηλέφωνο</label><input id="waitPhone" type="tel" inputmode="tel" autocomplete="off" maxlength="30"></div>
-      <label class="play-check"><input type="checkbox" id="waitOk"><span>Θέλω να με ειδοποιήσετε όταν ανοίξει στην περιοχή μου. Δεν θα χρησιμοποιηθεί για κάτι άλλο.</span></label>
-      <button class="primary" type="submit">Ειδοποιήστε με</button>
-      <p role="status" class="play-status"></p>
-    </form>
-    <p class="play-free">Προεπισκόπηση: η φόρμα δεν αποθηκεύει και δεν στέλνει τίποτα.</p>`);
-  const form = wait.querySelector('form'), status = wait.querySelector('[role=status]');
-  form.oninput = () => { status.textContent = ''; };
-  form.onsubmit = e => {
-    e.preventDefault();
-    const digits = $('waitPhone').value.replace(/\D/g, '');
-    if(!$('waitArea').value.trim()){ status.textContent = 'Γράψε την περιοχή σου.'; return $('waitArea').focus(); }
-    if(digits.length < 10){ status.textContent = 'Γράψε ένα τηλέφωνο με τουλάχιστον 10 ψηφία.'; return $('waitPhone').focus(); }
-    if(!$('waitOk').checked){ status.textContent = 'Χρειαζόμαστε τη συγκατάθεσή σου για να σε ειδοποιήσουμε.'; return $('waitOk').focus(); }
-    form.reset();
-    status.textContent = 'Εδώ θα εμφανιζόταν η επιβεβαίωση. Δεν κρατήσαμε τα στοιχεία.';
-  };
+  const wait = screen('s-wait', '');
+  const find = mountFind(wait);
 
   return {
     pending: () => !seen(),
-    choose
+    choose,
+    findBack: () => find.back()
   };
 }
 
@@ -91,14 +72,14 @@ export function mountPlay({type, choose}){
   more.id = 'playClient';
   more.innerHTML = '<summary>Τηλέφωνο, διεύθυνση και μέρα</summary>';
   const micRow = start.querySelector('.mic-wrap');
-  micRow.before(more);
   more.append($('clientMore'), $('when'));
   type.textContent = '⌨️ Γράψ’ την αντί να μιλήσεις';
-  micRow.after(type, note);
+  // Κάτω από το μικρόφωνο: όταν ανοιγοκλείνει, τίποτα από πάνω δεν μετακινείται κάτω από το δάχτυλο.
+  micRow.after(type, note, more);
   const nav = document.createElement('h2');
   nav.className = 'play-h2';
   nav.textContent = 'Η δουλειά μου';
-  note.after(nav, $('startGrid'));
+  more.after(nav, $('startGrid'));
   $('jobsOpen').textContent = '🧰 Εργασίες και εισπράξεις';
   // Η ανάγνωση φωτογραφίας ζητά προσωπικό κλειδί AI: δεν ταιριάζει σε νέο χρήστη.
   $('photo').parentElement.hidden = true;

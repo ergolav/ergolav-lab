@@ -850,11 +850,64 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
 .play #playClient summary{color:var(--pen);font-size:15px}
 .play #roleChange{display:block;margin:10px auto 0}
 .play #s-done>.card:not(:has(button)):not(:has(.stat)){display:none}
-.play #s-wait .field{margin-top:12px}
 .play .play-check{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;margin:18px 0;font-size:15px;line-height:1.45}
 .play .play-check input{width:24px;height:24px;margin:0;accent-color:var(--pen)}
-.play .play-status{min-height:24px;margin-top:12px;font-size:15px}
 .play .primary{color:var(--paper)}
+.play #playClient{margin-top:18px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+.play #playClient summary{min-height:52px;display:flex;align-items:center;justify-content:space-between;list-style:none;font-weight:600}
+.play #playClient summary::-webkit-details-marker{display:none}
+.play #playClient summary::after{content:'';width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-3px,-3px)}
+.play #playClient[open] summary::after{transform:rotate(-135deg) translate(-3px,-3px)}
+.play #playClient[open]{padding-bottom:16px}
+/* «Ψάχνω τεχνικό» (src/play-find.js) */
+.play #s-wait{overflow-wrap:anywhere}
+.play #s-wait h1{font-size:28px;line-height:1.2;margin:14px 0 18px}
+.play .fd-top{display:flex;align-items:center;gap:12px;margin-top:6px;color:var(--dim);font-size:13px}
+.play .fd-bar{flex:1;height:6px;border-radius:6px;background:var(--line);overflow:hidden}
+.play .fd-bar i{display:block;height:100%;border-radius:6px;background:var(--ok);transition:width .25s}
+.play .fd-trades{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.play .fd-trade{min-height:104px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);font:inherit;font-size:13px;font-weight:600;line-height:1.2;overflow-wrap:normal}
+.play .fd-trade svg{width:44px;height:44px;padding:10px;border-radius:13px;box-sizing:border-box;background:color-mix(in srgb,var(--ok) 13%,var(--paper));color:var(--ok)}
+.play .fd-trade[aria-pressed=true]{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.play .fd-q{border:0;margin:0 0 24px;padding:0;min-width:0}
+.play .fd-q legend{padding:0;margin-bottom:11px;font-size:16px;font-weight:600}
+.play #s-wait small{font-weight:400;color:var(--dim)}
+.play .fd-chips{display:flex;flex-wrap:wrap;gap:9px}
+.play .fd-chip{min-height:44px;padding:9px 15px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:15px;text-align:left}
+.play .fd-chip[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--paper);font-weight:600}
+.play #s-wait .field{margin:0 0 24px}
+.play #s-wait .field:focus-within{outline:2px solid var(--ok)}
+.play #s-wait textarea{display:block;box-sizing:border-box;width:100%;border:0;padding:4px 0 0;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:1.45;resize:vertical;outline:none}
+.play .fd-photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.play .fd-photos>div{position:relative;aspect-ratio:1}
+.play .fd-photos img{width:100%;height:100%;object-fit:cover;border-radius:12px;display:block}
+.play .fd-photos button{position:absolute;top:-6px;right:-6px;width:32px;height:32px;border:0;border-radius:50%;background:var(--ink);color:var(--paper);font-size:20px;line-height:1}
+.play .fd-add{position:relative;aspect-ratio:1;border:1.5px dashed var(--dim);border-radius:12px;display:grid;place-content:center;justify-items:center;gap:3px;font-size:12px;color:var(--dim);cursor:pointer;overflow:hidden}
+.play .fd-add svg{width:24px;height:24px}
+.play .fd-add input{position:absolute;inset:0;opacity:0;font-size:0;cursor:pointer}
+.play .fd-hint{margin:10px 0 0;font-size:14px;line-height:1.45;color:var(--dim)}
+.play .fd-next{position:sticky;bottom:0;margin:0 -4px;padding:10px 4px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg)}
+.play .fd-next:not(:has(button)){position:static}
+.play .fd-next .primary{background:var(--ok)}
+.play .fd-next p{margin:0 0 8px;color:var(--err);font-size:15px;text-align:center}
+.play .fd-next p:empty{display:none}
+.play .fd-sum{margin:0;border:1px solid var(--line);border-radius:16px;background:var(--paper);padding:2px 16px}
+.play .fd-sum>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:14px 0;border-top:1px solid var(--line)}
+.play .fd-sum>div:first-child{border-top:0}
+.play .fd-sum dt{font-size:13px;color:var(--dim)}
+.play .fd-sum dd{margin:3px 0 0;grid-column:1;font-size:16px;line-height:1.45}
+.play .fd-sum button{grid-column:2;grid-row:1/3;align-self:center}
+.play .fd-sum+.fd-photos{margin-top:18px}
+.play .fd-card{border:1px solid var(--line);border-radius:18px;background:var(--paper);padding:18px;margin-bottom:16px}
+.play #s-wait .fd-tag{display:inline-block;padding:3px 10px;border-radius:9px;background:var(--warn-soft);color:var(--warn);font-weight:600;font-size:13px}
+.play .fd-who{display:flex;align-items:center;gap:14px;margin:16px 0}
+.play .fd-who span{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ok) 13%,var(--paper));color:var(--ok)}
+.play .fd-who svg{width:26px;height:26px}
+.play .fd-who b{font-size:18px}
+.play .fd-who p{margin:2px 0 0;color:var(--dim);font-size:15px}
+.play .fd-card ul{list-style:none;margin:0;padding:0;display:grid;gap:9px;font-size:15px}
+.play .fd-card li{padding-left:22px;position:relative}
+.play .fd-card li::before{content:'';position:absolute;left:2px;top:5px;width:5px;height:9px;border:solid var(--ok);border-width:0 2px 2px 0;transform:rotate(45deg)}
 </style>
 </head>
 <body>

@@ -1791,6 +1791,7 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
+  if(play && cur === 's-wait' && play.findBack()) return;
   if(play && ['s-wait', 's-welcome'].includes(cur)) return play.choose();
   if(contactEnabled && cur === 's-contact') return toStart();
   if(vision.club && cur === 's-club') return toStart();

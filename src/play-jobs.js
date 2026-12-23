@@ -3,6 +3,7 @@
 // Με live (REQUESTS_ENABLED): αληθινά αιτήματα από τη βάση, χωρίς παραδείγματα.
 import { esc } from './html.js';
 import { TRADES, icon } from './play-find.js';
+import { photoStrip, loadPhotos, tapPhoto } from './play-photos.js';
 import { readRequest, setReply, contactIfPicked, onRequest, jobError } from './play-request.js';
 
 const S = (trade, jobs, text, area, place, when, hours, want, budget, ago, photos = 0) => ({trade, jobs, text, area, place, when, hours, want, budget, ago, photos, sample: true});
@@ -31,7 +32,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
   const reply = id => live ? one(id)?.reply : id === 'own' ? readRequest()?.reply : samples.get(id);
   const picked = id => live ? one(id)?.rel === 'picked' : id === 'own' ? readRequest()?.picked === 'me' : samplePicked.has(id);
   const lost = id => live ? !!one(id) && !picked(id) && (one(id).status !== 'open' || one(id).expired) : id === 'own' && !!readRequest()?.picked && !picked(id);
-  const all = () => live ? live.near().map(a => ({...a, ago: ago(a.at), photos: 0, live: true})) : [readRequest() && {...readRequest(), ago: 'μόλις τώρα', own: true, photos: 0}, ...SAMPLES].filter(Boolean).map((a, i, l) => ({...a, id: a.own ? 'own' : 's' + (i - (l.length - SAMPLES.length))}));
+  const all = () => live ? live.near().map(a => ({...a, ago: ago(a.at), shots: a.photos, photos: live.photos ? a.photos?.length || 0 : 0, live: true})) : [readRequest() && {...readRequest(), ago: 'μόλις τώρα', own: true, photos: 0}, ...SAMPLES].filter(Boolean).map((a, i, l) => ({...a, id: a.own ? 'own' : 's' + (i - (l.length - SAMPLES.length))}));
   const mine = a => !tradeOf(trade()) || a.trade === tradeOf(trade()) || a.own || !!(live && a.rel);
   const list = () => all().filter(a => !live || filter === 'sent' || !lost(a.id)).filter(a => filter === 'sent' ? !!reply(a.id) : filter === 'urgent' ? /Επείγον/.test(a.when) : filter === 'all' || mine(a));
   const tag = a => a.live && (a.rel || a.status !== 'open' || a.expired) ? '' : `<small class="fd-tag">${a.own || a.live ? 'Νέο αίτημα' : 'Παράδειγμα'}</small>`;
@@ -47,7 +48,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
     <p class="lede">Άνθρωποι που ψάχνουν τεχνικό τώρα. Απαντάς μόνο όπου σε συμφέρει.</p>${live ? state() : ''}
     <div class="fd-chips pj-filter" role="group" aria-label="Φίλτρα">${chip('mine', tradeOf(trade()) ? 'Η ειδικότητά μου' : 'Για μένα')}${chip('urgent', 'Επείγοντα')}${chip('all', 'Όλες')}${chip('sent', `Απάντησα (${all().filter(a => reply(a.id)).length})`)}</div>
     ${list().map(a => `<article class="fd-card">${tag(a)}${head(a)}${a.text ? `<p class="pj-text">${esc(a.text)}</p>` : ''}
-      <p class="pj-meta">${[a.when, a.budget !== 'Δεν ξέρω' && a.budget, a.photos && a.photos + ' φωτογραφίες'].filter(Boolean).map(x => `<span${/Επείγον/.test(x) ? ' class="hot"' : ''}>${esc(x)}</span>`).join('')}</p>
+      <p class="pj-meta">${[a.when, a.budget !== 'Δεν ξέρω' && a.budget, a.photos && (a.photos === 1 ? '1 φωτογραφία' : a.photos + ' φωτογραφίες')].filter(Boolean).map(x => `<span${/Επείγον/.test(x) ? ' class="hot"' : ''}>${esc(x)}</span>`).join('')}</p>
       ${status(a)}<button type="button" class="ghost wide" data-open="${esc(a.id)}">Δες το αίτημα</button></article>`).join('') || (live && !live.loaded() ? '' :
       `<div class="card"><b>${filter === 'sent' ? 'Δεν έχεις απαντήσει ακόμα' : 'Καμία δουλειά εδώ τώρα'}</b><p>${filter === 'sent' ? 'Οι δουλειές όπου δήλωσες διαθέσιμος θα είναι εδώ.' : 'Δες «Όλες» για άλλες ειδικότητες.'}</p></div>`)}`;
 
@@ -55,7 +56,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
   const oneView = a => {
     const s = reply(a.id), own = a.id === 'own', c = live ? a.contact : own ? contactIfPicked() : null, q = live ? a.quote : own ? readRequest().quote : null;
     return `<h1 tabindex="-1">${esc(a.jobs.join(', ') || a.trade)}</h1>${tag(a)}
-    <dl class="fd-sum pj-one">${row('Περιγραφή', a.text)}${row('Πού', [a.area, a.place, a.floor && 'Όροφος ' + a.floor].filter(Boolean).join(' · '))}${row('Πότε', [a.when, ...a.hours].join(' · '))}${row('Τι ζητά', a.want.join(' · '))}${row('Προϋπολογισμός', a.budget)}</dl>
+    <dl class="fd-sum pj-one">${row('Περιγραφή', a.text)}${row('Πού', [a.area, a.place, a.floor && 'Όροφος ' + a.floor].filter(Boolean).join(' · '))}${row('Πότε', [a.when, ...a.hours].join(' · '))}${row('Τι ζητά', a.want.join(' · '))}${row('Προϋπολογισμός', a.budget)}</dl>${live ? photoStrip(live, {...a, photos: a.shots}) : ''}
     ${picked(a.id) ? `<div class="card pj-won"><b>Σε διάλεξε ο πελάτης</b>${c ? `<dl class="fd-offer"><div><dt>Όνομα</dt><dd>${esc(c.name)}</dd></div><div><dt>${esc(c.contact || 'Τηλέφωνο')}</dt><dd>${esc(c.phone)}</dd></div></dl>` : '<p>Τώρα βλέπεις όνομα και τηλέφωνο.</p>'}
         ${q ? `<p>${q.status === 'won' ? `<strong class="pj-ok">Αποδέχτηκε την προσφορά.${live && !saved(q.id) ? ' Βρίσκεται στο κινητό όπου την έγραψες.' : ' Είναι στις Εργασίες και εισπράξεις.'}</strong>` : 'Έγραψες προσφορά ' + eur(q.total) + '. Περιμένεις τον πελάτη.'}</p>` : '<button type="button" class="primary" data-quote>Φτιάξε προσφορά</button>'}
         ${live && q && q.status !== 'won' ? '<button type="button" class="ghost wide" data-quote>Γράψε νέα προσφορά στη θέση της</button>' : ''}
@@ -75,10 +76,11 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
     gone = null;
     root.innerHTML = (a ? oneView(a) : listView()) + (live ? '' : '<p class="play-free">Προεπισκόπηση: τίποτα δεν στέλνεται. Το δικό σου αίτημα συνδέεται μόνο μέσα σε αυτή την καρτέλα. Η προσφορά και ο πελάτης που γράφεις μένουν στη συσκευή σου.</p>');
     if(focus){ window.scrollTo({top: 0}); root.querySelector('h1').focus({preventScroll: true}); }
+    if(live?.photos) loadPhotos(live, root);
   }
   root.addEventListener('click', e => {
     const s = e.target.closest('button')?.dataset;
-    if(!s || busy) return;
+    if(!s || busy || (live && tapPhoto(live, e.target.closest('button')))) return;
     if('retry' in s) live.refresh();
     else if(s.f){ filter = s.f; render(); }
     else if(s.open){ open = s.open; render(); }

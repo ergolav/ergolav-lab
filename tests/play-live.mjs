@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges → μόνο αυτά. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos → μόνο αυτά. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ function fakeDb(){
   const R = new Map(), members = new Set([USERS.client.id, USERS.tech.id, USERS.other.id]);
   const fail = m => { throw new Error(m); };
   const own = (id, me) => R.get(id)?.user === me ? R.get(id) : fail('job_not_yours');
-  const pub = r => ({...r.pub, id: r.id, status: r.status, expired: false, picked: r.picked, pickedAt: null, at: r.at});
+  const pub = r => ({...r.pub, photos: Object.keys(r.photos).map(Number), id: r.id, status: r.status, expired: false, picked: r.picked, pickedAt: null, at: r.at});
   const fns = {
     job_sync(me){
       if(!members.has(me)) return {member: false, mine: [], near: []};
@@ -33,14 +33,14 @@ function fakeDb(){
         mine: all.filter(r => r.user === me && r.status !== 'closed').map(r => ({...pub(r), contact: r.contact, replies: r.replies.map(({user, ...y}) => y), quote: r.quote})),
         near: all.filter(r => r.user !== me).map(r => ({r, y: r.replies.find(y => y.user === me)})).filter(({r, y}) => r.status === 'open' || y).map(({r, y}) => {
           const rel = !y ? null : y.id === r.picked ? 'picked' : 'replied';
-          return {...pub(r), rel, reply: y ? {...y, user: undefined} : null, contact: rel === 'picked' ? r.contact : null, quote: rel === 'picked' ? r.quote : null};
+          return {...pub(r), ...(r.status !== 'open' && rel !== 'picked' && {photos: []}), rel, reply: y ? {...y, user: undefined} : null, contact: rel === 'picked' ? r.contact : null, quote: rel === 'picked' ? r.quote : null};
         })};
     },
     job_create(me, a){
       if(R.has(a.p_id)) return a.p_id;
       if([...R.values()].filter(r => r.user === me && r.status === 'open').length >= 3) fail('job_limit_open');
       const {trade, jobs, text, area, place, floor, when, hours, want, budget, offers} = a.p_request;
-      R.set(a.p_id, {id: a.p_id, user: me, at: new Date().toISOString(), status: 'open', picked: null, replies: [], quote: null,
+      R.set(a.p_id, {id: a.p_id, user: me, at: new Date().toISOString(), status: 'open', picked: null, replies: [], quote: null, photos: {},
         pub: {trade, jobs, text, area, place, floor, when, hours, want, budget, offers}, contact: {name: a.p_name, phone: a.p_phone, contact: a.p_contact}});
       return a.p_id;
     },
@@ -60,7 +60,14 @@ function fakeDb(){
       return r.quote.version;
     },
     job_accept(me, a){ const r = own(a.p_request, me); if(r.quote?.version !== a.p_version) fail('job_quote_changed'); r.quote.status = r.status = 'won'; return null; },
-    job_close(me, a){ const r = R.get(a.p_request); if(r?.user === me && r.status !== 'won') Object.assign(r, {status: 'closed', contact: null, quote: null, picked: null}); return null; }
+    job_close(me, a){ const r = R.get(a.p_request); if(r?.user === me && r.status !== 'won') Object.assign(r, {status: 'closed', contact: null, quote: null, picked: null, photos: {}}); return null; },
+    job_photo_add(me, a){
+      const r = own(a.p_request, me), b = Buffer.from(a.p_image, 'base64');
+      if(!(a.p_n >= 1 && a.p_n <= 4) || b.length < 100 || b.length > 300000 || b.readUIntBE(0, 3) !== 0xffd8ff || b.includes('Exif\0\0')) fail('job_invalid');
+      if(!['open', 'picked'].includes(r.status)) fail('job_not_open');
+      r.photos[a.p_n] = a.p_image; return null;
+    },
+    job_photo(me, a){ const r = R.get(a.p_request), y = r?.replies.find(y => y.user === me); return r && (r.user === me || r.status === 'open' || (y && y.id === r.picked)) ? r.photos[a.p_n] ?? null : null; }
   };
   return {call: (me, fn, args) => { if(fn !== 'job_sync' && !members.has(me)) fail('job_not_member'); return structuredClone(fns[fn](me, args)); }, count: () => [...R.values()].length, reset: () => R.clear()};
 }
@@ -87,7 +94,7 @@ const byToken = t => { try { return Object.values(USERS).find(u => u.id === JSON
 
 const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
 /** Ένα «κινητό»: δικό του context, άρα δική του μνήμη. net: ok, down (χωρίς σήμα), lost (γράφεται, αλλά η απάντηση χάνεται). */
-async function phone(who, width, {profile} = {}){
+async function phone(who, width, {profile, photos = true} = {}){
   const ctx = await browser.newContext({viewport: {width, height: width === 320 ? 680 : 780}, hasTouch: true, serviceWorkers: 'block', deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR'});
   const p = await ctx.newPage();
   Object.assign(p, {who, net: 'ok', errors: [], sent: [], w: width});
@@ -101,7 +108,7 @@ async function phone(who, width, {profile} = {}){
       const f = path.join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname);
       if(!f.startsWith(out + path.sep) || !fs.existsSync(f)) return route.abort();
       if(f.endsWith('config.js')) return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8')
-        .replace('TEAM_EMAIL_HASHES = [', 'TEAM_EMAIL_HASHES = [' + hashes.map(h => `'${h}',`).join('')).replace('MAX_FLAGS = {', 'MAX_FLAGS = {REQUESTS_ENABLED: true, ')});
+        .replace('TEAM_EMAIL_HASHES = [', 'TEAM_EMAIL_HASHES = [' + hashes.map(h => `'${h}',`).join('')).replace('MAX_FLAGS = {', 'MAX_FLAGS = {REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: ' + photos + ', ').replace(/, REQUEST_PHOTOS_ENABLED: true\}/, '}')});
       return route.fulfill({path: f});
     }
     if(req.method() === 'OPTIONS') return route.fulfill({status: 200, headers: cors});
@@ -113,6 +120,7 @@ async function phone(who, width, {profile} = {}){
       const args = req.postDataJSON() || {};
       p.sent.push(fn);
       if(fn === 'job_sync' && p.noSync) return route.abort('connectionreset');
+      if(fn === 'job_photo_add' && p.noPhoto) return route.abort('connectionreset');
       if(p.slow) await new Promise(r => setTimeout(r, p.slow));
       try {
         const v = db.call(me.id, fn, args);
@@ -172,7 +180,7 @@ const everything = p => p.evaluate(() => document.documentElement.outerHTML + JS
 
 async function journey(w){
   db.reset();
-  const c = await phone(null, w), t = await tech('tech', w, 'Τεχνικός Ένα'), o = await tech('other', w, 'Τεχνικός Δύο <b>x</b>');
+  const c = await phone(null, w, {photos: false}), t = await tech('tech', w, 'Τεχνικός Ένα'), o = await tech('other', w, 'Τεχνικός Δύο <b>x</b>');
   // 1. Ο πελάτης γράφει χωρίς λογαριασμό. Σύνδεση ζητείται μόνο στην αποστολή, και ό,τι έγραψε μένει.
   await role(c, '#playFind');
   await c.click('[data-trade="Υδραυλικός"]'); await c.fill('#fd-text', 'Πάρε με 690 000 0001'); await next(c);
@@ -423,7 +431,63 @@ async function edges(w){
   console.log('edges', w, 'OK');
 }
 
-const parts = {journey, accounts, edges}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+/** Φωτογραφίες: χωρίς κρυφά στοιχεία, αντέχουν σύνδεση και κομμένο δίκτυο, και μετά την επιλογή τις βλέπει μόνο ο ένας. */
+async function photos(w){
+  db.reset();
+  const c = await phone(null, w), me = USERS.client.id, row = () => db.call(me, 'job_sync', {}).mine[0];
+  // Μεγάλη φωτογραφία κινητού με τοποθεσία μέσα της (Exif), και ένα αρχείο που δεν είναι εικόνα.
+  const raw = Buffer.from(await c.evaluate(() => { const k = document.createElement('canvas'); k.width = 3000; k.height = 2200; const x = k.getContext('2d');
+    for(let i = 0; i < 6000; i++){ x.fillStyle = `hsl(${i * 37 % 360} 60% ${20 + i % 60}%)`; x.fillRect(i * 97 % 3000, i * 53 % 2200, 90, 60); } return k.toDataURL('image/jpeg', .95).split(',')[1]; }), 'base64');
+  const exif = Buffer.concat([Buffer.from('Exif\0\0'), Buffer.from('GPS 37.9838 23.7275 ΚΡΥΦΟ')]), head = Buffer.from([0xff, 0xe1, 0, exif.length + 2]);
+  const shot = Buffer.concat([raw.subarray(0, 2), head, exif, raw.subarray(2)]);
+  await role(c, '#playFind');
+  await c.click('[data-trade="Υδραυλικός"]'); await c.click('[data-v="Διαρροή"]');
+  await c.setInputFiles('[data-photo]', {name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('όχι εικόνα')});
+  await c.waitForFunction(() => /δεν άνοιξε/.test(document.querySelector('#s-wait [role=alert]')?.textContent));
+  await c.setInputFiles('[data-photo]', [{name: 'a.jpg', mimeType: 'image/jpeg', buffer: shot}, {name: 'b.png', mimeType: 'image/png', buffer: fs.readFileSync('icons/icon-512.png')}, {name: 'c.jpg', mimeType: 'image/jpeg', buffer: shot}]);
+  await c.waitForFunction(() => document.querySelectorAll('.fd-photos img').length === 3);
+  assert.match(await c.innerText('#s-wait'), /Τις βλέπουν οι τεχνικοί πριν διαλέξεις/); await step(c, 'photos-form');
+  await c.click('[data-del="2"]'); assert.equal(await c.locator('.fd-photos img').count(), 2);
+  await next(c); await c.fill('#fd-area', 'Παγκράτι'); await c.click('[data-v="Σπίτι"]'); await c.click('[data-v="Τις επόμενες μέρες"]'); await next(c); await next(c);
+  assert.match(await c.innerText('.play-check'), /και τις φωτογραφίες μου/);
+  await c.fill('#fd-name', 'Μαρία Δοκιμαστική'); await c.fill('#fd-phone', '6900000001'); await c.check('[data-ok]'); await next(c);
+  assert.match(await c.innerText('.fd-sum'), /2 φωτογραφίες(?! \()/);
+  await next(c); await login(c, 'client'); await c.waitForSelector('.fd-sum');
+  assert.equal(await c.locator('#s-wait .fd-photos img').count(), 2, 'οι φωτογραφίες χάθηκαν στη σύνδεση');
+  // Το αίτημα φεύγει, οι φωτογραφίες όχι: το λέει, και συνεχίζει μόνο του μετά από ξαναφόρτωμα.
+  c.noPhoto = true; await next(c); await c.waitForSelector('[data-up]'); await step(c, 'photos-failed');
+  assert.match(await c.innerText('#s-wait'), /Δεν ανέβηκαν 2 φωτογραφίες[^]*Το αίτημα στάλθηκε κανονικά/); assert.deepEqual(row().photos, []);
+  c.noPhoto = false; await c.goto(PLAY); await c.waitForFunction(() => !sessionStorage['ergolav.play.upload']);
+  assert.deepEqual(row().photos, [1, 2]);
+  for(const n of [1, 2]){ const b = Buffer.from(db.call(me, 'job_photo', {p_request: row().id, p_n: n}), 'base64'); assert.ok(b.length <= 220000, 'μέγεθος ' + b.length); assert.ok(!b.includes('Exif') && !b.includes('GPS') && !b.includes('ΚΡΥΦΟ')); }
+  if(await c.isVisible('#s-start.on')) await c.click('#roleChange'); if(await c.isVisible('#s-roles.on')) await c.click('#playFind');
+  await c.waitForFunction(() => document.querySelectorAll('#s-wait .pj-photos img').length === 2); await step(c, 'photos-client');
+  // Δύο τεχνικοί τις βλέπουν. Πάτημα: μεγάλη.
+  const t = await tech('tech', w, 'Τεχνικός Ένα'), o = await tech('other', w, 'Τεχνικός Δύο');
+  for(const p of [t, o]){
+    await role(p, '#playTech'); await p.click('#adsOpen'); await p.waitForSelector('#s-ads [data-open]'); assert.match(await p.innerText('.pj-meta'), /2 φωτογραφίες/);
+    if(p === t) p.net = 'down';
+    await p.click('#s-ads [data-open]');
+    if(p === t){ await p.waitForFunction(() => /Ξανά/.test(document.querySelector('.pj-photos')?.innerText)); p.net = 'ok'; for(const n of [1, 2]) await p.click(`[data-photo="${n}"]`); }
+    await p.waitForFunction(() => [...document.querySelectorAll('.pj-photos img')].filter(i => i.naturalWidth > 100).length === 2);
+  }
+  await step(t, 'photos-ad'); await t.click('[data-photo="1"]'); await t.waitForSelector('dialog.pj-view[open] img'); await t.waitForTimeout(150);
+  assert.equal(await t.evaluate(() => { const r = document.querySelector('.pj-view').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), true);
+  await step(t, 'photos-big'); await t.click('.pj-view button'); await t.waitForSelector('dialog.pj-view', {state: 'detached'});
+  await role2(t, 'Τώρα', '50'); await role2(o, 'Αύριο', '60');
+  db.call(me, 'job_pick', {p_request: row().id, p_reply: row().replies.find(y => y.name === 'Τεχνικός Ένα').id});
+  await wake(o); await o.waitForFunction(() => /Διάλεξε άλλον/.test(document.querySelector('#s-ads').innerText)); assert.equal(await o.locator('.pj-photos').count(), 0);
+  await o.goto(PLAY); await o.waitForSelector('#adsOpen'); assert.doesNotMatch(await everything(o), /data:image\/jpeg/);
+  await wake(t); await t.waitForSelector('.pj-won'); await t.waitForFunction(() => document.querySelectorAll('.pj-photos img').length === 2);
+  // Κλείσιμο: φεύγουν από τη βάση. Και τίποτα δεν μένει στην καρτέλα.
+  db.call(me, 'job_close', {p_request: row().id}); assert.equal(db.call(USERS.tech.id, 'job_photo', {p_request: '00000000-0000-4000-8000-000000000000', p_n: 1}), null);
+  await wake(t); await t.waitForFunction(() => !document.querySelector('.pj-photos'));
+  assert.doesNotMatch(await c.evaluate(() => JSON.stringify(sessionStorage) + JSON.stringify(localStorage)), /\/9j\//);
+  for(const p of [c, t, o]){ assert.deepEqual(p.errors, []); await p.context().close(); }
+  console.log('photos', w, 'OK');
+}
+
+const parts = {journey, accounts, edges, photos}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); }

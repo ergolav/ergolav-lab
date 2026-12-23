@@ -64,7 +64,7 @@ if(LIVE) try {
 if(LIVE && !/[?&]preview=/.test(location.search)) try {
   // Γύρισε από το Google χωρίς το ?preview: συνεχίζει εκεί που ήταν. Αλλιώς, κανένα αίτημα που περιμένει σύνδεση δεν μένει εδώ.
   if(+sessionStorage.getItem('ergolav.play.return') && /[?&](code|error)=/.test(location.search)) window.history.replaceState(window.history.state, '', location.pathname + '?preview=play' + location.search.replace(/^\?/, '&') + location.hash);
-  else sessionStorage.removeItem('ergolav.play.draft');
+  else for(const k of ['draft', 'upload']) sessionStorage.removeItem('ergolav.play.' + k);
 } catch { /* ιδιωτική περιήγηση */ }
 const vision = visionFor(TEAM, location.search);
 const roleModule = vision.roles ? await import('./max-roles.js' + new URL(import.meta.url).search) : null;
@@ -82,7 +82,8 @@ playModule?.ownTab(storedSession()?.user?.id);      // άλλος λογαρια
 if(LIVE) try { sessionStorage.removeItem('ergolav.play.return'); } catch { /* τίποτα */ }
 let play = null, playHome = null;
 // Ο λογαριασμός φορτώνει λίγο μετά τη σελίδα: περιμένουμε, αντί να πούμε «χωρίς σύνδεση».
-const live = LIVE ? playModule?.createLive({current: () => storedSession()?.user?.id, getDb: async () => {
+const PHOTOS = LIVE && (CONFIG.REQUEST_PHOTOS_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_PHOTOS_ENABLED === true);
+const live = LIVE ? playModule?.createLive({photos: PHOTOS, current: () => storedSession()?.user?.id, getDb: async () => {
   if(!online()) await probe();      // απέτυχε πριν λίγο: πρώτα κοιτά αν γύρισε το σήμα, ώστε το «Δοκίμασε ξανά» να δοκιμάζει
   for(let i = 0; i < 40 && online(); i++){ const db = await authUi?.db?.(); if(db) return db; await new Promise(r => setTimeout(r, 250)); }
   return null;

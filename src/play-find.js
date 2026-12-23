@@ -178,8 +178,13 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     sentAs = now;
     saveDraft(id, d, live.user(), undefined, undefined, {sent: now, tried});
     const mine = id;
-    // Πρώτα κλείνει ό,τι μπορεί να είχε φτάσει πριν από τη διόρθωση, μετά φεύγει το σωστό: ποτέ διπλό, και δεν πιάνει θέση στο όριο.
-    if(!await doing('send', async () => { for(const x of tried) await live.close(x); await live.create(mine, d); })) return;
+    // Μετά τη διόρθωση κλείνει ό,τι μπορεί να είχε φτάσει νωρίτερα. Αν πιάνει τη θέση του στο όριο των 3, κλείνει πρώτα εκείνο.
+    const clear = async () => { for(const x of tried) await live.close(x); };
+    if(!await doing('send', async () => {
+      try { await live.create(mine, d); }
+      catch(e) { if(e?.message !== 'job_limit_open' || !tried.length) throw e; await clear(); await live.create(mine, d); }
+      await clear().catch(() => {});
+    })) return;
     reset(); sel = mine; done = true; render();
   }
   const reset = () => { drop(); dropDraft(); d = blank(); step = 0; id = null; sentAs = ''; tried = []; note = ''; sure = ''; };

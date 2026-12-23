@@ -1684,7 +1684,11 @@ function liveViewer(how = ''){
     if(how === 'login'){ live.setUser(me); playModule.claimDraft(me); }
     else if(how === 'boot'){ playModule.dropUnclaimed(); live.setUser(me); playModule.claimDraft(me); }
     else if(how === 'other'){ playModule.dropUnclaimed(); restart(); }
-    else return null;      // μόλις συνδέεται εδώ: ακολουθεί το 'login'
+    else {
+      // Ή μόλις συνδέεται εδώ (ακολουθεί το 'login'), ή άλλη καρτέλα και χάθηκε η ειδοποίηση (παγωμένη σελίδα στο iPhone).
+      if(!authUi?.userId?.()) setTimeout(() => { if(!live.user() && storedSession() && !authUi?.userId?.()) liveViewer('other'); }, 1000);
+      return null;
+    }
   }
   return document.hidden || document.body.hidden ? null : me;
 }
@@ -1955,6 +1959,7 @@ if(live){
   const on = () => document.querySelector('.screen.on')?.id;
   void live.refresh();
   document.addEventListener('visibilitychange', () => { if(liveViewer()) void live.refresh(); });
-  window.addEventListener('storage', () => liveViewer('other'));
+  // Μόνο όταν αλλάζει η ίδια η σύνδεση: άλλες εγγραφές από άλλη καρτέλα δεν διακόπτουν κάποιον που συνδέεται εδώ.
+  window.addEventListener('storage', e => { if(e.key === null || /^sb-.+-auth-token$/.test(e.key)) liveViewer('other'); });
   setInterval(() => { if(liveViewer() && (on() === 's-ads' || (on() === 's-wait' && play.polling()))) void live.refresh(); }, 10000);
 }

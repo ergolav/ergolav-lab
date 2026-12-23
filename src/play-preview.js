@@ -200,7 +200,7 @@ function quoteSender({live, links, quotes, markSent, eur}){
     box.hidden = !a || a.rel !== 'picked' || !!q.unsaved;
     if(box.hidden) return;
     if(a.quote?.status !== 'won' && !fitsClient(q, a.contact)){
-      box.innerHTML = '<b>Άλλαξες τον πελάτη</b><p>Το τηλέφωνο δεν είναι αυτού που σε διάλεξε, οπότε δεν στέλνεται μέσα από το ergolav.</p>';
+      box.innerHTML = '<b>Άλλαξες τον πελάτη</b><p>Τα στοιχεία δεν είναι αυτού που σε διάλεξε, οπότε δεν στέλνεται μέσα από το ergolav.</p>';
       return;
     }
     const same = sameQuote(q, a.quote), won = a.quote?.status === 'won';

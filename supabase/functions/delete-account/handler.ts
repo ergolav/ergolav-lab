@@ -35,8 +35,10 @@ export const BUCKET = 'logos';
 // Πίνακες με δεδομένα του χρήστη που σβήνονται ρητά (και όχι μόνο με το «on delete cascade»), με αυτή τη σειρά.
 // clients: καρτέλα πελάτη (migration 20261218000000_clients). market_price_prefs: «Τι χρεώνουν οι άλλοι»
 // (20261218000002_market_prices). client_locations, geocode_usage: τοποθεσίες πελατών και όριο αναζητήσεων
-// (20261219000000_client_locations). Χωρίς τον πίνακα ακόμα (PGRST205/42P01): συνεχίζει.
-export const USER_TABLES = ['quotes', 'user_settings', 'client_locations', 'clients', 'market_price_prefs', 'geocode_usage'];
+// (20261219000000_client_locations). job_*: αιτήματα, στοιχεία επικοινωνίας, απαντήσεις, προσφορές προς πελάτη και
+// συμμετοχή στη δοκιμή (20261223000000_job_requests). Χωρίς τον πίνακα ακόμα (PGRST205/42P01): συνεχίζει.
+export const USER_TABLES = ['quotes', 'user_settings', 'client_locations', 'clients', 'market_price_prefs', 'geocode_usage',
+  'job_quotes', 'job_replies', 'job_request_contacts', 'job_requests', 'job_testers'];
 // «Ο πίνακας δεν υπάρχει»: PostgREST (PGRST205) ή Postgres (42P01).
 const NO_TABLE = ['PGRST205', '42P01'];
 // Η συνάρτηση δεν υπάρχει ακόμα (η migration των τιμών τεχνικών δεν έτρεξε): τίποτα να σβηστεί.

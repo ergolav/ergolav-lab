@@ -61,9 +61,17 @@ psql=("$bin/psql" -h "$dir" -p "$port" -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${psql[@]}" -f "$here/../migrations/20261223000000_job_requests.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/job-requests-rls.sql" | grep -v '^$' | tail -1
 "$here/job-requests-race.sh" "${psql[@]}"
+"${psql[@]}" -f "$here/../migrations/20261224000000_job_photos.sql"
+"${psql[@]}" -f "$here/../migrations/20261224000000_job_photos.sql"   # ξανατρέξιμο
+"${psql[@]}" -t -A -f "$here/job-photos-rls.sql" | grep -v '^$' | tail -1
+"${psql[@]}" -t -A -f "$here/job-requests-rls.sql" | grep -v '^$' | tail -1   # οι παλιοί κανόνες ισχύουν και με τις φωτογραφίες
+"$here/job-requests-race.sh" "${psql[@]}"
+"${psql[@]}" -t -A -f "$here/../rollback/20261224000000_job_photos.sql" | tail -1
+"${psql[@]}" -t -A -f "$here/job-requests-rls.sql" | grep -v '^$' | tail -1   # και μετά την αναίρεσή τους
 "${psql[@]}" -t -A -f "$here/../rollback/20261223000000_job_requests.sql" | tail -1   # αναίρεση: δεν μένει τίποτα, και ξανά από την αρχή
 [ "$("${psql[@]}" -t -A -c "select (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname like 'job\_%') + (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname ~ '^(purge_)?job_')")" = 0 ]
 "${psql[@]}" < "$here"/../migrations/20261223*_job_requests.sql
+"${psql[@]}" < "$here"/../migrations/20261224*_job_photos.sql
 "${psql[@]}" -t -A -f "$here/definer-grants.sql" | tail -1   # και για τις νέες SECURITY DEFINER
 # Όλες οι migrations εφαρμοσμένες: το migration-status.sql (που τρέχει και σε dev/prod) πρέπει να δώσει μόνο true.
 status="$("${psql[@]}" -t -A -F '|' -f "$here/migration-status.sql")"

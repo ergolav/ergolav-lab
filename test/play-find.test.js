@@ -129,3 +129,23 @@ test('Προσφορά για αίτημα: μόνο προς τον ίδιο π
   links.won(() => [{...v2, status: 'sent'}], accept); links.won(() => [{...v2, status: 'lost'}], accept);
   assert.deepEqual(got, [['q', 100]]); assert.ok(links.isWon('q'));
 });
+
+test('Φωτογραφίες: φεύγει ό,τι κρυφό γράφει η κάμερα, μένει η εικόνα, και το μέγεθος πέφτει κάτω από το όριο', async () => {
+  const {stripMeta, shrink, MAX_BYTES, readUpload, saveUpload, src, isB64} = await import('../src/play-photos.js');
+  const seg = (m, body) => { const b = Buffer.from(body, 'latin1'); return Buffer.concat([Buffer.from([0xff, m, (b.length + 2) >> 8, (b.length + 2) & 255]), b]); };
+  const image = Buffer.concat([seg(0xda, 'scan'), Buffer.from([1, 0xff, 0, 0xff, 0xd0, 2, 0xff, 0xd9])]);
+  const jpg = (...x) => Buffer.concat([Buffer.from([0xff, 0xd8]), ...x, image]);
+  const JF = 'JFIF\0' + 'x'.repeat(9);
+  const out = Buffer.from(stripMeta(Buffer.from(jpg(seg(0xe0, JF), seg(0xe0, 'άλλο'), seg(0xe2, 'MPF\0'), seg(0xe1, 'Exif\0\0GPS'), seg(0xe1, 'http://ns.adobe.com/xap/1.0/'), seg(0xe2, 'ICC_PROFILE\0x'), seg(0xed, 'IPTC'), seg(0xfe, 'σχόλιο'), seg(0xdb, 'πίνακας')).toString('latin1') + '<script>', 'latin1')));
+  assert.deepEqual(out, jpg(seg(0xe0, JF), seg(0xe2, 'ICC_PROFILE\0x'), seg(0xdb, 'πίνακας')));
+  for(const bad of [Buffer.from('<svg>'), Buffer.from([0xff, 0xd8, 0xff]), Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff]), Buffer.from('x')]), null]) assert.equal(stripMeta(bad), null);
+  const tried = [], fit = big => async (f, o) => { tried.push(o.max); return {url: src(jpg(seg(0xdb, 'a'), Buffer.alloc(0), seg(0xc4, 'b'.repeat(o.max > 1000 && big ? 60000 : 10))).toString('base64'))}; };
+  assert.ok(isB64(await shrink({}, fit(false)))); assert.deepEqual(tried, [1280]);
+  await assert.rejects(shrink({}, async () => ({url: src(jpg(...Array(4).fill(seg(0xc4, 'b'.repeat(60000)))).toString('base64'))})), /ετοιμάσω/);
+  await assert.rejects(shrink({}, async () => ({url: 'data:image/png;base64,iVBORw0KGgo='})), /ετοιμάσω/);
+  // Όσες περιμένουν να ανέβουν: μόνο ο ίδιος λογαριασμός, έως μισή ώρα
+  const s = mem(), up = {id: 'r', uid: 'A', at: 1e12, total: 1, left: [{n: 1, b64: '/9j/AAAA'}]};
+  saveUpload([up, {...up, id: 'r2'}], s); assert.equal(readUpload('A', s, 1e12 + 1).length, 2); assert.deepEqual(readUpload('B', s, 1e12 + 1), []); assert.doesNotMatch(s.all(), /9j/);
+  saveUpload([up], s); assert.deepEqual(readUpload('A', s, 1e12 + 31 * 60e3), []); saveUpload([{...up, left: [{n: 1, b64: '"><img>'}]}], s); assert.deepEqual(readUpload('A', s, 1e12), []);
+  saveDraft('id1', blank(), '', s, 1e12, {lost: true}); assert.equal(readDraft('', s, 1e12 + 1)?.lost ?? true, true);
+});

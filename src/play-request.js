@@ -2,6 +2,7 @@
 // - REQUESTS_ENABLED κλειστό: μένει ΜΟΝΟ στην καρτέλα (sessionStorage), καμία κλήση στο δίκτυο.
 // - ανοιχτό: createLive() πιο κάτω· πολλά αιτήματα και πολλές απαντήσεις, από τη βάση, για κάθε συσκευή.
 // Τα στοιχεία επικοινωνίας είναι σε χωριστό κλειδί: ο τεχνικός τα διαβάζει μόνο με το contactIfPicked.
+import { isB64, src } from './play-photos.js';
 const REQ = 'ergolav.play.request', CON = 'ergolav.play.contact', OWNER = 'ergolav.play.owner';
 const PUBLIC = ['trade', 'jobs', 'text', 'area', 'place', 'floor', 'when', 'hours', 'want', 'budget', 'offers'];
 const tab = () => sessionStorage;
@@ -89,21 +90,22 @@ export function jobError(e){
   if(m === 'job_not_yours' || m === 'job_own') return JOB_MSG.job_not_open;
   return e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(m) ? JOB_MSG.timeout : JOB_MSG.other;
 }
-const RPC_TIMEOUT_MS = 15000;
+const RPC_TIMEOUT_MS = 15000, PHOTO_TIMEOUT_MS = 60000;
 
 /**
  * getDb(): {client, userId} ή null χωρίς σήμα (src/account.js). Μία πηγή για όλες τις οθόνες· οι οθόνες ακούν με onRequest.
  * Κάθε απάντηση που άργησε και ανήκει σε προηγούμενο λογαριασμό, ή ξεκίνησε πριν από μια αλλαγή, πετιέται.
  * current(): ο λογαριασμός που είναι συνδεδεμένος τώρα στη συσκευή. Αν δεν είναι αυτός της οθόνης, τίποτα δεν φεύγει.
  */
-export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS}){
+export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, photos = false}){
+  const shots = new Map();      // φωτογραφίες που ήρθαν: μόνο στη μνήμη, σβήνουν με τον λογαριασμό
   let uid = null, data = null, failed = '', turn = 0, flying = null;
   const stale = () => !!current && (current() || null) !== uid;
-  async function rpc(fn, args){
+  async function rpc(fn, args, ms = timeoutMs){
     const me = uid, db = me ? await getDb() : null;
     if(!db || db.userId !== me || uid !== me || stale()) throw new Error('offline');
     let t;
-    const late = new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout')), timeoutMs); });
+    const late = new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout')), ms); });
     try {
       const {data: out, error, status} = await Promise.race([db.client.rpc(fn, args), late]);
       if(uid !== me || stale()) throw new Error('offline');
@@ -123,6 +125,8 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS}){
     // Ίδιο περιεχόμενο: καμία οθόνη δεν ξαναζωγραφίζεται κάτω από το δάχτυλο.
     const same = bad === failed && JSON.stringify(next) === JSON.stringify(data);
     data = next; failed = bad;
+    // Φωτογραφία που δεν επιτρέπεται πια (διαλέχτηκε άλλος, έκλεισε): φεύγει και από τη μνήμη.
+    if(!bad){ const ok = new Set([...next.mine, ...next.near].flatMap(r => (r.photos || []).map(n => r.id + '/' + n))); for(const k of shots.keys()) if(!ok.has(k)) shots.delete(k); }
     if(!same) emit();
   }
   const refresh = () => uid ? flying ??= pull().finally(() => { flying = null; }) : Promise.resolve();
@@ -146,11 +150,28 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS}){
     /** Άλλος λογαριασμός ή αποσύνδεση: τίποτα από τον προηγούμενο. true αν άλλαξε. */
     setUser(next){
       if((next || null) === uid) return false;
-      uid = next || null; data = null; failed = ''; turn++; flying = null;
+      uid = next || null; data = null; failed = ''; turn++; flying = null; shots.clear();
       emit();
       return true;
     },
     refresh,
+    photos,
+    watch: onRequest,
+    photoSrc: (id, n) => shots.get(id + '/' + n)?.src || '',
+    /** Μία φωτογραφία, μία φορά. null = δεν υπάρχει πια ή δεν επιτρέπεται. */
+    photo(id, n){
+      const k = id + '/' + n, had = shots.get(k);
+      if(had) return had.src ? Promise.resolve(had.src) : had.wait;
+      const entry = {src: '', wait: null};
+      entry.wait = rpc('job_photo', {p_request: id, p_n: n}, PHOTO_TIMEOUT_MS).then(b => {
+        if(!isB64(b)){ if(shots.get(k) === entry) shots.delete(k); return null; }
+        return entry.src = src(b);
+      }, e => { if(shots.get(k) === entry) shots.delete(k); throw e; });
+      shots.set(k, entry);
+      return entry.wait;
+    },
+    /** Ανεβαίνει στη θέση n· ξανά η ίδια θέση δεν κάνει δεύτερη. */
+    addPhoto: (id, n, b64) => rpc('job_photo_add', {p_request: id, p_n: n, p_image: b64}, PHOTO_TIMEOUT_MS),
     loaded: () => !!data,
     failed: () => failed,
     member: () => data?.member !== false,
@@ -176,10 +197,10 @@ export const sameQuote = (q, sent) => { const p = quotePart(q); return !!sent &&
 
 // ── Πρόχειρο αίτημα, από το «Στείλε το αίτημα» μέχρι να συνδεθεί ──
 // Το παίρνει μόνο όποιος συνδεθεί ΑΜΕΣΩΣ μετά, από αυτή την οθόνη ή γυρνώντας από το Google. Αν αφήσει τη σύνδεση, σβήνει από
-// την καρτέλα. Μετά ανήκει στον λογαριασμό του, έως μισή ώρα. Οι φωτογραφίες δεν κρατιούνται.
+// την καρτέλα. Μετά ανήκει στον λογαριασμό του, έως μισή ώρα.
 // sent/tried: τι είχε φύγει χωρίς απάντηση, ώστε μετά από ξαναφόρτωμα μια διόρθωση να μη χαθεί και να μη γίνει διπλό αίτημα.
 const DRAFT = 'ergolav.play.draft', RETURN = 'ergolav.play.return', DRAFT_MS = 30 * 60e3;
-export const saveDraft = (id, d, uid, store = tab, now = Date.now(), {sent = '', tried = []} = {}) => write(DRAFT, {id, d, uid: uid || '', at: now, sent, tried}, store);
+export const saveDraft = (id, d, uid, store = tab, now = Date.now(), {sent = '', tried = [], photos = [], lost = false} = {}) => write(DRAFT, {id, d, uid: uid || '', at: now, sent, tried, photos, lost}, store);
 /** Άφησε τη σύνδεση χωρίς να συνδεθεί. */
 export function dropUnclaimed(store = tab){ if(!read(DRAFT, store)?.uid) dropDraft(store); }
 export function dropDraft(store = tab){ try { store().removeItem(DRAFT); } catch { /* τίποτα */ } }
@@ -188,7 +209,7 @@ export function readDraft(uid, store = tab, now = Date.now()){
   if(!v) return null;
   if(!v.d || typeof v.d.trade !== 'string' || typeof v.d.phone !== 'string' || !(now - v.at < DRAFT_MS) || (v.uid && v.uid !== (uid || ''))){ dropDraft(store); return null; }
   if(uid && !v.uid) write(DRAFT, {...v, uid}, store);
-  return {id: v.id, d: v.d, sent: String(v.sent || ''), tried: Array.isArray(v.tried) ? v.tried : []};
+  return {id: v.id, d: v.d, sent: String(v.sent || ''), tried: Array.isArray(v.tried) ? v.tried : [], photos: Array.isArray(v.photos) ? v.photos.filter(isB64).slice(0, 4) : [], lost: v.lost === true};
 }
 /** Φεύγει για το Google: το πρόχειρο μένει, και η επιστροφή ξέρει ότι πρέπει να ξανανοίξει αυτή η έκδοση. */
 export const leaveForGoogle = (store = tab, now = Date.now()) => write(RETURN, now, store);

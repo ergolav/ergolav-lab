@@ -310,11 +310,11 @@ select pg_temp.check_that(not exists (select 1 from public.job_requests where us
   and not exists (select 1 from public.job_request_contacts where name ~ 'Μυστική') and not exists (select 1 from public.job_quotes where quote_id = 'q1'), 'έμειναν δεδομένα του πελάτη');
 
 -- ── Κάθε πίνακας έχει RLS και τίποτα δεν είναι ανοιχτό στον anon ──
-select pg_temp.check_that((select count(*) = 5 and bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relname like 'job\_%'), 'πίνακας χωρίς RLS');
+select pg_temp.check_that((select count(*) >= 5 and bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relname like 'job\_%'), 'πίνακας χωρίς RLS');
 select pg_temp.check_that(not exists (select 1 from information_schema.column_privileges where table_schema = 'public' and table_name like 'job\_%'
   and (grantee in ('anon', 'PUBLIC') or (grantee = 'authenticated' and (privilege_type <> 'SELECT' or (column_name = 'user_id' and table_name <> 'job_testers'))))), 'παραπάνω δικαιώματα');
 
-select pg_temp.check_that((select count(*) = 10 and bool_and(privilege_type in ('SELECT', 'DELETE')) from information_schema.role_table_grants
+select pg_temp.check_that((select count(*) >= 10 and bool_and(privilege_type in ('SELECT', 'DELETE')) from information_schema.role_table_grants
   where table_schema = 'public' and table_name like 'job\_%' and grantee = 'service_role'), 'το service_role έχει άλλα δικαιώματα');
 
 select pg_temp.check_that(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('job_reply_gone', 'purge_job_requests', 'job_caller', 'job_texts')

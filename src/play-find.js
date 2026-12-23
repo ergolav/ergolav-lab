@@ -2,6 +2,7 @@
 // σελίδας και το έτοιμο αίτημα στην καρτέλα (src/play-request.js). Τίποτα δεν στέλνεται, και το λέει η οθόνη.
 // Με live (REQUESTS_ENABLED): το αίτημα φεύγει στη βάση, και οι απαντήσεις έρχονται από άλλες συσκευές.
 import { esc } from './html.js';
+import { shrink, src, photoStrip, loadPhotos, tapPhoto, saveUpload, readUpload, dropUpload } from './play-photos.js';
 import { keepRequest, readRequest, setPicked, acceptQuote, clearRequest, onRequest, jobError, saveDraft, readDraft, dropDraft } from './play-request.js';
 
 export const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -62,21 +63,27 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   let d = blank(), step = 0, photos = [], done = !live && !!readRequest();
   // live: ποιο αίτημα δείχνει, τι στέλνεται τώρα, μήνυμα, «σίγουρα;», το id της τωρινής φόρμας και όσα δοκιμάστηκαν χωρίς απάντηση.
   let sel = null, busy = '', note = '', sure = '', id = null, sentAs = '', tried = [];
-  const restore = () => { const v = live && readDraft(live.user()); if(!v) return false; d = {...blank(), ...v.d}; id = v.id; sentAs = v.sent; tried = v.tried; step = 5; done = false; return true; };
-  const drop = () => { photos.forEach(p => URL.revokeObjectURL(p)); photos = []; };
+  // Με REQUEST_PHOTOS_ENABLED οι φωτογραφίες φεύγουν: photos = έτοιμες εικόνες (base64), up = όσες ανεβαίνουν τώρα.
+  const ph = !!live?.photos;
+  const refused = new Set();      // αιτήματα με φωτογραφία που δεν δέχτηκε η βάση
+  let ups = [], going = false, fixing = 0, form = 0;
+  const restore = () => { const v = live && readDraft(live.user()); if(!v) return false; d = {...blank(), ...v.d}; id = v.id; sentAs = v.sent; tried = v.tried; if(ph) photos = v.photos; if(v.lost) note = 'Οι φωτογραφίες δεν κρατήθηκαν. Πρόσθεσέ τες ξανά, αν θέλεις.'; step = 5; done = false; return true; };
+  const drop = () => { if(!ph) photos.forEach(p => URL.revokeObjectURL(p)); photos = []; form++; };
+  const pic = p => ph ? src(p) : p;
   const chips = (key, list, many = false) => `<div class="fd-chips" role="group">${list.map(v =>
     `<button type="button" class="fd-chip" data-key="${key}" data-many="${many ? 1 : ''}" data-v="${esc(v)}" aria-pressed="${many ? d[key].includes(v) : d[key] === v}">${esc(v)}</button>`).join('')}</div>`;
   const q = (label, body, opt = false) => `<fieldset class="fd-q"><legend>${label}${opt ? ' <small>(προαιρετικό)</small>' : ''}</legend>${body}</fieldset>`;
   const input = (key, label, extra = '') => `<div class="field"><label for="fd-${key}">${label}</label><input id="fd-${key}" data-in="${key}" value="${esc(d[key])}" autocomplete="off" ${extra}></div>`;
   const trade = () => TRADES.find(t => t[0] === d.trade);
 
+  const box = () => `${photos.map((p, i) => `<div><img src="${pic(p)}" alt="Φωτογραφία ${i + 1}"><button type="button" data-del="${i}" aria-label="Αφαίρεση φωτογραφίας ${i + 1}">×</button></div>`).join('')}
+        ${fixing ? '<div class="fd-add" role="status"><span>Ετοιμάζεται…</span></div>' : photos.length < MAX_PHOTOS ? `<label class="fd-add">${icon('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>')}<span>Πρόσθεσε</span><input type="file" accept="image/*" multiple data-photo></label>` : ''}`;
   const views = [
     () => `<div class="fd-trades">${TRADES.map(([n, i]) => `<button type="button" class="fd-trade" data-trade="${n}" aria-pressed="${d.trade === n}">${icon(i)}<span>${n}</span></button>`).join('')}</div>`,
     () => (trade()?.[2].length ? q('Συχνές δουλειές', chips('jobs', trade()[2], true)) : '') +
       `<div class="field"><label for="fd-text">Περίγραψέ το</label><textarea id="fd-text" data-in="text" rows="4" maxlength="600" placeholder="π.χ. Στάζει ο σωλήνας κάτω από τον νεροχύτη από χθες">${esc(d.text)}</textarea></div>` +
-      q('Φωτογραφίες', `<div class="fd-photos">${photos.map((p, i) => `<div><img src="${p}" alt="Φωτογραφία ${i + 1}"><button type="button" data-del="${i}" aria-label="Αφαίρεση φωτογραφίας ${i + 1}">×</button></div>`).join('')}
-        ${photos.length < MAX_PHOTOS ? `<label class="fd-add">${icon('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>')}<span>Πρόσθεσε</span><input type="file" accept="image/*" multiple data-photo></label>` : ''}</div>
-        <p class="fd-hint">${live ? 'Οι φωτογραφίες δεν στέλνονται ακόμα. Μένουν μόνο σε αυτή την οθόνη, για να τις δείξεις στον τεχνικό.' : `Έως ${MAX_PHOTOS}. Ο τεχνικός καταλαβαίνει πιο γρήγορα και δίνει πιο σωστή τιμή.`}</p>`, true),
+      q('Φωτογραφίες', `<div class="fd-photos" data-box>${box()}</div>
+        <p class="fd-hint">${ph ? `Έως ${MAX_PHOTOS}. Όσο είναι ανοιχτό το αίτημα τις βλέπουν οι τεχνικοί, και μετά μόνο όποιος διαλέξεις. Δείξε τη δουλειά, όχι πρόσωπα, χαρτιά ή κάτι που δείχνει ποιος είσαι.` : live ? 'Οι φωτογραφίες δεν στέλνονται ακόμα. Μένουν μόνο σε αυτή την οθόνη, για να τις δείξεις στον τεχνικό.' : `Έως ${MAX_PHOTOS}. Ο τεχνικός καταλαβαίνει πιο γρήγορα και δίνει πιο σωστή τιμή.`}</p>`, true),
     () => input('area', 'Περιοχή', 'maxlength="80" placeholder="π.χ. Παγκράτι, Αθήνα"') + q('Τι χώρος είναι;', chips('place', PLACE)) +
       input('floor', 'Όροφος <small>(προαιρετικό)</small>', 'maxlength="20" placeholder="π.χ. 3ος, χωρίς ασανσέρ"') +
       q('Πότε τον χρειάζεσαι;', chips('when', WHEN)) + q('Ποιες ώρες μπορείς;', chips('hours', HOURS, true), true),
@@ -84,9 +91,9 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       q('Πόσες απαντήσεις θέλεις;', chips('offers', OFFERS), true),
     () => input('name', 'Όνομα', 'maxlength="80"') + input('phone', 'Τηλέφωνο', 'type="tel" inputmode="tel" maxlength="30"') +
       q('Πώς προτιμάς να σε βρει;', chips('contact', CONTACT)) +
-      `<label class="play-check"><input type="checkbox" data-ok ${d.ok ? 'checked' : ''}><span>Συμφωνώ να δουν το αίτημά μου τεχνικοί της περιοχής. Το τηλέφωνό μου το βλέπει μόνο όποιος διαλέξω.</span></label>`,
-    () => `<dl class="fd-sum">${summary(d, photos.length, !!live).map(([s, t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd><button type="button" class="linkbtn" data-go="${s}" aria-label="Άλλαξε: ${t}">Άλλαξε</button></div>`).join('')}</dl>
-      ${photos.length ? `<div class="fd-photos">${photos.map((p, i) => `<div><img src="${p}" alt="Φωτογραφία ${i + 1}"></div>`).join('')}</div>` : ''}`
+      `<label class="play-check"><input type="checkbox" data-ok ${d.ok ? 'checked' : ''}><span>Συμφωνώ να δουν το αίτημά μου${ph && photos.length ? ' και τις φωτογραφίες μου' : ''} τεχνικοί της περιοχής. Το τηλέφωνό μου το βλέπει μόνο όποιος διαλέξω.</span></label>`,
+    () => `<dl class="fd-sum">${summary(d, photos.length, !!live && !ph).map(([s, t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd><button type="button" class="linkbtn" data-go="${s}" aria-label="Άλλαξε: ${t}">Άλλαξε</button></div>`).join('')}</dl>
+      ${photos.length ? `<div class="fd-photos">${photos.map((p, i) => `<div><img src="${pic(p)}" alt="Φωτογραφία ${i + 1}"></div>`).join('')}</div>` : ''}`
   ];
   // Παραδείγματα απαντήσεων, για να φαίνεται η σύγκριση.
   const EXAMPLES = [['ex1', 'Τεχνικός Α', 'Αύριο το πρωί', '70–90', 'Έρχομαι πρώτα να το δω, χωρίς χρέωση.'], ['ex2', 'Τεχνικός Β', 'Σήμερα το βράδυ', '110', 'Έχω τα υλικά μαζί μου.']];
@@ -151,10 +158,44 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       ${person(r, chosen.name, chosen.when, chosen.price, chosen.note, q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>')}`;
     const pickOne = live.mine().length > 1 ? `<div class="fd-chips pj-filter" role="group" aria-label="Τα αιτήματά σου">${live.mine().map(x =>
       `<button type="button" class="fd-chip" data-sel="${esc(x.id)}" aria-pressed="${x === r}">${esc([x.jobs[0] || x.trade, x.area].join(', '))}</button>`).join('')}</div>` : '';
-    return `<h1 tabindex="-1">Το αίτημά σου</h1>${pickOne}<p class="lede">${esc([r.jobs[0] || r.trade, r.area, r.when].join(' · '))}</p>${track(at)}${old}
+    return `<h1 tabindex="-1">Το αίτημά σου</h1>${pickOne}<p class="lede">${esc([r.jobs[0] || r.trade, r.area, r.when].join(' · '))}</p>${track(at)}${old}${ph ? uploadLine(r) + photoStrip(live, r) : ''}
       ${note ? `<div class="fd-next"><p role="alert">${esc(note)}</p></div>` : ''}${body}
-      ${sure === r.id ? `<div class="card"><b>Να κλείσει το αίτημα;</b><p>Δεν θα δέχεται πια απαντήσεις, και το τηλέφωνό σου σβήνεται.</p>${b('primary', 'data-end', busy === 'close' ? 'Περίμενε…' : 'Ναι, κλείσ’ το')}<button type="button" class="ghost wide" data-keep>Όχι, κράτα το</button></div>` : ''}
+      ${sure === r.id ? `<div class="card"><b>Να κλείσει το αίτημα;</b><p>Δεν θα δέχεται πια απαντήσεις. ${ph && r.photos?.length ? 'Το τηλέφωνό σου και οι φωτογραφίες σβήνονται.' : 'Το τηλέφωνό σου σβήνεται.'}</p>${b('primary', 'data-end', busy === 'close' ? 'Περίμενε…' : 'Ναι, κλείσ’ το')}<button type="button" class="ghost wide" data-keep>Όχι, κράτα το</button></div>` : ''}
       <button type="button" class="linkbtn fd-new" data-new>Νέο αίτημα</button>${won || sure === r.id ? '' : '<button type="button" class="linkbtn fd-new" data-ask>Κλείσε αυτό το αίτημα</button>'}`;
+  }
+  // ── Ανέβασμα: το αίτημα έχει ήδη σταλεί. Μία μία, αίτημα προς αίτημα, και ό,τι δεν ανέβηκε μένει για «Δοκίμασε ξανά» ──
+  const many = n => n === 1 ? '1 φωτογραφία' : n + ' φωτογραφίες';
+  function uploadLine(r){
+    const u = ups.find(x => x.id === r.id), other = ups.find(x => x.failed && x.id !== r.id && live.mine().some(m => m.id === x.id));
+    return (refused.has(r.id) ? '<p class="fd-hint" role="status">Μία φωτογραφία δεν έγινε δεκτή. Το αίτημα στάλθηκε κανονικά.</p>' : '') +
+      (other ? `<p class="fd-hint" role="status">Σε άλλο αίτημά σου δεν ανέβηκαν φωτογραφίες. <button type="button" class="linkbtn" data-sel="${esc(other.id)}">Δες το</button></p>` : '') + (!u ? '' : u.failed ? `<div class="card"><b>${u.left.length === 1 ? 'Δεν ανέβηκε' : 'Δεν ανέβηκαν'} ${many(u.left.length)}</b><p>Το αίτημα στάλθηκε κανονικά.</p><button type="button" class="ghost wide" data-up>Δοκίμασε ξανά</button></div>` :
+      `<p class="fd-hint" role="status">Το αίτημα στάλθηκε. Ανεβαίνει ${u.total - u.left.length + 1} από ${many(u.total)}. Μην κλείσεις τη σελίδα.</p>`);
+  }
+  const show = () => { if(done && !busy && root.classList.contains('on')) render(false); };
+  const store = () => saveUpload(ups.map(({id, uid, at, total, left}) => ({id, uid, at, total, left})));
+  async function upload(){
+    if(going) return;
+    going = true;
+    for(let u; (u = ups.find(x => !x.failed));){
+      const me = live.user();
+      let bad = '';
+      try { await live.addPhoto(u.id, u.left[0].n, u.left[0].b64); } catch(e) { bad = e?.message || 'other'; }
+      if(me !== live.user()) break;
+      // Το αίτημα έκλεισε ή προχώρησε: δεν έχει νόημα να ξαναδοκιμάσει. Μία που δεν έγινε δεκτή: συνεχίζει με τις επόμενες.
+      if(['job_not_open', 'job_not_yours', 'job_not_member'].includes(bad)) u.left = [];
+      else if(['job_invalid', 'job_limit_day'].includes(bad)){ u.left.shift(); refused.add(u.id); }
+      else if(!bad) u.left.shift();
+      else u.failed = true;
+      if(!u.left.length){ ups = ups.filter(x => x !== u); void live.refresh(); }
+      store(); show();
+    }
+    going = false;
+  }
+  function startUpload(id, list){
+    if(!list.length) return;
+    ups.push({id, uid: live.user(), at: Date.now(), total: list.length, left: list.map((b64, i) => ({n: i + 1, b64}))});
+    store();
+    void upload();
   }
   /** Μία ενέργεια τη φορά: το δεύτερο πάτημα δεν κάνει τίποτα, και τίποτα δεν φαίνεται έτοιμο αν δεν το πει η βάση. */
   async function doing(name, f){
@@ -174,9 +215,11 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     // Ίδιο αίτημα ξανά: ίδιο id, άρα ποτέ διπλό. Το άλλαξε μετά από αποτυχία: νέο id, και το παλιό κλείνει αν είχε φτάσει.
     const now = JSON.stringify(d);
     if(!id || (sentAs && sentAs !== now)){ if(id) tried.push(id); id = newId(); }
-    if(!live.user()){ saveDraft(id, d, '', undefined, undefined, {tried}); return login(); }
+    // Δεν χωρούν οι φωτογραφίες στην καρτέλα: τουλάχιστον το αίτημα να μη χαθεί στη σύνδεση, και να το πούμε.
+    const keep = (uid, more) => { if(!saveDraft(id, d, uid, undefined, undefined, {...more, photos: ph ? photos : []})) saveDraft(id, d, uid, undefined, undefined, {...more, lost: true}); };
+    if(!live.user()){ keep('', {tried}); return login(); }
     sentAs = now;
-    saveDraft(id, d, live.user(), undefined, undefined, {sent: now, tried});
+    keep(live.user(), {sent: now, tried});
     const mine = id;
     // Μετά τη διόρθωση κλείνει ό,τι μπορεί να είχε φτάσει νωρίτερα. Αν πιάνει τη θέση του στο όριο των 3, κλείνει πρώτα εκείνο.
     const clear = async () => { for(const x of tried) await live.close(x); };
@@ -185,7 +228,8 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       catch(e) { if(e?.message !== 'job_limit_open' || !tried.length) throw e; await clear(); await live.create(mine, d); }
       await clear().catch(() => {});
     })) return;
-    reset(); sel = mine; done = true; render();
+    const shots = ph ? photos : [];
+    reset(); sel = mine; done = true; startUpload(mine, shots); render();
   }
   const reset = () => { drop(); dropDraft(); d = blank(); step = 0; id = null; sentAs = ''; tried = []; note = ''; sure = ''; };
 
@@ -196,6 +240,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       <div class="fd-next"><p role="alert">${esc(note)}</p>${step ? `<button type="button" class="primary" data-next ${busy ? 'disabled' : ''}>${busy ? 'Στέλνεται…' : step === 5 ? note ? 'Δοκίμασε ξανά' : 'Στείλε το αίτημα' : step === 4 ? 'Δες τη σύνοψη' : 'Συνέχεια'}</button>` : ''}</div>`;
     if(!live) root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν στέλνεται τίποτα. Το αίτημα μένει μόνο σε αυτή την καρτέλα.</p>');
     if(focus){ window.scrollTo({top: 0}); root.querySelector('h1').focus({preventScroll: true}); }
+    if(ph && done) loadPhotos(live, root);
   }
   const go = n => { step = n; note = ''; render(); };
   root.addEventListener('click', e => {
@@ -203,7 +248,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     if(!b) return;
     const s = b.dataset;
     if(busy) return;
-    if(live && done) return void liveClick(s);
+    if(live && done) return void (tapPhoto(live, b) || liveClick(s));
     if(s.trade){ if(d.trade !== s.trade){ d.trade = s.trade; d.jobs = []; } return go(1); }
     if(s.key){
       if(s.many) d[s.key] = d[s.key].includes(s.v) ? d[s.key].filter(x => x !== s.v) : [...d[s.key], s.v];
@@ -213,7 +258,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       root.querySelector('[role=alert]').textContent = '';
       return;
     }
-    if(s.del){ const [p] = photos.splice(+s.del, 1); URL.revokeObjectURL(p); return render(false); }
+    if(s.del){ const [p] = photos.splice(+s.del, 1); if(!ph) URL.revokeObjectURL(p); return render(false); }
     if(s.go) return go(+s.go);
     if('tech' in s) return seeTech();
     if(s.pick){ setPicked(s.pick); return render(); }
@@ -222,6 +267,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     if('next' in s){
       const m = missing(step, d);
       if(m){ root.querySelector('[role=alert]').textContent = m; return; }
+      if(fixing){ root.querySelector('[role=alert]').textContent = 'Μισό λεπτό, ετοιμάζονται οι φωτογραφίες.'; return; }
       if(live && step < 3 && hasPhone(d.text, d.area, d.floor)){ root.querySelector('[role=alert]').textContent = NO_PHONE; return; }
       if(step === 5 && live) return void send();
       if(step === 5){
@@ -232,7 +278,23 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       go(step + 1);
     }
   });
+  /** Μικραίνουν μία μία. Αν στο μεταξύ άλλαξε η φόρμα (νέο αίτημα, άλλος λογαριασμός), πετιούνται. */
+  async function addPhotos(files){
+    const mine = form;
+    let bad = '';
+    const paint = () => { const b = root.querySelector('[data-box]'); if(b) b.innerHTML = box(); };      // όχι όλη τη φόρμα: μπορεί να γράφει την περιγραφή
+    if(files.length > MAX_PHOTOS - photos.length) bad = `Χωράνε έως ${MAX_PHOTOS}. Κράτησα τις πρώτες.`;
+    fixing++; paint();
+    for(const f of files){
+      if(mine !== form || photos.length >= MAX_PHOTOS) break;
+      try { const b = await shrink(f); if(mine === form && photos.length < MAX_PHOTOS) photos.push(b); } catch(e) { bad = 'Μία φωτογραφία δεν άνοιξε. Δοκίμασε άλλη.'; }
+    }
+    fixing--;
+    if(mine !== form || done) return;
+    if(step === 1){ paint(); root.querySelector('[role=alert]').textContent = bad; } else if(step === 5 && !busy) render(false);
+  }
   function liveClick(s){
+    if('up' in s){ for(const u of ups) if(u.id === sel) u.failed = false; show(); return void upload(); }
     if('retry' in s) return live.refresh();
     if(s.sel){ sel = s.sel; note = ''; sure = ''; return render(false); }
     if(s.choose){ const r = sel; return doing(s.choose, () => live.pick(r, s.choose)); }
@@ -247,19 +309,21 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   });
   root.addEventListener('change', e => {
     if('ok' in e.target.dataset){ d.ok = e.target.checked; root.querySelector('[role=alert]').textContent = ''; }
+    if(ph && 'photo' in e.target.dataset) return void addPhotos([...e.target.files]);
     if('photo' in e.target.dataset){
       for(const f of [...e.target.files].filter(f => f.type.startsWith('image/')).slice(0, MAX_PHOTOS - photos.length)) photos.push(URL.createObjectURL(f));
       render(false);
     }
   });
   if(live) restore();
+  if(ph){ ups = readUpload(live.user()); void upload(); }
   render(false);
   // Κάτι άλλαξε από την άλλη πλευρά: ξαναζωγραφίζεται μόνο το έτοιμο αίτημα, ποτέ τα βήματα που συμπληρώνονται τώρα.
   let owner = live?.user();
   onRequest(() => {
     if(live){
       // Άλλος λογαριασμός: ούτε η φόρμα μένει. Όποιος μόλις συνδέθηκε κρατά ό,τι έγραψε.
-      if(owner && owner !== live.user()){ busy = ''; reset(); seenQuote.clear(); sel = null; done = false; render(false); }
+      if(owner && owner !== live.user()){ busy = ''; ups = []; refused.clear(); dropUpload(); reset(); seenQuote.clear(); sel = null; done = false; render(false); }
       else if(done && !busy) render(false);
       owner = live.user();
       return;

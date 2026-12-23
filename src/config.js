@@ -105,10 +105,10 @@ export const CONTACT_ENABLED = false;
 // Θέλει τη migration 20261223000000_job_requests στο prod: έτρεξε 23/12, γι' αυτό είναι ανοιχτό για την ομάδα στο MAX_FLAGS
 // (μόνο στο /max/?preview=play, και μόνο για όσους είναι στο job_testers). Κλειστό: η προεπισκόπηση δουλεύει μόνο μέσα στην ίδια καρτέλα και δεν στέλνει τίποτα.
 export const REQUESTS_ENABLED = false;
-// Φωτογραφίες στα αιτήματα (src/play-photos.js). Μόνο μαζί με το REQUESTS_ENABLED, και αφού τρέξει η 20261224000000_job_photos στο
-// prod. Κλειστό: η φόρμα λέει ότι οι φωτογραφίες δεν στέλνονται ακόμα.
+// Φωτογραφίες στα αιτήματα (src/play-photos.js). Μόνο μαζί με το REQUESTS_ENABLED. Η 20261224000000_job_photos έτρεξε στο
+// prod, γι' αυτό είναι ανοιχτό για την ομάδα στο MAX_FLAGS. Κλειστό: η φόρμα λέει ότι οι φωτογραφίες δεν στέλνονται ακόμα.
 export const REQUEST_PHOTOS_ENABLED = false;
-export const MAX_FLAGS = {CONTACT_ENABLED: true, WORKBENCH_ENABLED: true, ROLES_ENABLED: true, NETWORK_ENABLED: true, CLUB_ENABLED: true, DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true, REQUESTS_ENABLED: true};
+export const MAX_FLAGS = {CONTACT_ENABLED: true, WORKBENCH_ENABLED: true, ROLES_ENABLED: true, NETWORK_ENABLED: true, CLUB_ENABLED: true, DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true, REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: true};
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.
 export const SENTRY_DSN = '';

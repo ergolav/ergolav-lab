@@ -349,7 +349,7 @@ function numStart(tokens, end){
   return end;
 }
 const EURO = /^(€|ευρω|eur|euro)$/, MONEY = /^\d[\d.,]*€$/;
-const LABOR_FILL = /^(για|περιπου|μονο|συνολο|συνολικα|υδραυλικ(ου|η|ησ)|ηλεκτρολογ(ου|ικη|ικησ)|τεχνικου|τεχνιτη|μαστορα)$/;
+const LABOR_FILL = /^(για|περιπου|μονο|υδραυλικ(ου|η|ησ)|ηλεκτρολογ(ου|ικη|ικησ)|τεχνικου|τεχνιτη|μαστορα)$/;
 /** Όλη η φράση είναι ΜΟΝΟ για την εργασία: ένα ποσό με «ευρώ» ή/και μια διάρκεια. Οτιδήποτε άλλο (αριθμός χωρίς «ευρώ»,
  *  «20 τετραγωνικά», «Φ20», «κουζίνας», «μαζί», «και υλικά», δεύτερο ποσό) → false, και η φράση δεν κόβεται. */
 function onlyLabor(tokens){
@@ -371,9 +371,16 @@ function onlyLabor(tokens){
  *  και οι ώρες να μη γίνουν τεμάχια. Κόβει ΜΟΝΟ όταν είναι σίγουρο (onlyLabor)· αλλιώς η φράση μένει όπως είναι: ένα ποσό
  *  που λείπει φαίνεται, ένα λάθος ποσό ή μια χαμένη ποσότητα όχι. */
 function splitLabor(seg, i, segs){
-  // «120 ευρώ εργασία και υλικά»: σύνολο. «… 120 ευρώ, όχι, 150»: διόρθωση. Δύο εργασίες στο κείμενο: ποια από τις δύο;
-  if(/^\s*((τα )?υλικ(α|ων)|οχι|λαθοσ|τελικα|μαλλον|διορθωση)(?![α-ω])/.test(norm(segs[i + 1] || ''))) return [seg];
-  if(segs.filter(s => /(^|[^α-ω])εργασι/.test(norm(s))).length > 1 || (norm(seg).match(/(^|[^α-ω])εργασι/g) || []).length > 1) return [seg];
+  const LABOR = /(^|[^α-ω])εργασι/, own = norm(seg);
+  if(!LABOR.test(own)) return [seg];
+  // Μετά από παύση ακολουθεί κάτι που ΔΕΝ είναι νέο υλικό («, 80 ευρώ», «, συγγνώμη, 150», «και υλικά», «, την ώρα»): αλλάζει
+  // το νόημα του ποσού. Το ίδιο αν υπάρχει αλλού δεύτερη εργασία. Και στις δύο περιπτώσεις δεν μαντεύουμε.
+  const after = segs.slice(i + 1).find(s => /[α-ω\d]/.test(norm(s)) && !/^\s*ε+μ*\s*$/.test(norm(s)));
+  if(after != null){
+    const w = norm(after).split(/\s+/).filter(Boolean);
+    if(!w.some((_, k) => findItem(w, k)) || /^\s*(οχι|λαθοσ|τελικα|μαλλον|διορθωση)(?![α-ω])/.test(norm(after))) return [seg];
+  }
+  if(own.split(LABOR).length > 3 || segs.some((s, k) => k !== i && /(^|[^α-ω])(εργασι|εργατικ|τοποθετησ|υλικ(α|ων)(?![α-ω])|μαζι|συνολ)/.test(norm(s)))) return [seg];
   const raw = seg.split(/\s+/), t = raw.map(w => norm(w).replace(/[«»'().,;:!?]+$/g, '').replace(/^[«('"]+/, ''));
   const k = t.findIndex(w => /^εργασι/.test(w));
   if(k < 1) return [seg];
@@ -382,10 +389,15 @@ function splitLabor(seg, i, segs){
   if(EURO.test(t[k - 1]) || DURATION.test(t[k - 1])){ if(num(t[k - 2])) at = numStart(t, k - 2); }
   else if(MONEY.test(t[k - 1])) at = k - 1;
   // «μπαταρία 80 ευρώ εργασία 40 ευρώ»: το ποσό πριν είναι του υλικού, αφού η εργασία έχει δικό της μετά.
+  // Με διάρκεια μετά («θερμοσίφωνας 250 ευρώ εργασία τρεις ώρες») δεν ξέρουμε τίνος είναι το ποσό: δεν κόβουμε.
   const rest = t.slice(k);
-  if((EURO.test(t[k - 1]) || MONEY.test(t[k - 1])) && rest.some(w => EURO.test(w) || MONEY.test(w))) at = k;
+  if(EURO.test(t[k - 1]) || MONEY.test(t[k - 1])){
+    if(rest.some(w => EURO.test(w) || MONEY.test(w))) at = k;
+    else if(rest.some(w => DURATION.test(w))) return [seg];
+  }
   if(at < 1 || t.slice(Math.max(0, at - 3), at).some(w => /^(με|μαζι|χωρισ|εκτοσ|συν|δεν|οχι)$/.test(w))) return [seg];
   const head = t.slice(0, at), tail = t.slice(at);
+  if(head.some(w => /^(υλικ|κοστοσ|εκπτωσ|συνολ|δεν$)/.test(w))) return [seg];
   if(!head.some((_, i) => findItem(head, i)) || tail.some((_, i) => findItem(tail, i)) || !onlyLabor(tail) || !laborAmount(tail)) return [seg];
   return [raw.slice(0, at).join(' '), raw.slice(at).join(' ')];
 }
@@ -409,9 +421,12 @@ function laborAmount(tokens){
   const time = laborTime(tokens);
   if(time){
     const e = tokens.findIndex(t => /€$/.test(t) || /^(ευρω|eur)/.test(t));
+    const sum = k => { const n = /^\d/.test(tokens[k] || '') ? k : isWordNumber(tokens[k] || '') ? numAt(tokens, k, {money: true})?.end : null;
+      return n != null && (/€$/.test(tokens[n]) || /^(€|ευρω|eur)/.test(tokens[n + 1] || '')); };
+    // Τιμή μονάδας: «προς/από/επί 30 ευρώ», «την ώρα», «κάθε μέρα», «30 ευρώ ώρα», «το ένα», «επί 2 μέρες». Όχι «από Δευτέρα», «από 15 Μαρτίου».
     const rate = tokens.some((t, i) => { const next = tokens[i + 1] || '';
-      return /^(ανα|καθε|επι|x|χ)$/.test(t) || (/^(προσ|απο)$/.test(t) && (/^\d/.test(next) || isWordNumber(next)))       // «από Δευτέρα» δεν είναι τιμή
-        || (/^(την|τη|το|η)$/.test(t) && (DURATION.test(next) || /^(καθ)?ενα$/.test(next))) || (/(€|^ευρω)$/.test(t) && DURATION.test(next)); });
+      return /^(ανα|x|χ)$/.test(t) || (/^(προσ|απο|επι)$/.test(t) && sum(i + 1)) || (t === 'επι' && DURATION.test(tokens[i + 2] || ''))
+        || (/^(την|τη|το|η|καθε)$/.test(t) && (DURATION.test(next) || (/^(καθ)?ενα$/.test(next) && i + 2 >= tokens.length))) || (/(€|^ευρω)$/.test(t) && DURATION.test(next)); });
     if(e < 0 || rate) return {ask: time};
     const from = /^(€|ευρω|eur)/.test(tokens[e]) ? e - 1 : e;
     return laborAmount(tokens.slice(numStart(tokens, from), e + 1)) || {ask: time};

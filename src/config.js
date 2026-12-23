@@ -87,6 +87,7 @@ export const TEAM_EMAIL_HASHES = [
   'fd8269c301a2afa75750634437ae3d7e6a7211b5979e6a1d7f9cbe002a0f08e1',
   'e1b65c2fcbfdc5791950d642819126f8094568df0f6b39739a8bb7cd421bec53',
   '4cc1de7ab75f71a1521033a56ca0f12e233e0b1c757fadd688aca3cc98824605',
+  'ca7e6787abbf75c7469f4480dc373a0fc89d0534a1195639dc17b7c35888dac9',
 ];
 // Οι διακόπτες που αλλάζουν ΜΟΝΟ για την ομάδα στο /max/. Νέο feature: κλειστό (false) πιο πάνω, ανοιχτό (true) εδώ.
 // ΠΟΤΕ εδώ διακόπτης που θέλει migration στη Supabase (QUOTES_SYNC_ENABLED, TECH_PRICES_ENABLED) ή άδειες καταστημάτων

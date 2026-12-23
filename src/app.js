@@ -1642,11 +1642,7 @@ if(vision.workbench) document.documentElement.classList.add('max-workbench');
 const sends = PILOT ? sendsModule.mountSends({
   viewer: pilotViewer,
   current: id => SHOWN?.id === id && !!getQuote(id),
-  mark: markSent, play: PLAY,
-  quote: id => getQuote(id), name: q => recipient(q, recipientCtx(q)).name, show, cta, eur, home: () => toStart(),
-  // Έχει ήδη βγει PDF σε αυτή τη σελίδα: η επόμενη ξεκινά από την αρχή, ώστε να μη γραφτεί πάνω της.
-  newQuote: () => quoteNo != null ? fresh() : toStart(),
-  openQuote: (id, back) => { histReturn = back; $('histBack').textContent = '← Οι αποστολές μου'; openSaved(id); }
+  mark: markSent, play: PLAY
 }) : null;
 const account = authUi = mountAccount({show, cta, here: returnHere, home: () => toStart(), busy: () => mic.listening,
   needProfile: () => openProfile(null),
@@ -1852,7 +1848,7 @@ $('productCatalogOpen').onclick = () => {
   cta(null);
   if(!authLocked) void productCatalog.open();
 };
-function toStart(){ playHome?.refresh(); sends?.refresh(); show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
+function toStart(){ playHome?.refresh(); show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
 function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
@@ -1866,7 +1862,6 @@ async function goBack(){
   if(vision.club && cur === 's-club') return toStart();
   if(vision.network && cur === 's-network') return toStart();
   if(roles && cur === 's-requester') return roles.choose();
-  if(PLAY && cur === 's-sends') return sends.back();
   if(jobs && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
   if(cur === 's-map'){ mapSection?.leave(); return toStart(); }
   if(play && authLocked && cur === 's-login' && !account.canBack(cur)) return play.choose();

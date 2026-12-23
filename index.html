@@ -762,8 +762,8 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
   box-shadow:0 3px 7px #11234108}
 #s-roles .role-art{display:grid;place-items:center;grid-column:1/-1;color:var(--accent);background-color:var(--pen-soft);
   background-image:radial-gradient(color-mix(in srgb,currentColor 14%,transparent) 1px,transparent 1px);background-size:14px 14px}
-#s-roles #roleFind{--accent:var(--ok)}
-#s-roles #roleFind .role-art{background-color:color-mix(in srgb,var(--ok) 13%,var(--paper))}
+#s-roles :is(#roleFind,#playFind){--accent:var(--ok)}
+#s-roles :is(#roleFind,#playFind) .role-art{background-color:color-mix(in srgb,var(--ok) 13%,var(--paper))}
 #s-roles .role-art svg{height:clamp(78px,12vh,106px);width:100%}
 #s-roles .role-copy{padding:13px 10px 16px 16px}
 #s-roles .role-copy b{font-size:20px;line-height:1.3}

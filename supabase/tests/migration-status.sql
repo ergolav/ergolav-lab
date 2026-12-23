@@ -42,6 +42,8 @@ select migration, coalesce(applied, false) as applied from (values
   ('20261218000002_market_prices',
     to_regclass('public.market_price_prefs') is not null and to_regprocedure('public.market_price_ranges(text[])') is not null),
   ('20261219000000_client_locations',
-    to_regclass('public.client_locations') is not null and to_regclass('public.geocode_cache') is not null)
+    to_regclass('public.client_locations') is not null and to_regclass('public.geocode_cache') is not null),
+  ('20261223000000_job_requests',
+    to_regclass('public.job_requests') is not null and to_regprocedure('public.job_sync()') is not null)
 ) as m(migration, applied)
 order by migration;

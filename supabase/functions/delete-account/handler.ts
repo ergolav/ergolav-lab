@@ -35,8 +35,10 @@ export const BUCKET = 'logos';
 // Πίνακες με δεδομένα του χρήστη που σβήνονται ρητά (και όχι μόνο με το «on delete cascade»), με αυτή τη σειρά.
 // clients: καρτέλα πελάτη (migration 20261218000000_clients). market_price_prefs: «Τι χρεώνουν οι άλλοι»
 // (20261218000002_market_prices). client_locations, geocode_usage: τοποθεσίες πελατών και όριο αναζητήσεων
-// (20261219000000_client_locations). Χωρίς τον πίνακα ακόμα (PGRST205/42P01): συνεχίζει.
-export const USER_TABLES = ['quotes', 'user_settings', 'client_locations', 'clients', 'market_price_prefs', 'geocode_usage'];
+// (20261219000000_client_locations). job_*: αιτήματα, στοιχεία επικοινωνίας, απαντήσεις, προσφορές προς πελάτη και
+// συμμετοχή στη δοκιμή (20261223000000_job_requests). Χωρίς τον πίνακα ακόμα (PGRST205/42P01): συνεχίζει.
+export const USER_TABLES = ['quotes', 'user_settings', 'client_locations', 'clients', 'market_price_prefs', 'geocode_usage',
+  'job_quotes', 'job_replies', 'job_request_contacts', 'job_requests', 'job_testers'];
 // «Ο πίνακας δεν υπάρχει»: PostgREST (PGRST205) ή Postgres (42P01).
 const NO_TABLE = ['PGRST205', '42P01'];
 // Η συνάρτηση δεν υπάρχει ακόμα (η migration των τιμών τεχνικών δεν έτρεξε): τίποτα να σβηστεί.
@@ -123,7 +125,9 @@ export async function handle(req: Request, admin: Admin, allowed: string[] = ALL
     // στο σχήμα να μην αφήσει ποτέ στοιχεία πελατών. Αν ο πίνακας δεν υπάρχει ακόμα (η migration δεν έτρεξε), συνεχίζει.
     // Το ίδιο για τις ρυθμίσεις και τη μνήμη του (user_settings: ΦΠΑ, μνήμη τιμών, αναλύσεις ανά προσφορά).
     for (const table of USER_TABLES) {
-      const { error: qError } = await admin.from(table).delete().eq('user_id', uid);
+      let { error: qError } = await admin.from(table).delete().eq('user_id', uid);
+      // Δύο άνθρωποι σβήνουν την ίδια στιγμή απαντήσεις στα ίδια αιτήματα: η βάση σταματά τον έναν (40P01). Ξανά, έως 3 φορές.
+      for (let i = 0; i < 2 && String(qError?.code ?? '') === '40P01'; i++) ({ error: qError } = await admin.from(table).delete().eq('user_id', uid));
       if (qError && !NO_TABLE.includes(String(qError.code ?? ''))) throw new Error(`${table}_failed`);
     }
     // Οι τιμές από τεχνικούς δεν συνδέονται με τον λογαριασμό (μόνο ψευδώνυμο): σβήνονται ΠΡΙΝ φύγει το uid.

@@ -37,12 +37,13 @@ test('διαγραφή: σβήνει ΜΟΝΟ τον χρήστη του JWT, π
   assert.deepEqual(admin.log.removed, [`logos:${A}/logo-1.jpg`, `logos:${A}/logo-2.png`]);
 });
 
-test('διαγραφή: σβήνει τις προσφορές (quotes), τις ρυθμίσεις του (user_settings) τους πελάτες του (clients) και τις θέσεις τους (client_locations), τις ρυθμίσεις τιμών (market_price_prefs) και το όριο αναζητήσεων (geocode_usage) — ΜΟΝΟ του ίδιου χρήστη, πριν από τον λογαριασμό', async () => {
+test('διαγραφή: σβήνει τις προσφορές (quotes), τις ρυθμίσεις του (user_settings) τους πελάτες του (clients) και τις θέσεις τους (client_locations), τις ρυθμίσεις τιμών (market_price_prefs) το όριο αναζητήσεων (geocode_usage) και τα αιτήματα (job_*) — ΜΟΝΟ του ίδιου χρήστη, πριν από τον λογαριασμό', async () => {
   const admin = fakeAdmin();
   const res = await handleAt(req({headers: {Authorization: `Bearer ${FRESH}`}, body: JSON.stringify({user_id: 'άλλος'})}), admin);
   assert.equal(res.status, 200);
-  assert.deepEqual(admin.log.quotes, [`quotes:user_id=${A}`, `user_settings:user_id=${A}`, `client_locations:user_id=${A}`, `clients:user_id=${A}`, `market_price_prefs:user_id=${A}`, `geocode_usage:user_id=${A}`]);
-  assert.deepEqual(admin.log.order, ['files', 'quotes', 'user_settings', 'client_locations', 'clients', 'market_price_prefs', 'geocode_usage', 'forget_tech_prices', 'user']);
+  assert.deepEqual(admin.log.quotes, [`quotes:user_id=${A}`, `user_settings:user_id=${A}`, `client_locations:user_id=${A}`, `clients:user_id=${A}`, `market_price_prefs:user_id=${A}`, `geocode_usage:user_id=${A}`,
+    ...['job_quotes', 'job_replies', 'job_request_contacts', 'job_requests', 'job_testers'].map(t => `${t}:user_id=${A}`)]);
+  assert.deepEqual(admin.log.order, ['files', 'quotes', 'user_settings', 'client_locations', 'clients', 'market_price_prefs', 'geocode_usage', 'job_quotes', 'job_replies', 'job_request_contacts', 'job_requests', 'job_testers', 'forget_tech_prices', 'user']);
 });
 
 test('ρυθμίσεις που δεν σβήνονται → 500 και ο λογαριασμός ΔΕΝ σβήνεται', async () => {
@@ -63,6 +64,17 @@ test('προσφορές που δεν σβήνονται → 500 και ο λο
     const before = fakeAdmin({quotesError: {code}});
     assert.equal((await handleAt(req({headers: {Authorization: `Bearer ${FRESH}`}}), before)).status, 200, code);
     assert.deepEqual(before.log.deleted, [A]);
+  }
+});
+
+test('deadlock στις απαντήσεις (40P01): ξαναδοκιμάζει· αν επιμένει → 500 και ο λογαριασμός μένει', async () => {
+  for(const [times, status] of [[1, 200], [2, 200], [3, 500]]){
+    const admin = fakeAdmin(), from = admin.from;
+    let n = 0;
+    admin.from = table => table === 'job_replies' ? {delete: () => ({eq: async () => ({error: n++ < times ? {code: '40P01'} : null})})} : from(table);
+    const res = await handleAt(req({headers: {Authorization: `Bearer ${FRESH}`}}), admin);
+    assert.equal(res.status, status, String(times));
+    assert.deepEqual(admin.log.deleted, status === 200 ? [A] : []);
   }
 });
 

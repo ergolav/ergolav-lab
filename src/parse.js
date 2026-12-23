@@ -343,9 +343,49 @@ function unknownLine(raw){
     unit: unit || (keep ? 'τεμ.' : ''), qty: qty ?? 1, mat:0, lab:0, unknown:true, keep});
 }
 
+/** Φωνή χωρίς παύση: «μπαταρία νιπτήρα εργασία 120 ευρώ» → το υλικό και η εργασία χωριστά, ώστε το ποσό να μη χαθεί
+ *  και οι ώρες να μη γίνουν τεμάχια. Μόνο όταν μετά το κόψιμο δεν μένει υλικό στην εργασία. Το «με την εργασία» μένει όπως είναι. */
+function splitLabor(seg){
+  const raw = seg.split(/\s+/), t = raw.map(w => norm(w).replace(/[«»'().,;:!?]+$/g, '').replace(/^[«('"]+/, ''));
+  const k = t.findIndex(w => /^εργασι/.test(w));
+  if(k < 1) return [seg];
+  const num = w => /^\d[\d.,]*€?$/.test(w || '') || isWordNumber(w || '');
+  let at = k;
+  if(/^(€|ευρω|eur)/.test(t[k - 1]) || DURATION.test(t[k - 1])){ if(num(t[k - 2])) at = k - 2; }
+  else if(num(t[k - 1]) && (/€$/.test(t[k - 1]) || /^εργασι(εσ|ων)$/.test(t[k]))) at = k - 1;
+  while(at < k && at > 0 && isWordNumber(t[at]) && isWordNumber(t[at - 1])) at--;
+  if(at < 1 || t.slice(Math.max(0, at - 2), at).some(w => /^(με|μαζι|χωρισ|εκτοσ|συν)$/.test(w))) return [seg];
+  const head = t.slice(0, at), tail = t.slice(at);
+  if(!head.some((_, i) => findItem(head, i)) || tail.some((_, i) => findItem(tail, i)) || !laborAmount(tail)) return [seg];
+  return [raw.slice(0, at).join(' '), raw.slice(at).join(' ')];
+}
+
 /** Ποσό εργασίας από φράση με «εργασία»: {cents} ή {ask} όταν ο αριθμός είναι ασαφής· null αν δεν ειπώθηκε ποσό.
  *  ΜΟΝΟ εδώ (φωνή + «ευρώ/€»): τελεία και ακριβώς 3 ψηφία = χιλιάδες («1.200 ευρώ» → 1200). Αλλού αυστηρά όπως number.js. */
+const DURATION = /^(ωρ(α|εσ|ων|ιτσα|ουλεσ)|(η)?μερ(α|εσ|ων)|μεροκαματ|(ε)?βδομαδ|λεπτ(α|ων)$)/;
+const PER = /^(προσ|απο|ανα|καθε|επι|x|χ|την|τη|το|η)$/;
+/** Διάρκεια ή πλήθος, όχι χρήματα: «δύο ώρες εργασία», «τρεις μέρες», «δύο εργασίες». Επιστρέφει τη φράση, αλλιώς ''. */
+function laborTime(tokens){
+  for(let i = 1; i < tokens.length; i++){
+    if(!DURATION.test(tokens[i]) && !/^εργασι(εσ|ων)$/.test(tokens[i])) continue;
+    const n = tokens[i - 1];
+    if(/^\d+([.,]\d+)?$/.test(n) || isWordNumber(n)) return `${n} ${tokens[i]}`;
+  }
+  return '';
+}
 function laborAmount(tokens){
+  // Ο αριθμός της διάρκειας δεν είναι ποσό: μετράει μόνο καθαρό σύνολο σε ευρώ («120 ευρώ για δύο ώρες»).
+  // Τιμή ανά ώρα («δύο ώρες προς 30 ευρώ») δεν πολλαπλασιάζεται μόνη της: ρωτάμε.
+  const time = laborTime(tokens);
+  if(time){
+    const e = tokens.findIndex(t => /€$/.test(t) || /^(ευρω|eur)/.test(t));
+    const rate = tokens.some((t, i) => PER.test(t) && (/^(προσ|απο|ανα|καθε|επι|x|χ)$/.test(t) || DURATION.test(tokens[i + 1] || '')));
+    if(e < 0 || rate) return {ask: time};
+    const from = /^(€|ευρω|eur)/.test(tokens[e]) ? e - 1 : e;
+    let start = from;
+    while(start > 0 && isWordNumber(tokens[start]) && isWordNumber(tokens[start - 1])) start--;
+    return laborAmount(tokens.slice(start, e + 1)) || {ask: time};
+  }
   for(let i = 0; i < tokens.length; i++){
     const t = tokens[i].replace(/€$/, ''), euro = /€$/.test(tokens[i]) || /^(€|ευρω|eur)/.test(tokens[i + 1] || '');
     if(/^\d[\d.,]*$/.test(t)){
@@ -412,7 +452,7 @@ export function parse(text){
   text = cleanText(text);
   const lines = [], unknown = [];
   let title = '', correcting = false, lastLine = null, prevCorr = false, labor = null;
-  for(const rawSeg of text.split(SPLIT).flatMap(s => s ? splitCorrection(s.trim()) : [])){
+  for(const rawSeg of text.split(SPLIT).flatMap(s => s ? splitCorrection(s.trim()) : []).flatMap(splitLabor)){
     const seg = rawSeg.trim();
     if(!seg) continue;
     // Η κάθετος χωρίζει λέξεις, εκτός από ίντσες («3/4»).
@@ -422,7 +462,12 @@ export function parse(text){
     const candidates = tokens.map((_, k) => findItem(tokens, k));
     if(tokens.some(t => t.startsWith('εργασ')) && !candidates.some(Boolean)){
       const a = laborAmount(tokens);
-      if(a){ labor = a; continue; }
+      if(a){
+        // Διάρκεια: στην ερώτηση δείχνουμε τις λέξεις όπως γράφτηκαν, με τους τόνους τους.
+        const raw = seg.split(/\s+/), at = raw.findIndex((_, k) => a.ask && norm(raw.slice(k, k + 2).join(' ')).replace(/[.,;:!?]+$/, '') === a.ask);
+        labor = at < 0 ? a : {ask: raw.slice(at, at + 2).join(' ').replace(/[.,;:!?]+$/, '')};
+        continue;
+      }
     }
     let pending = null, pendingAt = -1, found = 0, lastNum = -2;
     // Η σκέτη «μισή» αφορά διάσταση σε εξάρτημα με σπείρωμα, εκτός αν ακολουθεί μονάδα ποσότητας.

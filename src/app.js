@@ -56,10 +56,14 @@ const pilotOwner = CONFIG.INTERNAL_BUILD === true && storedSession()?.user;
 const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.user?.email);
 // Αιτήματα με τη βάση (REQUESTS_ENABLED). Στο /max/ ισχύει και πριν από τη σύνδεση, που δεν ξέρουμε ακόμα αν είναι της ομάδας.
 const LIVE = CONFIG.INTERNAL_BUILD === true && (CONFIG.REQUESTS_ENABLED === true || CONFIG.MAX_FLAGS.REQUESTS_ENABLED === true);
+// Έφυγε για το Google αλλά αυτό δεν είναι επιστροφή (?code, ?error, ή «πίσω» μέσα σε 2′ χωρίς σύνδεση): το αίτημα που περίμενε σβήνει.
+if(LIVE) try {
+  const at = +sessionStorage.getItem('ergolav.play.return'), age = Date.now() - at, back = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+  if(at && !(age < 30 * 60e3 && /[?&](code|error)=/.test(location.search)) && !(back && age < 2 * 60e3 && !storedSession())) sessionStorage.removeItem('ergolav.play.return');
+} catch { /* ιδιωτική περιήγηση */ }
 if(LIVE && !/[?&]preview=/.test(location.search)) try {
   // Γύρισε από το Google χωρίς το ?preview: συνεχίζει εκεί που ήταν. Αλλιώς, κανένα αίτημα που περιμένει σύνδεση δεν μένει εδώ.
-  const at = +sessionStorage.getItem('ergolav.play.return');
-  if(at && Date.now() - at < 30 * 60e3) window.history.replaceState(window.history.state, '', location.pathname + '?preview=play' + location.search.replace(/^\?/, '&') + location.hash);
+  if(+sessionStorage.getItem('ergolav.play.return') && /[?&](code|error)=/.test(location.search)) window.history.replaceState(window.history.state, '', location.pathname + '?preview=play' + location.search.replace(/^\?/, '&') + location.hash);
   else sessionStorage.removeItem('ergolav.play.draft');
 } catch { /* ιδιωτική περιήγηση */ }
 const vision = visionFor(TEAM, location.search);
@@ -78,7 +82,7 @@ playModule?.ownTab(storedSession()?.user?.id);      // άλλος λογαρια
 if(LIVE) try { sessionStorage.removeItem('ergolav.play.return'); } catch { /* τίποτα */ }
 let play = null, playHome = null;
 // Ο λογαριασμός φορτώνει λίγο μετά τη σελίδα: περιμένουμε, αντί να πούμε «χωρίς σύνδεση».
-const live = LIVE ? playModule?.createLive({getDb: async () => {
+const live = LIVE ? playModule?.createLive({current: () => storedSession()?.user?.id, getDb: async () => {
   if(!online()) await probe();      // απέτυχε πριν λίγο: πρώτα κοιτά αν γύρισε το σήμα, ώστε το «Δοκίμασε ξανά» να δοκιμάζει
   for(let i = 0; i < 40 && online(); i++){ const db = await authUi?.db?.(); if(db) return db; await new Promise(r => setTimeout(r, 250)); }
   return null;
@@ -1038,6 +1042,7 @@ function buildPdf(){
   analysisPanel?.reset();
   // Χωρίς στοιχεία επιχείρησης δεν βγαίνει PDF: πρώτα η φόρμα, μετά το PDF.
   if(!PROFILE) return openProfile(buildPdf);
+  if(playHome?.closed?.(quoteId)) quoteNo = quoteId = null;      // ο πελάτης την έχει αποδεχτεί: δεν γράφουμε από πάνω
   if(quoteNo == null){ quoteNo = takeQuoteNo(); quoteId = newId(); }
   // Καρτέλα πελάτη: ο πελάτης της προσφοράς (νέος, αν δεν υπάρχει) και τα στοιχεία του μπαίνουν στην προσφορά.
   SHOWN = {...quoteData(), ...(clientsUi?.commit() ?? {})};
@@ -1797,7 +1802,13 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), accept: id => updateQuote(id, {status: 'won'}), eur, live,
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), eur, live,
+    accept: (id, back) => {
+      // back: ο πελάτης αποδέχτηκε αυτήν που του είχε σταλεί, και στο μεταξύ εδώ άλλαξε → ισχύει εκείνη.
+      const ok = back ? saveQuote({...getQuote(id), ...back, status: 'won'}) : updateQuote(id, {status: 'won'});
+      if(ok && back && SHOWN?.id === id && document.querySelector('.screen.on')?.id === 's-pdf') openSaved(id);
+      return ok;
+    },
     markSent: id => { if(getQuote(id)?.status === 'draft' && updateQuote(id, {status: 'sent'}) && SHOWN?.id === id) SHOWN.status = 'sent'; },
     newClient: () => {
       // Με τη βάση, νέα προσφορά: ποτέ πάνω σε αυτήν που είναι ανοιχτή. false = ο τεχνικός δεν θέλει να χάσει μια μη αποθηκευμένη.
@@ -1805,10 +1816,12 @@ if(PILOT){
       clientsUi?.fromRequest();
     }});
 }
+// Το «Δημιουργία λογαριασμού» δεν κάνει τίποτα όταν είναι ήδη διαλεγμένο (πίσω και ξανά): ανοίγουμε εμείς την οθόνη.
+function openLogin(){ $('tabUp').click(); if(document.querySelector('.screen.on')?.id !== 's-login'){ show('s-login', 'Σύνδεση'); cta(null); } }
 if(PLAY || INTRO){
   for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
-  play = playModule.mountIntro({show, cta, eur, live, login: () => $('tabUp').click(), begin: () => {
-    if(authLocked) return $('tabUp').click();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
+  play = playModule.mountIntro({show, cta, eur, live, login: () => openLogin(), begin: () => {
+    if(authLocked) return openLogin();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
     PROFILE ? toStart() : openProfile(null);
   }});
 }

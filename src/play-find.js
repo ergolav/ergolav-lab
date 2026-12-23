@@ -61,8 +61,8 @@ export function summary(d, photos = 0, unsent = false){
 export function mountFind(root, {seeTech = () => {}, eur = String, live = null, login = () => {}, newId = () => crypto.randomUUID()} = {}){
   let d = blank(), step = 0, photos = [], done = !live && !!readRequest();
   // live: ποιο αίτημα δείχνει, τι στέλνεται τώρα, μήνυμα, «σίγουρα;», το id της τωρινής φόρμας και όσα δοκιμάστηκαν χωρίς απάντηση.
-  let sel = null, busy = '', note = '', sure = false, id = null, sentAs = '', tried = [];
-  const restore = () => { const v = live && readDraft(live.user()); if(!v) return false; d = {...blank(), ...v.d}; id = v.id; step = 5; done = false; return true; };
+  let sel = null, busy = '', note = '', sure = '', id = null, sentAs = '', tried = [];
+  const restore = () => { const v = live && readDraft(live.user()); if(!v) return false; d = {...blank(), ...v.d}; id = v.id; sentAs = v.sent; tried = v.tried; step = 5; done = false; return true; };
   const drop = () => { photos.forEach(p => URL.revokeObjectURL(p)); photos = []; };
   const chips = (key, list, many = false) => `<div class="fd-chips" role="group">${list.map(v =>
     `<button type="button" class="fd-chip" data-key="${key}" data-many="${many ? 1 : ''}" data-v="${esc(v)}" aria-pressed="${many ? d[key].includes(v) : d[key] === v}">${esc(v)}</button>`).join('')}</div>`;
@@ -117,6 +117,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
 
   // ── Με τη βάση ──
   const cur = () => live.mine().find(r => r.id === sel) || live.mine()[0];
+  const seenQuote = new Map();
   const retry = `<button type="button" class="ghost wide" data-retry>Δοκίμασε ξανά</button>`;
   function liveView(){
     const r = cur(), old = live.failed() ? `<p class="fd-hint" role="status">Χωρίς σύνδεση. Βλέπεις ό,τι είχε φορτωθεί.</p>${retry}` : '';
@@ -126,20 +127,26 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     sel = r.id;                                   // ό,τι φαίνεται είναι αυτό που αλλάζουν τα κουμπιά
     const q = r.quote, won = r.status === 'won', chosen = r.replies.find(y => y.id === r.picked), dead = r.status === 'open' && r.expired;
     const at = won ? 4 : q ? 3 : chosen ? 2 : r.replies.length ? 1 : 0;
+    // Η προσφορά άλλαξε ενώ την κοιτά: το λέμε, και το κουμπί περιμένει 2″ ώστε να μην πατηθεί για το παλιό ποσό.
+    const was = seenQuote.get(r.id);
+    if(q && !won && was && was.version !== q.version){ seenQuote.set(r.id, {...q, before: was.total, since: Date.now()}); setTimeout(() => { if(done && !busy && root.classList.contains('on')) render(false); }, 2100); }
+    else if(q && !was) seenQuote.set(r.id, {version: q.version, total: q.total});
+    const fresh = q && !won ? seenQuote.get(r.id) : null, hold = !!fresh?.since && Date.now() - fresh.since < 2000;
+    const changed = fresh?.since ? `<p class="fd-hint" role="status">Ο τεχνικός άλλαξε την προσφορά. Πριν ήταν ${eur(fresh.before)}, τώρα είναι ${eur(q.total)}.</p>` : '';
     const b = (kind, attr, text) => `<button type="button" class="${kind}" ${attr} ${busy ? 'disabled' : ''}>${text}</button>`;
     const body = dead ? '<div class="card"><b>Το αίτημα έληξε</b><p>Μένει ανοιχτό 14 μέρες. Κάνε νέο αν ψάχνεις ακόμα τεχνικό.</p></div>' :
       !chosen ? `<h2 class="play-h2">Απαντήσεις (${r.replies.length})</h2>
         ${r.replies.map(y => person(r, y.name, y.when, y.price, y.note, b('primary', `data-choose="${esc(y.id)}"`, busy === y.id ? 'Περίμενε…' : 'Διαλέγω αυτόν'))).join('') ||
           '<div class="card"><b>Δεν έχει απαντήσει κανείς ακόμα</b><p>Μόλις απαντήσει τεχνικός, θα τον δεις εδώ.</p></div>'}` :
       `<h2 class="play-h2">${won ? 'Κλείσατε τη δουλειά' : q ? 'Η προσφορά του' : 'Διάλεξες'}</h2>
-      ${q ? quoteCard(q, won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός τη βλέπει στις εργασίες του.</strong>' : b('primary', `data-yes="${+q.version}"`, busy === 'yes' ? 'Περίμενε…' : 'Αποδέχομαι την προσφορά')) : ''}
+      ${q ? quoteCard(q, won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός τη βλέπει στις εργασίες του.</strong>' : changed + b('primary', `data-yes="${+q.version}" ${hold ? 'disabled' : ''}`, busy === 'yes' ? 'Περίμενε…' : 'Αποδέχομαι την προσφορά')) : ''}
       ${person(r, chosen.name, chosen.when, chosen.price, chosen.note, q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>')}`;
     const pickOne = live.mine().length > 1 ? `<div class="fd-chips pj-filter" role="group" aria-label="Τα αιτήματά σου">${live.mine().map(x =>
       `<button type="button" class="fd-chip" data-sel="${esc(x.id)}" aria-pressed="${x === r}">${esc([x.jobs[0] || x.trade, x.area].join(', '))}</button>`).join('')}</div>` : '';
     return `<h1 tabindex="-1">Το αίτημά σου</h1>${pickOne}<p class="lede">${esc([r.jobs[0] || r.trade, r.area, r.when].join(' · '))}</p>${track(at)}${old}
       ${note ? `<div class="fd-next"><p role="alert">${esc(note)}</p></div>` : ''}${body}
-      ${sure ? `<div class="card"><b>Να κλείσει το αίτημα;</b><p>Οι τεχνικοί δεν θα το βλέπουν πια και το τηλέφωνό σου σβήνεται.</p>${b('primary', 'data-end', busy === 'close' ? 'Περίμενε…' : 'Ναι, κλείσ’ το')}<button type="button" class="ghost wide" data-keep>Όχι, κράτα το</button></div>` : ''}
-      <button type="button" class="linkbtn fd-new" data-new>Νέο αίτημα</button>${won || sure ? '' : '<button type="button" class="linkbtn fd-new" data-ask>Κλείσε αυτό το αίτημα</button>'}`;
+      ${sure === r.id ? `<div class="card"><b>Να κλείσει το αίτημα;</b><p>Δεν θα δέχεται πια απαντήσεις, και το τηλέφωνό σου σβήνεται.</p>${b('primary', 'data-end', busy === 'close' ? 'Περίμενε…' : 'Ναι, κλείσ’ το')}<button type="button" class="ghost wide" data-keep>Όχι, κράτα το</button></div>` : ''}
+      <button type="button" class="linkbtn fd-new" data-new>Νέο αίτημα</button>${won || sure === r.id ? '' : '<button type="button" class="linkbtn fd-new" data-ask>Κλείσε αυτό το αίτημα</button>'}`;
   }
   /** Μία ενέργεια τη φορά: το δεύτερο πάτημα δεν κάνει τίποτα, και τίποτα δεν φαίνεται έτοιμο αν δεν το πει η βάση. */
   async function doing(name, f){
@@ -159,15 +166,15 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     // Ίδιο αίτημα ξανά: ίδιο id, άρα ποτέ διπλό. Το άλλαξε μετά από αποτυχία: νέο id, και το παλιό κλείνει αν είχε φτάσει.
     const now = JSON.stringify(d);
     if(!id || (sentAs && sentAs !== now)){ if(id) tried.push(id); id = newId(); }
-    if(!live.user()){ saveDraft(id, d, ''); return login(); }
-    saveDraft(id, d, live.user());
+    if(!live.user()){ saveDraft(id, d, '', undefined, undefined, {tried}); return login(); }
     sentAs = now;
+    saveDraft(id, d, live.user(), undefined, undefined, {sent: now, tried});
     const mine = id;
     if(!await doing('send', () => live.create(mine, d))) return;
     const old = tried; reset(); sel = mine; done = true; render();
     for(const x of old) live.close(x).catch(() => {});
   }
-  const reset = () => { drop(); dropDraft(); d = blank(); step = 0; id = null; sentAs = ''; tried = []; note = ''; sure = false; };
+  const reset = () => { drop(); dropDraft(); d = blank(); step = 0; id = null; sentAs = ''; tried = []; note = ''; sure = ''; };
 
   function render(focus = true){
     if(done) root.innerHTML = live ? liveView() : doneView();
@@ -214,12 +221,12 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   });
   function liveClick(s){
     if('retry' in s) return live.refresh();
-    if(s.sel){ sel = s.sel; note = ''; sure = false; return render(false); }
-    if(s.choose){ const r = cur().id; return doing(s.choose, () => live.pick(r, s.choose)); }
-    if(s.yes){ const r = cur().id; return doing('yes', () => live.accept(r, +s.yes)); }
-    if('ask' in s){ sure = true; render(false); return root.querySelector('[data-end]').focus(); }
-    if('keep' in s){ sure = false; return render(false); }
-    if('end' in s){ const r = cur().id; return doing('close', () => live.close(r)).then(ok => { if(ok){ sure = false; sel = null; done = live.mine().length > 0; render(); } }); }
+    if(s.sel){ sel = s.sel; note = ''; sure = ''; return render(false); }
+    if(s.choose){ const r = sel; return doing(s.choose, () => live.pick(r, s.choose)); }
+    if(s.yes){ const r = sel; return doing('yes', () => live.accept(r, +s.yes)); }
+    if('ask' in s){ sure = sel; render(false); return root.querySelector('[data-end]').focus(); }
+    if('keep' in s){ sure = ''; return render(false); }
+    if('end' in s){ const r = sure; if(!r || r !== sel) return; return doing('close', () => live.close(r)).then(ok => { if(ok){ sure = ''; sel = null; done = live.mine().length > 0; render(); } }); }
     if('new' in s){ reset(); done = false; go(0); }
   }
   root.addEventListener('input', e => {
@@ -239,7 +246,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   onRequest(() => {
     if(live){
       // Άλλος λογαριασμός: ούτε η φόρμα μένει. Όποιος μόλις συνδέθηκε κρατά ό,τι έγραψε.
-      if(owner && owner !== live.user()){ busy = ''; reset(); sel = null; done = false; render(false); }
+      if(owner && owner !== live.user()){ busy = ''; reset(); seenQuote.clear(); sel = null; done = false; render(false); }
       else if(done && !busy) render(false);
       owner = live.user();
       return;

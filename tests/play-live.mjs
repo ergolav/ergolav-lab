@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges → μόνο αυτά. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
@@ -112,6 +112,7 @@ async function phone(who, width, {profile} = {}){
       if(!me) return json(401, {message: 'permission denied'});
       const args = req.postDataJSON() || {};
       p.sent.push(fn);
+      if(fn === 'job_sync' && p.noSync) return route.abort('connectionreset');
       if(p.slow) await new Promise(r => setTimeout(r, p.slow));
       try {
         const v = db.call(me.id, fn, args);
@@ -120,7 +121,7 @@ async function phone(who, width, {profile} = {}){
       } catch(e) { return json(400, {code: 'P0001', message: e.message, details: null, hint: null}); }
     }
     // «Google»: γυρίζει αμέσως πίσω με ?code, όπως η Supabase.
-    if(url.pathname.endsWith('/auth/v1/authorize')) return route.fulfill({contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(url.searchParams.get('redirect_to') + '?code=fixture')})</script>`});
+    if(url.pathname.endsWith('/auth/v1/authorize')) return p.abandon ? route.fulfill({contentType: 'text/html', body: 'Google'}) : route.fulfill({contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(url.searchParams.get('redirect_to') + '?code=fixture')})</script>`});
     if(url.pathname.endsWith('/auth/v1/token')){
       const b = req.postDataJSON() || {}, u = b.auth_code === 'fixture' ? USERS.client : Object.values(USERS).find(u => u.email === b.email || 'fixture-' + u.id === b.refresh_token);
       return u ? json(200, session(u)) : json(400, {code: 'invalid_credentials', message: 'x'});
@@ -311,6 +312,27 @@ async function accounts(w){
   assert.equal(await g.evaluate(() => !window.before || document.body.hidden).catch(() => true), true, 'η οθόνη του προηγούμενου φαίνεται ακόμα');
   await g.waitForTimeout(1500); await g.waitForSelector('.screen.on');
   assert.doesNotMatch(await everything(g), SECRET);
+  // Άφησε το Google στη μέση, και στην ίδια καρτέλα συνδέθηκε άλλος από το /app/ ή το /max/.
+  for(const dir of ['/app/', '/max/', '/max/?preview=play']){
+    const x = await phone(null, w); x.abandon = true;
+    await role(x, '#playFind'); await form(x); await next(x); await x.click('#lgGoogle'); await x.waitForURL(/authorize/);
+    await x.goto(ORIGIN + dir); await x.waitForSelector('.screen.on');
+    await x.evaluate(([ref, s]) => { localStorage['sb-' + ref + '-auth-token'] = JSON.stringify(s); }, [ref, session(USERS.other)]);
+    await x.goto(PLAY); await x.waitForSelector('.screen.on'); await x.waitForTimeout(400);
+    assert.doesNotMatch(await everything(x), SECRET, 'Google στη μέση, μετά ' + dir); await x.context().close();
+  }
+  // Γύρισε από το Google με «πίσω», χωρίς να συνδεθεί κανείς: ό,τι έγραψε είναι εκεί.
+  const y = await phone(null, w); y.abandon = true;
+  await role(y, '#playFind'); await form(y); await next(y); await y.click('#lgGoogle'); await y.waitForURL(/authorize/); await y.goBack(); await y.waitForSelector('.screen.on');
+  if(!await y.isVisible('.fd-sum')){ if(await y.isVisible('#s-login.on')) await y.click('#navBack'); await y.click('#playFind'); }
+  assert.match(await y.innerText('.fd-sum'), SECRET);
+  // Πίσω από τη σύνδεση και ξανά «Στείλε»: η οθόνη σύνδεσης ξανανοίγει.
+  await next(y); await y.waitForSelector('#s-login.on'); await y.click('#navBack'); await y.click('#playFind'); await y.waitForSelector('.fd-sum');
+  await next(y); await y.waitForSelector('#s-login.on');
+  // Αντί γι' αυτό διαλέγει «τεχνικός» και συνδέεται άλλος: δεν παίρνει τη φόρμα.
+  await y.click('#navBack'); await y.click('#playTech'); if(await y.isVisible('#playBegin')) await y.click('#playBegin');
+  await login(y, 'other'); await y.waitForFunction(() => !document.querySelector('#s-login.on') && document.querySelector('#acctBtn'), null, {timeout: 8000}); await y.waitForTimeout(1500);
+  assert.doesNotMatch(await everything(y), SECRET, 'άλλος πήρε τη φόρμα από το «Είμαι τεχνικός»'); await y.context().close();
   // Φόρμα χωρίς σύνδεση που εγκαταλείφθηκε: δεν τη βρίσκει ο επόμενος.
   const a = await phone(null, w);
   await role(a, '#playFind'); await form(a); await next(a); await a.waitForSelector('#s-login.on');
@@ -335,6 +357,60 @@ async function accounts(w){
   console.log('accounts', w, 'OK');
 }
 
+/** Χαμένες απαντήσεις, διορθώσεις και αλλαγές που έρχονται από την άλλη πλευρά. */
+async function edges(w){
+  db.reset();
+  const me = USERS.client.id, sync = () => db.call(me, 'job_sync', {}), T = USERS.tech.id;
+  const c = await phone('client', w); await c.waitForFunction(() => window.supabase);
+  await role(c, '#playFind'); await c.waitForSelector('#s-wait [data-trade]');
+  // Χάθηκε η απάντηση, ξαναφόρτωσε, διόρθωσε το τηλέφωνο: στη βάση μένει ένα, το σωστό.
+  await form(c, {tel: '6911111111'}); c.net = 'lost'; await next(c);
+  await c.waitForFunction(() => /Δεν ξέρουμε αν στάλθηκε/.test(document.querySelector('#s-wait [role=alert]')?.textContent));
+  c.net = 'ok'; await c.goto(PLAY); await c.waitForSelector('.fd-sum');
+  await c.locator('.fd-sum [data-go="4"]').click(); await c.fill('#fd-phone', '6922222222'); await next(c); await next(c); await c.waitForSelector('.fd-track');
+  await c.waitForTimeout(500);
+  assert.deepEqual(sync().mine.map(r => r.contact.phone), ['6922222222']);
+  // Στάλθηκε, αλλά η οθόνη δεν μπόρεσε να ξαναδιαβάσει: δείχνει το νέο, όχι «δεν έχεις αίτημα» ούτε το παλιό.
+  await c.click('[data-new]'); await form(c, {area: 'Κυψέλη'}); c.noSync = true; await next(c); await c.waitForSelector('.fd-track');
+  assert.match(await c.innerText('#s-wait .lede'), /Κυψέλη/); c.noSync = false; await c.click('#s-wait [data-retry]'); await c.waitForSelector('#s-wait [data-retry]', {state: 'detached'});
+  // «Να κλείσει;» στο ένα, και εκείνο κλείνει από αλλού: η ερώτηση δεν περνά στο άλλο.
+  await c.click('[data-ask]'); db.call(me, 'job_close', {p_request: sync().mine.find(r => r.area === 'Κυψέλη').id});
+  await wake(c); await c.waitForFunction(() => /Παγκράτι/.test(document.querySelector('#s-wait .lede').innerText));
+  assert.equal(await c.locator('#s-wait [data-end]').count(), 0);
+  // Ο τεχνικός απαντά· η απάντηση γράφτηκε αλλά το διάβασμα απέτυχε: δεν ξαναβγαίνει άδεια φόρμα.
+  const t = await tech('tech', w, 'Τεχνικός Ένα'); await role(t, '#playTech'); await t.click('#adsOpen'); await t.click('#s-ads [data-open]');
+  await t.fill('#pjWhen', 'Τώρα'); t.noSync = true; await t.click('#s-ads [type=submit]'); await t.waitForFunction(() => /Απάντησες/.test(document.querySelector('#s-ads').innerText));
+  t.noSync = false;
+  const id = sync().mine[0].id; db.call(me, 'job_pick', {p_request: id, p_reply: sync().mine[0].replies[0].id});
+  await wake(t); await t.waitForSelector('[data-quote]'); await t.click('[data-quote]'); await t.waitForSelector('#s-start.on');
+  // Η προσφορά για άλλον πελάτη δεν προτείνεται για αυτό το αίτημα.
+  await t.click('#mic'); await t.waitForFunction(() => document.querySelector('#transcript').textContent.includes('μπαταρία'));
+  await t.click('#ctaBtn'); await t.waitForFunction(() => document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές'); await t.click('#ctaBtn'); await t.waitForSelector('#s-lines.on');
+  await t.evaluate(() => { document.querySelector('#client').value = 'Γιώργος Άλλος'; document.querySelector('#clientPhone').value = '6933333333'; });
+  await t.click('#ctaBtn'); await t.waitForSelector('#s-pdf.on'); await t.waitForTimeout(200); assert.equal(await t.isVisible('#playSend'), false, 'προσφορά άλλου πελάτη');
+  await t.click('#navBack'); await t.waitForSelector('#s-lines.on');
+  await t.evaluate(() => { document.querySelector('#client').value = 'Μαρία Δοκιμαστική'; document.querySelector('#clientPhone').value = '6922222222'; });
+  await t.click('#ctaBtn'); await t.waitForSelector('#playSend:not([hidden])'); await t.click('#playSend button'); await t.waitForFunction(() => /Στάλθηκε στον πελάτη/.test(document.querySelector('#playSend').innerText));
+  const total = () => t.evaluate(() => { const q = JSON.parse(localStorage['ergolav.quotes'])[0]; return [q.sum.total, q.status, q.no]; });
+  const first = (await total())[0];
+  await wake(c); await c.waitForSelector('[data-yes]');
+  // Ο τεχνικός την αλλάζει εδώ χωρίς να τη στείλει, και ο πελάτης αποδέχεται αυτήν που έχει: ισχύει εκείνη.
+  const labor = async v => { await t.click('#navBack'); await t.waitForSelector('#s-lines.on'); await t.evaluate(v => { const i = document.querySelector('#laborBox input'); i.value = v; i.dispatchEvent(new Event('input', {bubbles: true})); i.dispatchEvent(new Event('change', {bubbles: true})); }, v); await t.click('#ctaBtn'); await t.waitForSelector('#s-pdf.on'); };
+  await labor('200'); assert.notEqual((await total())[0], first);
+  assert.match(await t.innerText('#playSend'), /Τώρα βλέπει την προηγούμενη/);
+  // Τη στέλνει: ο πελάτης βλέπει ότι άλλαξε, και το κουμπί περιμένει.
+  await t.click('#playSend button'); await t.waitForFunction(() => /Στάλθηκε στον πελάτη/.test(document.querySelector('#playSend').innerText)); const second = (await total())[0];
+  await wake(c); await c.waitForFunction(() => /Ο τεχνικός άλλαξε την προσφορά/.test(document.querySelector('#s-wait').innerText)); assert.equal(await c.isDisabled('[data-yes]'), true); await step(c, 'quote-changed');
+  await labor('300'); assert.notEqual((await total())[0], second);
+  await c.waitForSelector('[data-yes]:not([disabled])'); await c.click('[data-yes]'); await c.waitForSelector('.pj-ok');
+  await wake(t); await t.waitForFunction(() => JSON.parse(localStorage['ergolav.quotes'])[0].status === 'won');
+  assert.equal((await total())[0], second, 'οι εργασίες έχουν άλλο ποσό από αυτό που αποδέχτηκε ο πελάτης');
+  assert.match(await t.innerText('#playSend'), /Ο πελάτης αποδέχτηκε την προσφορά/); await step(t, 'won-pdf');
+  for(const p of [c, t]){ assert.deepEqual(p.errors, []); await p.context().close(); }
+  console.log('edges', w, 'OK');
+}
+
+const parts = {journey, accounts, edges}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
-  for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w){ await journey(w); await accounts(w); }
+  for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); }

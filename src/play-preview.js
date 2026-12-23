@@ -3,7 +3,7 @@
 // του καλωσορίσματος στην καρτέλα (sessionStorage).
 import { mountFind } from './play-find.js';
 import { mountJobsNear } from './play-jobs.js';
-import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, sameQuote, leaveForGoogle, readDraft } from './play-request.js';
+import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, sameQuote, leaveForGoogle, leftForGoogle, dropUnclaimed, readDraft } from './play-request.js';
 export { ownTab, dropUnowned, createLive, readDraft as claimDraft } from './play-request.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
@@ -28,7 +28,11 @@ function screen(id, html){
 export function mountIntro({show, cta, begin, eur, live = null, login = () => {}}){
   document.documentElement.classList.add('play');
   addEventListener('pagehide', () => dropUnowned());
-  addEventListener('pageshow', e => { if(e.persisted){ document.body.hidden = true; location.reload(); } });      // «πίσω» του browser: όχι παλιά οθόνη από τη μνήμη
+  addEventListener('pageshow', e => { 
+    // «Πίσω» του browser: όχι παλιά οθόνη από τη μνήμη. Εκτός αν μόλις γύρισε από το Google χωρίς να συνδεθεί κανείς: κρατά ό,τι έγραψε.
+    if(!e.persisted || (live && !live.user() && !live.stale() && leftForGoogle(undefined, undefined, 2 * 60e3))) return;
+    document.body.hidden = true; location.reload();
+  });
   $('demoBar').textContent = 'Προεπισκόπηση';
 
   // Πρώτη οθόνη: ποιος είσαι. Ίδιες κάρτες με το εσωτερικό Max, χωρίς το ζωντανό Network.
@@ -37,8 +41,10 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
     <p class="lede">Αλλάζεις επιλογή όποτε θέλεις.</p>
     ${option('playTech', 'Είμαι τεχνικός', 'Φτιάξε προσφορές και οργάνωσε πελάτες και εργασίες.', helmet)}
     ${option('playFind', 'Ψάχνω τεχνικό', 'Βρες τεχνικό για το σπίτι, την πολυκατοικία ή το έργο σου.', house)}`);
-  const choose = () => { show('s-roles', 'Επιλογή'); cta(null); roles.querySelector('h1').focus({preventScroll: true}); };
+  // Όποιος αφήσει τη σύνδεση και διαλέξει ξανά ρόλο: το αίτημά του μένει στη φόρμα, όχι στην καρτέλα για τον επόμενο.
+  const choose = () => { if(live) dropUnclaimed(); show('s-roles', 'Επιλογή'); cta(null); roles.querySelector('h1').focus({preventScroll: true}); };
   roles.querySelector('#playTech').onclick = () => {
+    if(live) dropUnclaimed();
     if(seen()) return begin();
     show('s-welcome', 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus();
   };
@@ -110,7 +116,7 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
       // Ο πελάτης μπαίνει μόνος του στην προσφορά: ο τεχνικός λέει μόνο τη δουλειά.
       // Η περιοχή δεν είναι διεύθυνση και το ίδιο μικρό όνομα δεν είναι ο ίδιος άνθρωπος: δεν πειράζουμε πελάτη που υπάρχει ήδη.
       if(newClient() === false) return show('s-ads', 'Δουλειές');
-      links?.next(a.id);
+      links?.next(a.id, c);
       for(const [id, v] of [['client', c?.name || a.area], ['clientPhone', c?.phone || ''], ['clientAddress', '']]){ $(id).value = v; $(id).dispatchEvent(new Event('input', {bubbles: true})); }
       $('mic').focus({preventScroll: true});
     }});
@@ -122,9 +128,12 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
   const refresh = () => { const n = jobs.news(); near.classList.toggle('hot', !!n); near.querySelector('small').textContent = n || 'Δες ποιοι ψάχνουν τεχνικό τώρα'; };
   refresh();
   if(live){
-    const send = quoteSender({live, links, quotes, markSent});
+    const send = quoteSender({live, links, quotes, markSent, eur});
     onRequest(() => { links.won(quotes, accept); send.paint(); refresh(); });
-    return {quoted: q => { links.bind(q.id); send.show(q); }, shown: q => send.show(q), refresh, adsBack(){ if(!jobs.back()) home(); }};
+    links.won(quotes, accept);
+    return {quoted: q => { links.bind(q); send.show(q); }, shown: q => send.show(q), refresh,
+      /** Αποδεκτή προσφορά: δεν ξαναγράφεται από πάνω. Η επόμενη παίρνει δικό της αριθμό. */
+      closed: id => !!id && links.isWon(id), adsBack(){ if(!jobs.back()) home(); }};
   }
   onRequest(() => {
     // Ο πελάτης αποδέχτηκε: η προσφορά κλείνει και μπαίνει στις εργασίες.
@@ -135,18 +144,32 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
   return {quoted: () => syncQuote(quotes()), refresh, adsBack(){ if(!jobs.back()) home(); }};
 }
 
-/** Προσφορά ↔ αίτημα (REQUESTS_ENABLED). Στη συσκευή μένουν μόνο κωδικοί, χωριστά για κάθε λογαριασμό. */
+const plain = t => String(t || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim(), digits = t => String(t || '').replace(/\D/g, '').slice(-10);
+/** Η προσφορά απευθύνεται στον πελάτη του αιτήματος; Αρκεί το ίδιο όνομα ή το ίδιο τηλέφωνο: το ένα μπορεί να το διόρθωσε. */
+export const fitsClient = (q, c) => !!c && ((!!digits(c.phone) && digits(q.client_phone) === digits(c.phone)) || (!!plain(c.name) && plain(q.client) === plain(c.name)));
+
+/**
+ * Προσφορά ↔ αίτημα (REQUESTS_ENABLED). Στη συσκευή μένουν κωδικοί και το περιεχόμενο που στάλθηκε (γραμμές και ποσά, χωρίς
+ * στοιχεία πελάτη), χωριστά για κάθε λογαριασμό.
+ */
 export function quoteLinks(live, store = () => localStorage){
   const KEY = 'ergolav.play.links';
-  let next = null;
   const all = () => { try { return JSON.parse(store().getItem(KEY)) || {}; } catch { return {}; } };
-  const mine = () => ({q: {}, won: [], ...all()[live.user()]});
-  const save = v => { try { store().setItem(KEY, JSON.stringify({...all(), [live.user()]: v})); } catch { /* γεμάτη μνήμη: ισχύει μέχρι να κλείσει η σελίδα */ } };
+  const mine = () => ({q: {}, won: [], sent: {}, next: '', ...all()[live.user()]});
+  const save = v => { try { store().setItem(KEY, JSON.stringify({...all(), [live.user()]: v})); return true; } catch { return false; } };
+  const near = id => live.near().find(a => a.id === id);
   return {
-    /** Η επόμενη προσφορά είναι για αυτό το αίτημα. */
-    next(request){ next = request; },
-    bind(quote){ if(!next || !live.user()) return; const v = mine(); v.q[quote] = next; next = null; save(v); },
+    /** Η επόμενη προσφορά για αυτόν τον πελάτη είναι για αυτό το αίτημα. Μένει και μετά από ξαναφόρτωμα. */
+    next(request){ if(live.user()) save({...mine(), next: request}); },
+    bind(q){
+      const v = mine();
+      if(!live.user() || !v.next || v.q[q.id] || !fitsClient(q, near(v.next)?.contact)) return;
+      v.q[q.id] = v.next; v.next = ''; save(v);
+    },
     request: quote => mine().q[quote],
+    /** Τι ακριβώς στάλθηκε: αν ο τεχνικός την αλλάξει μετά και ο πελάτης αποδεχτεί την παλιά, ισχύει η παλιά. */
+    sent(q){ const v = mine(); v.sent[q.id] = [{title: q.title, vatRate: q.vatRate, sum: q.sum, rows: q.rows}, ...(v.sent[q.id] || [])].slice(0, 5); save(v); },
+    isWon: id => mine().won.includes(id),
     /** Αποδοχή πελάτη → won, ΜΙΑ φορά: αν ο τεχνικός αλλάξει μετά την κατάσταση, μένει όπως την έβαλε. */
     won(quotes, accept){
       if(!live.user()) return;
@@ -155,15 +178,17 @@ export function quoteLinks(live, store = () => localStorage){
         const id = a.quote?.status === 'won' && a.rel === 'picked' && a.quote.id;
         if(!id || v.won.includes(id)) continue;
         const q = quotes().find(x => x.id === id);
-        if(!q || (q.status !== 'won' && accept(id) === false)) continue;
-        v.won.push(id); save(v);
+        if(!q) continue;
+        const back = sameQuote(q, a.quote) ? null : (v.sent[id] || []).find(x => sameQuote({id, ...x}, a.quote));
+        if((q.status !== 'won' || back) && accept(id, back) === false) continue;
+        v.won.push(id); delete v.sent[id]; save(v);
       }
     }
   };
 }
 
-/** «Στείλε την προσφορά στον πελάτη», πάνω από το PDF: μόνο σε προσφορά που γράφτηκε για αίτημα. */
-function quoteSender({live, links, quotes, markSent}){
+/** «Στείλε την προσφορά στον πελάτη», πάνω από το PDF: μόνο σε προσφορά που γράφτηκε για αίτημα, και μόνο προς τον πελάτη του. */
+function quoteSender({live, links, quotes, markSent, eur}){
   const box = document.createElement('div');
   box.className = 'card'; box.id = 'playSend'; box.hidden = true;
   document.querySelector('#s-pdf .lede').after(box);
@@ -171,22 +196,23 @@ function quoteSender({live, links, quotes, markSent}){
   function paint(){
     if(busy) return;
     const a = q && live.near().find(x => x.id === links.request(q.id));
-    box.hidden = !a || a.rel !== 'picked' || !!q.unsaved;
+    box.hidden = !a || a.rel !== 'picked' || !!q.unsaved || !fitsClient(q, a.contact);
     if(box.hidden) return;
-    const won = a.quote?.status === 'won', sent = sameQuote(q, a.quote);
+    const same = sameQuote(q, a.quote), won = a.quote?.status === 'won';
     box.innerHTML = '<b></b><p></p><p role="alert"></p><button type="button" class="primary"></button>';
-    box.querySelector('b').textContent = won ? 'Ο πελάτης αποδέχτηκε την προσφορά' : sent ? 'Στάλθηκε στον πελάτη' : 'Στείλ’ τη στον πελάτη';
-    box.querySelector('p').textContent = won ? 'Δεν αλλάζει πια.' : sent ? 'Μόλις την αποδεχτεί, θα μπει στις εργασίες σου.' :
-      (a.contact?.name || 'Ο πελάτης') + ' θα τη δει στο ergolav και θα απαντήσει από εκεί.' + (a.quote ? ' Θα μπει στη θέση της προηγούμενης.' : '');
+    box.querySelector('b').textContent = won ? same ? 'Ο πελάτης αποδέχτηκε την προσφορά' : 'Ο πελάτης αποδέχτηκε άλλη προσφορά σου' : same ? 'Στάλθηκε στον πελάτη' : 'Στείλ’ τη στον πελάτη';
+    box.querySelector('p').textContent = won ? same ? 'Δεν αλλάζει πια.' : 'Αποδέχτηκε αυτήν των ' + eur(a.quote.total) + '. Αυτή εδώ δεν ισχύει.' : same ? 'Μόλις την αποδεχτεί, θα μπει στις εργασίες σου.' :
+      (a.contact?.name || 'Ο πελάτης') + ' θα τη δει στο ergolav και θα απαντήσει από εκεί.' + (a.quote ? ' Τώρα βλέπει την προηγούμενη, των ' + eur(a.quote.total) + '.' : '');
     box.querySelector('[role=alert]').textContent = bad;
     const btn = box.querySelector('button');
-    btn.hidden = won || sent;
+    btn.hidden = won || same;
     btn.textContent = bad ? 'Δοκίμασε ξανά' : 'Στείλε μέσα από το ergolav';
     btn.onclick = async () => {
       if(busy) return;
       const mine = q, me = live.user();
       busy = true; bad = ''; btn.disabled = true; btn.textContent = 'Στέλνεται…';
       let err = '';
+      links.sent(mine);      // πριν φύγει: αν χαθεί η απάντηση, ξέρουμε τι μπορεί να έχει ο πελάτης
       try { await live.quote(a.id, mine); } catch(e) { err = jobError(e); }
       busy = false;
       if(me !== live.user()) return paint();

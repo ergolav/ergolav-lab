@@ -34,7 +34,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
   const all = () => live ? live.near().map(a => ({...a, ago: ago(a.at), photos: 0, live: true})) : [readRequest() && {...readRequest(), ago: 'μόλις τώρα', own: true, photos: 0}, ...SAMPLES].filter(Boolean).map((a, i, l) => ({...a, id: a.own ? 'own' : 's' + (i - (l.length - SAMPLES.length))}));
   const mine = a => !tradeOf(trade()) || a.trade === tradeOf(trade()) || a.own || !!(live && a.rel);
   const list = () => all().filter(a => !live || filter === 'sent' || !lost(a.id)).filter(a => filter === 'sent' ? !!reply(a.id) : filter === 'urgent' ? /Επείγον/.test(a.when) : filter === 'all' || mine(a));
-  const tag = a => `<small class="fd-tag">${a.own || a.live ? 'Νέο αίτημα' : 'Παράδειγμα'}</small>`;
+  const tag = a => a.live && (a.rel || a.status !== 'open' || a.expired) ? '' : `<small class="fd-tag">${a.own || a.live ? 'Νέο αίτημα' : 'Παράδειγμα'}</small>`;
   const head = a => `<div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === a.trade)?.[1] || '')}</span><div><b>${esc(a.jobs[0] || a.trade)}</b><p>${esc(a.area)} · ${esc(a.ago)}</p></div></div>`;
   const chip = (k, t) => `<button type="button" class="fd-chip" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`;
   const status = a => picked(a.id) ? '<strong class="pj-ok">Σε διάλεξε</strong>' : lost(a.id) ? `<strong class="pj-wait">${live && one(a.id).status !== 'picked' && one(a.id).status !== 'won' ? 'Το αίτημα έκλεισε' : 'Διάλεξε άλλον τεχνικό'}</strong>` : reply(a.id) ? '<strong class="pj-wait">Απάντησες · περιμένεις</strong>' : '';
@@ -48,7 +48,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
     <div class="fd-chips pj-filter" role="group" aria-label="Φίλτρα">${chip('mine', tradeOf(trade()) ? 'Η ειδικότητά μου' : 'Για μένα')}${chip('urgent', 'Επείγοντα')}${chip('all', 'Όλες')}${chip('sent', `Απάντησα (${all().filter(a => reply(a.id)).length})`)}</div>
     ${list().map(a => `<article class="fd-card">${tag(a)}${head(a)}${a.text ? `<p class="pj-text">${esc(a.text)}</p>` : ''}
       <p class="pj-meta">${[a.when, a.budget !== 'Δεν ξέρω' && a.budget, a.photos && a.photos + ' φωτογραφίες'].filter(Boolean).map(x => `<span${/Επείγον/.test(x) ? ' class="hot"' : ''}>${esc(x)}</span>`).join('')}</p>
-      ${status(a)}<button type="button" class="ghost wide" data-open="${a.id}">Δες το αίτημα</button></article>`).join('') || (live && !live.loaded() ? '' :
+      ${status(a)}<button type="button" class="ghost wide" data-open="${esc(a.id)}">Δες το αίτημα</button></article>`).join('') || (live && !live.loaded() ? '' :
       `<div class="card"><b>${filter === 'sent' ? 'Δεν έχεις απαντήσει ακόμα' : 'Καμία δουλειά εδώ τώρα'}</b><p>${filter === 'sent' ? 'Οι δουλειές όπου δήλωσες διαθέσιμος θα είναι εδώ.' : 'Δες «Όλες» για άλλες ειδικότητες.'}</p></div>`)}`;
 
   const row = (t, v) => v ? `<div><dt>${t}</dt><dd>${esc(v)}</dd></div>` : '';

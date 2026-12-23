@@ -113,3 +113,19 @@ test('Τηλέφωνο στην περιγραφή, «πριν…», και τι
   assert.deepEqual(quotePart(q), {id: 'q', total: 12400, lab: 0, rows: [{name: 'Μπαταρία', mat: 2001}, {name: 'Χ', mat: 0}]});
   assert.ok(sameQuote(q, {...quotePart(q), version: 3, rows: [{mat: 2001, name: 'Μπαταρία'}, {mat: 0, name: 'Χ'}]})); assert.ok(!sameQuote({...q, sum: {total: 1}}, quotePart(q))); assert.ok(!sameQuote(q, null));
 });
+
+test('Προσφορά για αίτημα: μόνο προς τον ίδιο πελάτη', async () => {
+  const {fitsClient, quoteLinks} = await import('../src/play-preview.js');
+  const c = {name: 'Μαρία', phone: '690 000 0001'};
+  assert.ok(fitsClient({client: 'Μαρία Παπαδοπούλου', client_phone: '+30 6900000001'}, c)); assert.ok(fitsClient({client: 'μαρια'}, c));
+  assert.ok(!fitsClient({client: 'Γιώργος', client_phone: '6900000002'}, c)); assert.ok(!fitsClient({client: ''}, {name: '', phone: ''})); assert.ok(!fitsClient({client: 'Μαρία'}, null));
+  // Αποδέχτηκε την παλιά ενώ εδώ άλλαξε: γυρίζει το περιεχόμενο που στάλθηκε, μία φορά. Στη συσκευή δεν μένουν στοιχεία πελάτη.
+  const s = mem(), near = [{id: 'r', rel: 'picked', contact: c, quote: null}], live = {user: () => 'A', near: () => near}, links = quoteLinks(live, s), got = [];
+  const v1 = {id: 'q', client: 'Μαρία', client_phone: '6900000001', title: 'Τ', vatRate: 24, sum: {total: 100, lab: 50}, rows: [{name: 'Χ', mat: 50}]}, v2 = {...v1, sum: {total: 900, lab: 850}};
+  links.next('r'); links.bind({...v1, id: 'άλλη', client: 'Γιώργος', client_phone: ''}); assert.equal(links.request('άλλη'), undefined);
+  links.bind(v1); assert.equal(links.request('q'), 'r'); links.sent(v1); links.sent(v2); assert.doesNotMatch(s.all(), /Μαρία|690/);
+  near[0].quote = {id: 'q', total: 100, lab: 50, rows: [{name: 'Χ', mat: 50}], status: 'won', version: 1};
+  const accept = (id, back) => { got.push([id, back?.sum.total]); return true; };
+  links.won(() => [{...v2, status: 'sent'}], accept); links.won(() => [{...v2, status: 'lost'}], accept);
+  assert.deepEqual(got, [['q', 100]]); assert.ok(links.isWon('q'));
+});

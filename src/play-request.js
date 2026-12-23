@@ -94,17 +94,20 @@ const RPC_TIMEOUT_MS = 15000;
 /**
  * getDb(): {client, userId} ή null χωρίς σήμα (src/account.js). Μία πηγή για όλες τις οθόνες· οι οθόνες ακούν με onRequest.
  * Κάθε απάντηση που άργησε και ανήκει σε προηγούμενο λογαριασμό, ή ξεκίνησε πριν από μια αλλαγή, πετιέται.
+ * current(): ο λογαριασμός που είναι συνδεδεμένος τώρα στη συσκευή. Αν δεν είναι αυτός της οθόνης, τίποτα δεν φεύγει.
  */
-export function createLive({getDb, timeoutMs = RPC_TIMEOUT_MS}){
+export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS}){
   let uid = null, data = null, failed = '', turn = 0, flying = null;
+  const stale = () => !!current && (current() || null) !== uid;
   async function rpc(fn, args){
     const me = uid, db = me ? await getDb() : null;
-    if(!db || db.userId !== me || uid !== me) throw new Error('offline');
+    if(!db || db.userId !== me || uid !== me || stale()) throw new Error('offline');
     let t;
     const late = new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout')), timeoutMs); });
     try {
-      const {data: out, error} = await Promise.race([db.client.rpc(fn, args), late]);
-      if(uid !== me) throw new Error('offline');
+      const {data: out, error, status} = await Promise.race([db.client.rpc(fn, args), late]);
+      if(uid !== me || stale()) throw new Error('offline');
+      if(error && !JOB_MSG[error.message] && !(status >= 400 && status < 500)) throw new Error('timeout');      // 5xx ή καμία απάντηση: μπορεί και να γράφτηκε
       if(error) throw error;
       return out;
     } finally { clearTimeout(t); }
@@ -123,16 +126,23 @@ export function createLive({getDb, timeoutMs = RPC_TIMEOUT_MS}){
     if(!same) emit();
   }
   const refresh = () => uid ? flying ??= pull().finally(() => { flying = null; }) : Promise.resolve();
-  // Αλλαγή: επιστρέφει μόνο αν το επιβεβαίωσε η βάση, αλλιώς ρίχνει σφάλμα. Μετά διαβάζει ξανά από την αρχή.
-  async function act(fn, args){
+  // Αλλαγή: επιστρέφει μόνο αν το επιβεβαίωσε η βάση, αλλιώς ρίχνει σφάλμα. Μετά διαβάζει ξανά από την αρχή· αν εκείνο το διάβασμα
+  // αποτύχει, η οθόνη δείχνει ήδη ό,τι επιβεβαιώθηκε (confirmed).
+  async function act(fn, args, confirmed){
     const me = uid;
     const out = await rpc(fn, args);
     turn++; flying = null;
-    if(me === uid) await refresh();
+    if(me === uid){
+      data = structuredClone(data || {member: true, mine: [], near: []});
+      confirmed(data, out);
+      emit();
+      await refresh();
+    }
     return out;
   }
   return {
     user: () => uid,
+    stale,
     /** Άλλος λογαριασμός ή αποσύνδεση: τίποτα από τον προηγούμενο. true αν άλλαξε. */
     setUser(next){
       if((next || null) === uid) return false;
@@ -146,12 +156,15 @@ export function createLive({getDb, timeoutMs = RPC_TIMEOUT_MS}){
     member: () => data?.member !== false,
     mine: () => data?.mine || [],
     near: () => data?.near || [],
-    create: (id, d) => act('job_create', {p_id: id, p_request: publicPart(d), p_name: d.name.trim(), p_phone: d.phone.trim(), p_contact: d.contact}),
-    reply: (id, r) => act('job_reply', {p_request: id, p_name: r.name, p_available: r.when, p_price: r.price, p_note: r.note}),
-    pick: (id, reply) => act('job_pick', {p_request: id, p_reply: reply}),
-    accept: (id, version) => act('job_accept', {p_request: id, p_version: version}),
-    close: id => act('job_close', {p_request: id}),
-    quote: (id, q) => { const p = quotePart(q); return act('job_send_quote', {p_request: id, p_quote_id: p.id, p_total: p.total, p_labor: p.lab, p_lines: p.rows}); }
+    create: (id, d) => act('job_create', {p_id: id, p_request: publicPart(d), p_name: d.name.trim(), p_phone: d.phone.trim(), p_contact: d.contact},
+      x => { if(!x.mine.some(r => r.id === id)) x.mine.unshift({...publicPart(d), id, status: 'open', expired: false, picked: null, at: new Date().toISOString(), replies: [], quote: null, contact: null}); }),
+    reply: (id, r) => act('job_reply', {p_request: id, p_name: r.name, p_available: r.when, p_price: r.price, p_note: r.note},
+      (x, y) => { for(const a of x.near) if(a.id === id) Object.assign(a, {rel: a.rel || 'replied', reply: {id: y, ...r}}); }),
+    pick: (id, reply) => act('job_pick', {p_request: id, p_reply: reply}, x => { for(const r of x.mine) if(r.id === id) Object.assign(r, {status: 'picked', picked: reply}); }),
+    accept: (id, version) => act('job_accept', {p_request: id, p_version: version}, x => { for(const r of x.mine) if(r.id === id){ r.status = 'won'; if(r.quote) r.quote.status = 'won'; } }),
+    close: id => act('job_close', {p_request: id}, x => { x.mine = x.mine.filter(r => r.id !== id || r.status === 'won'); }),
+    quote: (id, q) => { const p = quotePart(q); return act('job_send_quote', {p_request: id, p_quote_id: p.id, p_total: p.total, p_labor: p.lab, p_lines: p.rows},
+      (x, version) => { for(const a of x.near) if(a.id === id) a.quote = {...p, version, status: 'sent'}; }); }
   };
 }
 /** Ό,τι φεύγει από την προσφορά του τεχνικού προς τον πελάτη: σύνολο, εργασία και οι γραμμές. Τίποτα άλλο. */
@@ -162,17 +175,21 @@ export const sameQuote = (q, sent) => { const p = quotePart(q); return !!sent &&
   && JSON.stringify(sent.rows.map(r => [r.name, r.mat])) === JSON.stringify(p.rows.map(r => [r.name, r.mat])); };
 
 // ── Πρόχειρο αίτημα, από το «Στείλε το αίτημα» μέχρι να συνδεθεί ──
-// Ανήκει σε όποιον συνδεθεί πρώτος, για μισή ώρα. Άλλος λογαριασμός: σβήνει. Οι φωτογραφίες δεν κρατιούνται.
+// Το παίρνει μόνο όποιος συνδεθεί ΑΜΕΣΩΣ μετά, από αυτή την οθόνη ή γυρνώντας από το Google. Αν αφήσει τη σύνδεση, σβήνει από
+// την καρτέλα. Μετά ανήκει στον λογαριασμό του, έως μισή ώρα. Οι φωτογραφίες δεν κρατιούνται.
+// sent/tried: τι είχε φύγει χωρίς απάντηση, ώστε μετά από ξαναφόρτωμα μια διόρθωση να μη χαθεί και να μη γίνει διπλό αίτημα.
 const DRAFT = 'ergolav.play.draft', RETURN = 'ergolav.play.return', DRAFT_MS = 30 * 60e3;
-export const saveDraft = (id, d, uid, store = tab, now = Date.now()) => write(DRAFT, {id, d, uid: uid || '', at: now}, store);
+export const saveDraft = (id, d, uid, store = tab, now = Date.now(), {sent = '', tried = []} = {}) => write(DRAFT, {id, d, uid: uid || '', at: now, sent, tried}, store);
+/** Άφησε τη σύνδεση χωρίς να συνδεθεί. */
+export function dropUnclaimed(store = tab){ if(!read(DRAFT, store)?.uid) dropDraft(store); }
 export function dropDraft(store = tab){ try { store().removeItem(DRAFT); } catch { /* τίποτα */ } }
 export function readDraft(uid, store = tab, now = Date.now()){
   const v = read(DRAFT, store);
   if(!v) return null;
   if(!v.d || typeof v.d.trade !== 'string' || typeof v.d.phone !== 'string' || !(now - v.at < DRAFT_MS) || (v.uid && v.uid !== (uid || ''))){ dropDraft(store); return null; }
   if(uid && !v.uid) write(DRAFT, {...v, uid}, store);
-  return {id: v.id, d: v.d};
+  return {id: v.id, d: v.d, sent: String(v.sent || ''), tried: Array.isArray(v.tried) ? v.tried : []};
 }
 /** Φεύγει για το Google: το πρόχειρο μένει, και η επιστροφή ξέρει ότι πρέπει να ξανανοίξει αυτή η έκδοση. */
 export const leaveForGoogle = (store = tab, now = Date.now()) => write(RETURN, now, store);
-export const leftForGoogle = (store = tab, now = Date.now()) => now - (read(RETURN, store) || 0) < DRAFT_MS;
+export const leftForGoogle = (store = tab, now = Date.now(), ms = DRAFT_MS) => now - (read(RETURN, store) || 0) < ms;

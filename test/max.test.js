@@ -24,8 +24,11 @@ test('repo: INTERNAL_BUILD false, TEAM_EMAIL_HASHES μόνο αποτυπώμα�
 
 test('MAX_FLAGS: μόνο υπαρκτοί διακόπτες, ποτέ όσοι θέλουν Supabase ή άδειες', () => {
   for(const name of ['QUOTES_SYNC_ENABLED', 'TECH_PRICES_ENABLED', 'PRODUCT_CATALOG_ENABLED', 'AUTH_ENABLED', 'SUPABASE_URL',
-    'SUPABASE_ANON_KEY', 'INTERNAL_BUILD', 'TEAM_EMAIL_HASHES', 'MARKET_PRICES_ENABLED', 'REQUESTS_ENABLED']) assert.ok(!(name in CONFIG.MAX_FLAGS), name);
+    'SUPABASE_ANON_KEY', 'INTERNAL_BUILD', 'TEAM_EMAIL_HASHES', 'MARKET_PRICES_ENABLED']) assert.ok(!(name in CONFIG.MAX_FLAGS), name);
   for(const name of Object.keys(CONFIG.MAX_FLAGS)) assert.ok(name in CONFIG, name);
+  // Αιτήματα ανάμεσα σε συσκευές: ανοιχτά για την ομάδα ΜΟΝΟ αφού η migration τους έχει ✓ και στο prod (docs/migrations.md).
+  if(CONFIG.MAX_FLAGS.REQUESTS_ENABLED) assert.match(read('docs/migrations.md'), /^\| \d+ \| `20261223000000_job_requests` \|.*\| ✓ \| ✓ \|/m);
+  assert.equal(CONFIG.REQUESTS_ENABLED, false, 'όχι ακόμα σε όλους');
   // Καρτέλα πελάτη/υπογραφή στο /max/ ΜΟΝΟ όσο ο συγχρονισμός είναι κλειστός (αλλιώς θα ζητούσαν στήλες/πίνακες στη βάση).
   if(CONFIG.MAX_FLAGS.CLIENTS_ENABLED || CONFIG.MAX_FLAGS.SIGNATURE_ENABLED || CONFIG.MAX_FLAGS.MAP_ENABLED) assert.equal(CONFIG.QUOTES_SYNC_ENABLED, false);
   // Ο χάρτης θέλει την καρτέλα πελάτη (οι τοποθεσίες ανήκουν σε πελάτη).

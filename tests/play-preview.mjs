@@ -185,7 +185,7 @@ try {
     await p.waitForSelector('#signPad', {state: 'hidden'});
     await p.goto('http://localhost:8710/max/?preview=play');
     await p.waitForSelector('#s-start.on');           // ίδια καρτέλα: το καλωσόρισμα δεν ξαναβγαίνει
-    // Η προσφορά γυρίζει στον πελάτη, την αποδέχεται, και μπαίνει στις εργασίες του τεχνικού.
+    // Η προσφορά γυρίζει στον πελάτη, την αποδέχεται, και γίνεται «Κλείστηκε» στις προσφορές του τεχνικού.
     await p.click('#roleChange');
     await p.click('#playFind');
     await p.waitForSelector('.fd-total');
@@ -205,14 +205,7 @@ try {
     await p.waitForSelector('#s-clients.on');
     await step('clients');
     await p.click('#navBack');
-    await p.click('#jobsOpen');
-    await p.waitForSelector('#s-jobs.on');
-    await step('jobs');
-    if(await p.locator('#s-jobs .ghost.wide').count()){
-      await p.locator('#s-jobs .ghost.wide').first().click();
-      await p.waitForSelector('#jobDue');
-      await step('job');
-    }
+    assert.equal(await p.locator('#jobsOpen, #s-jobs').count(), 0);
     assert.deepEqual(p.errors, []);
     await p.close();
     console.log('play', w, mode, 'OK');

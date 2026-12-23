@@ -92,7 +92,7 @@ const live = LIVE ? playModule?.createLive({photos: PHOTOS, current: () => store
 }}) ?? null : null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
-  import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),
+  PLAY ? null : import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),      // «Εργασίες και εισπράξεις»: όχι στη νέα έκδοση
   PILOT ? import('./pilot-sends.js' + new URL(import.meta.url).search) : null
 ]) : [];
 const FLAGS = PILOT ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
@@ -1792,7 +1792,7 @@ if(PILOT){
   const checkSession = () => {
     if(samePilotAccount()) return;
     document.body.hidden = true;
-    jobs.reset();
+    jobs?.reset();
     sends.reset();
     location.reload();
   };

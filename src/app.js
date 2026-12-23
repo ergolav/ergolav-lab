@@ -46,7 +46,7 @@ import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
-import { isTeam, flagsFor, pilotFor, playFor, visionFor } from './team.js';
+import { isTeam, flagsFor, pilotFor, playFor, introFor, visionFor } from './team.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
@@ -63,7 +63,8 @@ const contactEnabled = TEAM && !PLAY && CONFIG.MAX_FLAGS.CONTACT_ENABLED === tru
   !new URLSearchParams(location.search).getAll('pilot').includes('1');
 let roles, club;
 const PILOT = TEAM && (PLAY || pilotFor(TEAM, location.search));
-const playModule = PLAY ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
+const INTRO = introFor(authGate().locked, location.search);
+const playModule = PLAY || INTRO ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
 let play = null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
@@ -142,7 +143,7 @@ function show(id, step){
 }
 // «Πίσω» πάνω αριστερά: παντού εκτός από την αρχική — και την πρώτη φόρμα στοιχείων, όταν δεν υπάρχει πού να γυρίσει.
 function syncBack(id){
-  $('navBack').hidden = (vision.roles && id === 's-roles') || (PLAY && id === 's-roles') || id === 's-start' || (id === 's-profile' && !PROFILE && !profileBack) || (authUi ? !authUi.canBack(id) : id === 's-login');
+  $('navBack').hidden = (vision.roles && id === 's-roles') || (play && id === 's-roles') || id === 's-start' || (id === 's-profile' && !PROFILE && !profileBack) || ((authUi ? !authUi.canBack(id) : id === 's-login') && !(play && authLocked && id === 's-login'));
   // Με «‹ Πίσω» η κεφαλίδα στενεύει: σε μικρή οθόνη το κουμπί λογαριασμού γίνεται μόνο εικονίδιο.
   document.querySelector('header').classList.toggle('has-back', !$('navBack').hidden);
 }
@@ -1638,7 +1639,7 @@ const account = authUi = mountAccount({show, cta, here: returnHere, home: () => 
 // /max/: άλλαξε ο λογαριασμός (σύνδεση, αποσύνδεση) και μαζί το αν είναι της ομάδας → ξαναφόρτωμα με τους σωστούς διακόπτες.
 function teamRecheck(){
   if(CONFIG.INTERNAL_BUILD !== true) return;
-  isTeam(storedSession()?.user?.email).then(t => { if(t !== TEAM) location.reload(); });
+  isTeam(storedSession()?.user?.email).then(t => { if(t !== TEAM || (INTRO && storedSession())) location.reload(); });
 }
 
 // ─── Κοινή συσκευή (εύρημα H4): κάθε λογαριασμός βλέπει μόνο τις δικές του προσφορές ───
@@ -1766,7 +1767,14 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) play = playModule.mountPlay({show, cta, type, begin: () => PROFILE ? toStart() : openProfile(null)});
+  if(PLAY) playModule.mountPlay({type, choose: () => play.choose()});
+}
+if(PLAY || INTRO){
+  for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
+  play = playModule.mountIntro({show, cta, begin: () => {
+    if(authLocked) return $('tabUp').click();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
+    PROFILE ? toStart() : openProfile(null);
+  }});
 }
 document.documentElement.classList.toggle('demo-basic', DEMO_MODE);
 $('productCatalogOpen').onclick = () => {
@@ -1783,13 +1791,14 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
-  if(PLAY && ['s-wait', 's-welcome'].includes(cur)) return play.choose();
+  if(play && ['s-wait', 's-welcome'].includes(cur)) return play.choose();
   if(contactEnabled && cur === 's-contact') return toStart();
   if(vision.club && cur === 's-club') return toStart();
   if(vision.network && cur === 's-network') return toStart();
   if(roles && cur === 's-requester') return roles.choose();
   if(jobs && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
   if(cur === 's-map'){ mapSection?.leave(); return toStart(); }
+  if(play && authLocked && cur === 's-login' && !account.canBack(cur)) return play.choose();
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη
   if(cur === 's-listen'){
@@ -1861,7 +1870,8 @@ if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotO
   window.addEventListener('pageshow',checkOwner);
   document.addEventListener('visibilitychange',checkOwner);
 }
-if(play && !draft && !authLocked && play.pending()) play.choose();
+// Επιστροφή από Google ή σύνδεσμο email (?code, ?error): η σύνδεση συνεχίζει χωρίς να ξαναρωτήσουμε.
+if(play && !draft && (authLocked ? !/[?&](code|error)=/.test(location.search) : play.pending())) play.choose();
 if(draft){
   $('client').value = draft.client;
   if(draft.screen === 's-lines') buildLines(draft.text);

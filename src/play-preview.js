@@ -12,8 +12,10 @@ const steps = [
   ['Στείλε το PDF', 'Με το όνομα και το λογότυπό σου. Ο πελάτης υπογράφει στο κινητό σου.']
 ];
 
-export function mountPlay({show, cta, begin, type}){
-  const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id);
+
+/** Οι οθόνες πριν από οτιδήποτε άλλο: δουλεύουν και χωρίς λογαριασμό. */
+export function mountIntro({show, cta, begin}){
   const screen = (id, html) => {
     const el = document.createElement('section');
     el.id = id; el.className = 'screen'; el.innerHTML = html;
@@ -29,7 +31,7 @@ export function mountPlay({show, cta, begin, type}){
     <p class="lede">Αλλάζεις επιλογή όποτε θέλεις.</p>
     ${option('playTech', 'Είμαι τεχνικός', 'Φτιάξε προσφορές και οργάνωσε πελάτες και εργασίες.', helmet)}
     ${option('playFind', 'Ψάχνω τεχνικό', 'Βρες τεχνικό για το σπίτι, την πολυκατοικία ή το έργο σου.', house)}`);
-  const choose = () => { show('s-roles', 'Επιλογή'); cta(null); };
+  const choose = () => { show('s-roles', 'Επιλογή'); cta(null); roles.querySelector('h1').focus({preventScroll: true}); };
   roles.querySelector('#playTech').onclick = () => {
     if(seen()) return begin();
     show('s-welcome', 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus();
@@ -69,6 +71,14 @@ export function mountPlay({show, cta, begin, type}){
     status.textContent = 'Εδώ θα εμφανιζόταν η επιβεβαίωση. Δεν κρατήσαμε τα στοιχεία.';
   };
 
+  return {
+    pending: () => !seen(),
+    choose
+  };
+}
+
+/** Η αρχική του τεχνικού. */
+export function mountPlay({type, choose}){
   // Αρχική: πρώτα η νέα προσφορά με μεγάλο μικρόφωνο, μετά τα υπόλοιπα.
   const start = $('s-start');
   start.querySelector('h1').textContent = 'Τι δουλειά έχεις;';
@@ -95,11 +105,6 @@ export function mountPlay({show, cta, begin, type}){
   const find = document.createElement('button');
   find.type = 'button'; find.id = 'roleChange'; find.className = 'linkbtn';
   find.textContent = 'Αλλαγή: τεχνικός ή ψάχνω τεχνικό';
-  find.onclick = () => { choose(); roles.querySelector('h1').focus(); };
+  find.onclick = choose;
   start.append(find);
-
-  return {
-    pending: () => !seen(),
-    choose
-  };
 }

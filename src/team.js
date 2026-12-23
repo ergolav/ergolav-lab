@@ -37,6 +37,12 @@ export function playFor(team, search, cfg = CONFIG){
   return cfg.INTERNAL_BUILD === true && team === true && new URLSearchParams(search).get('preview') === 'play';
 }
 
+// Χωρίς συνδεδεμένο λογαριασμό δεν ξέρουμε αν είναι της ομάδας: στο /max/?preview=play φαίνονται μόνο οι οθόνες πριν από τη
+// σύνδεση (ρόλος, καλωσόρισμα, αναμονή). Μετά τη σύνδεση αποφασίζει ξανά το playFor.
+export function introFor(locked, search, cfg = CONFIG){
+  return cfg.INTERNAL_BUILD === true && locked === true && new URLSearchParams(search).get('preview') === 'play';
+}
+
 // Οι δημόσιοι διακόπτες παραμένουν κλειστοί. Το pilot εξαιρείται και από μελλοντικό rollout.
 export function visionFor(team, search, cfg = CONFIG){
   const flags = flagsFor(cfg.INTERNAL_BUILD === true && team === true,cfg);

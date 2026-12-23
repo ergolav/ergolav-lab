@@ -37,7 +37,7 @@ async function open(dir, query, user, width, height, colorScheme){
       stop(){ setTimeout(() => this.onend?.(), 10); }
       abort(){ this.stop(); }
     };
-    localStorage.setItem('sb-' + ref + '-auth-token', JSON.stringify({refresh_token: 'fixture', access_token: 'fixture',
+    if(user) localStorage.setItem('sb-' + ref + '-auth-token', JSON.stringify({refresh_token: 'fixture', access_token: 'fixture',
       expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: '00000000-0000-4000-8000-000000000001', email: user}}));
   }, {ref, user});
   await p.goto('http://localhost:8710/' + dir + '/' + query);
@@ -147,8 +147,29 @@ try {
     await p.close();
     console.log('play', w, mode, 'OK');
   }
+  // Χωρίς λογαριασμό: πρώτα ο ρόλος, μετά ο λογαριασμός. Καμία οθόνη της εφαρμογής δεν ανοίγει κλειδωμένη.
+  for(const [w, h] of [[360, 780], [320, 680]]){
+    const p = await open('max', '?preview=play', null, w, h, 'light');
+    await p.waitForSelector('#s-roles.on');
+    assert.equal(await p.isVisible('#navBack'), false);
+    await p.click('#playFind');
+    await p.waitForSelector('#s-wait.on');
+    await p.click('#navBack');
+    await p.click('#playTech');
+    await p.waitForSelector('#s-welcome.on');
+    await p.click('#playBegin');
+    await p.waitForSelector('#s-login.on');
+    assert.equal(await p.isVisible('#pUp'), true);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    if(shots && w === 360) await p.screenshot({path: path.join(shots, '00-login-light.png')});
+    await p.click('#navBack');
+    await p.waitForSelector('#s-roles.on');
+    assert.deepEqual(p.errors, []);
+    await p.close();
+  }
+  console.log('signed out OK');
   // Αλλού δεν φορτώνεται και δεν αλλάζει τίποτα.
-  for(const [dir, query, user] of [['app', '?preview=play', team], ['max', '?preview=play', 'other@example.test'], ['max', '', team], ['max', '?pilot=1', team]]){
+  for(const [dir, query, user] of [['app', '?preview=play', team], ['max', '?preview=play', 'other@example.test'], ['max', '', team], ['max', '?pilot=1', team], ['app', '?preview=play', null], ['max', '', null]]){
     const p = await open(dir, query, user, 360, 780, 'light');
     await p.waitForSelector('.screen.on');
     await p.waitForTimeout(300);

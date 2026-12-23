@@ -343,23 +343,50 @@ function unknownLine(raw){
     unit: unit || (keep ? 'τεμ.' : ''), qty: qty ?? 1, mat:0, lab:0, unknown:true, keep});
 }
 
+/** Η αρχή του αριθμού που τελειώνει στη θέση end («πέντε εκατόν είκοσι» → από το «εκατόν»: το «πέντε» είναι ποσότητα). */
+function numStart(tokens, end){
+  for(let i = Math.max(0, end - 5); i < end; i++) if(isWordNumber(tokens[i]) && numAt(tokens, i, {money: true})?.end === end) return i;
+  return end;
+}
+const EURO = /^(€|ευρω|eur|euro)$/, MONEY = /^\d[\d.,]*€$/;
+const LABOR_FILL = /^(για|περιπου|μονο|συνολο|συνολικα|υδραυλικ(ου|η|ησ)|ηλεκτρολογ(ου|ικη|ικησ)|τεχνικου|τεχνιτη|μαστορα)$/;
+/** Όλη η φράση είναι ΜΟΝΟ για την εργασία: ένα ποσό με «ευρώ» ή/και μια διάρκεια. Οτιδήποτε άλλο (αριθμός χωρίς «ευρώ»,
+ *  «20 τετραγωνικά», «Φ20», «κουζίνας», «μαζί», «και υλικά», δεύτερο ποσό) → false, και η φράση δεν κόβεται. */
+function onlyLabor(tokens){
+  const timed = !!laborTime(tokens);
+  let sums = 0;
+  for(let i = 0; i < tokens.length; i++){
+    const t = tokens[i];
+    if(/^εργασια(σ)?$/.test(t) || LABOR_FILL.test(t)) continue;
+    if(MONEY.test(t)){ sums++; continue; }
+    if(timed && PER.test(t)){ if(DURATION.test(tokens[i + 1] || '')) i++; continue; }      // «την ώρα»: θα ρωτήσουμε
+    const end = /^\d[\d.,]*$/.test(t) ? i : isWordNumber(t) ? numAt(tokens, i, {money: true})?.end : null;
+    if(end == null) return false;
+    if(EURO.test(tokens[end + 1] || '')) sums++; else if(!DURATION.test(tokens[end + 1] || '')) return false;
+    i = end + 1;
+  }
+  return sums <= 1;
+}
 /** Φωνή χωρίς παύση: «μπαταρία νιπτήρα εργασία 120 ευρώ» → το υλικό και η εργασία χωριστά, ώστε το ποσό να μη χαθεί
- *  και οι ώρες να μη γίνουν τεμάχια. Μόνο όταν μετά το κόψιμο δεν μένει υλικό στην εργασία. Το «με την εργασία» μένει όπως είναι. */
-function splitLabor(seg){
+ *  και οι ώρες να μη γίνουν τεμάχια. Κόβει ΜΟΝΟ όταν είναι σίγουρο (onlyLabor)· αλλιώς η φράση μένει όπως είναι: ένα ποσό
+ *  που λείπει φαίνεται, ένα λάθος ποσό ή μια χαμένη ποσότητα όχι. */
+function splitLabor(seg, i, segs){
+  // «120 ευρώ εργασία και υλικά»: σύνολο. «… 120 ευρώ, όχι, 150»: διόρθωση. Δύο εργασίες στο κείμενο: ποια από τις δύο;
+  if(/^\s*((τα )?υλικ(α|ων)|οχι|λαθοσ|τελικα|μαλλον|διορθωση)(?![α-ω])/.test(norm(segs[i + 1] || ''))) return [seg];
+  if(segs.filter(s => /(^|[^α-ω])εργασι/.test(norm(s))).length > 1 || (norm(seg).match(/(^|[^α-ω])εργασι/g) || []).length > 1) return [seg];
   const raw = seg.split(/\s+/), t = raw.map(w => norm(w).replace(/[«»'().,;:!?]+$/g, '').replace(/^[«('"]+/, ''));
   const k = t.findIndex(w => /^εργασι/.test(w));
   if(k < 1) return [seg];
-  const num = w => /^\d[\d.,]*€?$/.test(w || '') || isWordNumber(w || '');
+  const num = w => /^\d[\d.,]*$/.test(w || '') || isWordNumber(w || '');
   let at = k;
+  if(EURO.test(t[k - 1]) || DURATION.test(t[k - 1])){ if(num(t[k - 2])) at = numStart(t, k - 2); }
+  else if(MONEY.test(t[k - 1])) at = k - 1;
   // «μπαταρία 80 ευρώ εργασία 40 ευρώ»: το ποσό πριν είναι του υλικού, αφού η εργασία έχει δικό της μετά.
-  const money = w => /€$/.test(w || '') || /^(€|ευρω|eur)/.test(w || ''), rest = t.slice(k);
-  if(money(t[k - 1]) && rest.some(money) && laborAmount(rest)?.cents) at = k;
-  else if(/^(€|ευρω|eur)/.test(t[k - 1]) || DURATION.test(t[k - 1])){ if(num(t[k - 2])) at = k - 2; }
-  else if(num(t[k - 1]) && (/€$/.test(t[k - 1]) || /^εργασι(εσ|ων)$/.test(t[k]))) at = k - 1;
-  while(at < k && at > 0 && isWordNumber(t[at]) && isWordNumber(t[at - 1])) at--;
-  if(at < 1 || t.slice(Math.max(0, at - 2), at).some(w => /^(με|μαζι|χωρισ|εκτοσ|συν)$/.test(w))) return [seg];
+  const rest = t.slice(k);
+  if((EURO.test(t[k - 1]) || MONEY.test(t[k - 1])) && rest.some(w => EURO.test(w) || MONEY.test(w))) at = k;
+  if(at < 1 || t.slice(Math.max(0, at - 3), at).some(w => /^(με|μαζι|χωρισ|εκτοσ|συν|δεν|οχι)$/.test(w))) return [seg];
   const head = t.slice(0, at), tail = t.slice(at);
-  if(!head.some((_, i) => findItem(head, i)) || tail.some((_, i) => findItem(tail, i)) || !laborAmount(tail)) return [seg];
+  if(!head.some((_, i) => findItem(head, i)) || tail.some((_, i) => findItem(tail, i)) || !onlyLabor(tail) || !laborAmount(tail)) return [seg];
   return [raw.slice(0, at).join(' '), raw.slice(at).join(' ')];
 }
 
@@ -382,12 +409,12 @@ function laborAmount(tokens){
   const time = laborTime(tokens);
   if(time){
     const e = tokens.findIndex(t => /€$/.test(t) || /^(ευρω|eur)/.test(t));
-    const rate = tokens.some((t, i) => PER.test(t) && (/^(προσ|απο|ανα|καθε|επι|x|χ)$/.test(t) || DURATION.test(tokens[i + 1] || '')));
+    const rate = tokens.some((t, i) => { const next = tokens[i + 1] || '';
+      return /^(ανα|καθε|επι|x|χ)$/.test(t) || (/^(προσ|απο)$/.test(t) && (/^\d/.test(next) || isWordNumber(next)))       // «από Δευτέρα» δεν είναι τιμή
+        || (/^(την|τη|το|η)$/.test(t) && (DURATION.test(next) || /^(καθ)?ενα$/.test(next))) || (/(€|^ευρω)$/.test(t) && DURATION.test(next)); });
     if(e < 0 || rate) return {ask: time};
     const from = /^(€|ευρω|eur)/.test(tokens[e]) ? e - 1 : e;
-    let start = from;
-    while(start > 0 && isWordNumber(tokens[start]) && isWordNumber(tokens[start - 1])) start--;
-    return laborAmount(tokens.slice(start, e + 1)) || {ask: time};
+    return laborAmount(tokens.slice(numStart(tokens, from), e + 1)) || {ask: time};
   }
   for(let i = 0; i < tokens.length; i++){
     const t = tokens[i].replace(/€$/, ''), euro = /€$/.test(tokens[i]) || /^(€|ευρω|eur)/.test(tokens[i + 1] || '');

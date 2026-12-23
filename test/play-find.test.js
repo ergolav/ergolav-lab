@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TRADES, blank, missing, summary} from '../src/play-find.js';
 import {tradeOf, SAMPLES} from '../src/play-jobs.js';
-import {keepRequest, readRequest, setReply, setPicked, contactIfPicked, syncQuote, acceptQuote, receive, link, onRequest, clearRequest, ownTab} from '../src/play-request.js';
+import {keepRequest, readRequest, setReply, setPicked, contactIfPicked, syncQuote, acceptQuote, receive, link, onRequest, clearRequest, ownTab, dropUnowned} from '../src/play-request.js';
 
 test('Ψάχνω τεχνικό: κάθε βήμα ζητά μόνο τα απαραίτητα', () => {
   const d = blank();
@@ -63,12 +63,14 @@ test('Άλλος λογαριασμός στην ίδια καρτέλα: τίπ
   ownTab('', store); assert.equal(readRequest(store), null, 'αποσύνδεση'); assert.doesNotMatch(JSON.stringify([...m]), /Μαρία|690/);
   ownTab('A', store); make(); ownTab('B', store);
   assert.equal(readRequest(store), null, 'άλλος λογαριασμός'); assert.equal(contactIfPicked(store), null); assert.doesNotMatch(JSON.stringify([...m]), /Μαρία|690/);
+  ownTab('', store); make(); dropUnowned(store); assert.doesNotMatch(JSON.stringify([...m]), /Μαρία|690/, 'χωρίς λογαριασμό: φεύγει με τη σελίδα');
+  make(); ownTab('A', store); dropUnowned(store); assert.ok(readRequest(store), 'μόλις συνδέθηκε: μένει στο ξαναφόρτωμα');
   assert.doesNotThrow(() => ownTab('A', () => { throw new Error('ιδιωτική περιήγηση'); }));
 });
 
 test('Χαλασμένο αίτημα στην καρτέλα δεν ανοίγει', () => {
   const ok = {trade: 'Υδραυλικός', jobs: [], hours: [], want: [], picked: '', reply: null, quote: null}, at = d => readRequest(() => ({getItem: () => JSON.stringify(d)}));
   assert.ok(at(ok)); assert.ok(at({...ok, picked: 'ex1'}));
-  for(const bad of [{picked: 'me'}, {quote: {total: 1}}, {picked: 'me', reply: {}, quote: {total: 1}}, {picked: 'me', reply: {}, quote: {rows: [], total: null}}, {jobs: 'x'}])
+  for(const bad of [{picked: 'me'}, {quote: {total: 1}}, {picked: 'me', reply: {}, quote: {total: 1}}, {picked: 'me', reply: {}, quote: {rows: [], total: null}}, {picked: 'me', reply: {}, quote: {rows: [null], total: 1}}, {jobs: 'x'}])
     assert.equal(at({...ok, ...bad}), null, JSON.stringify(bad));
 });

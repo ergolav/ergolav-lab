@@ -257,6 +257,14 @@ try {
     await p.click('#playFind');
     await p.waitForSelector('#s-wait.on');
     await p.click('#navBack');
+    // Αίτημα χωρίς λογαριασμό: δεν μένει στην καρτέλα για όποιον συνδεθεί μετά, από όπου κι αν συνδεθεί.
+    await p.click('#playFind'); await p.click('[data-trade="Υδραυλικός"]'); await p.click('[data-v="Διαρροή"]'); await p.click('#s-wait [data-next]');
+    await p.fill('#fd-area', 'Παγκράτι'); await p.click('[data-v="Σπίτι"]'); await p.click('[data-v="Τις επόμενες μέρες"]'); await p.click('#s-wait [data-next]'); await p.click('#s-wait [data-next]');
+    await p.fill('#fd-name', 'Μαρία'); await p.fill('#fd-phone', '6900000009'); await p.check('[data-ok]'); await p.click('#s-wait [data-next]'); await p.click('#s-wait [data-next]');
+    await p.waitForSelector('.fd-track');
+    assert.match(await p.evaluate(() => JSON.stringify(sessionStorage)), /6900000009/);
+    for(const dir of ['app/', 'max/', 'max/?preview=play']){ await p.goto('http://localhost:8710/' + dir); assert.doesNotMatch(await p.evaluate(() => JSON.stringify(sessionStorage)), /6900000009|Μαρία/, dir); }
+    await p.waitForSelector('#s-roles.on');
     await p.click('#playTech');
     await p.waitForSelector('#s-welcome.on');
     await p.click('#playBegin');

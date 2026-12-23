@@ -29,6 +29,9 @@ export function ownTab(uid, store = tab){
   if(had && had !== (uid || '')){ wipe(store); try { store().removeItem(OWNER); } catch { /* τίποτα */ } emit(); }
   if(uid) try { store().setItem(OWNER, uid); } catch { /* τίποτα */ }
 }
+/** Φεύγει από τη σελίδα χωρίς να έχει συνδεθεί: αίτημα χωρίς λογαριασμό δεν περιμένει στην καρτέλα τον επόμενο που θα συνδεθεί.
+ *  Στη σύνδεση το ownTab έχει ήδη γράψει τον λογαριασμό πριν από το ξαναφόρτωμα, άρα τότε δεν χάνεται. */
+export function dropUnowned(store = tab){ try { if(!store().getItem(OWNER)) wipe(store); } catch { /* τίποτα */ } }
 function wipe(store){ try { store().removeItem(REQ); store().removeItem(CON); } catch { /* τίποτα */ } }
 function patch(change, store){
   if(!write(REQ, {...readRequest(store), ...change}, store)) return false;
@@ -51,7 +54,7 @@ export function readRequest(store = tab){
   const d = read(REQ, store), q = d?.quote;
   // Μισό ή χαλασμένο αίτημα δεν ανοίγει καθόλου: καλύτερα άδεια οθόνη παρά κολλημένη εφαρμογή.
   return d && typeof d.trade === 'string' && Array.isArray(d.jobs) && Array.isArray(d.hours) && Array.isArray(d.want)
-    && (d.picked !== 'me' || (d.reply && typeof d.reply === 'object')) && (!q || (Array.isArray(q.rows) && Number.isFinite(q.total) && d.picked === 'me')) ? d : null;
+    && (d.picked !== 'me' || (d.reply && typeof d.reply === 'object')) && (!q || (Array.isArray(q.rows) && q.rows.every(x => x && typeof x === 'object') && Number.isFinite(q.total) && d.picked === 'me')) ? d : null;
 }
 /** Η απάντηση του τεχνικού. Μετά την επιλογή δεν αλλάζει. */
 export function setReply(reply, store = tab){ const d = readRequest(store); return !!d && !d.picked && patch({reply}, store); }

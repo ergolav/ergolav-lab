@@ -123,11 +123,10 @@ try {
     assert.equal(await p.inputValue('#fd-phone'), '6900000000');
     await p.click('#s-wait [data-next]');
     await p.click('#s-wait [data-next]');
-    await p.waitForSelector('.fd-card');
+    await p.waitForSelector('.fd-track');
     await step('find-done');
     assert.equal(await p.evaluate(() => JSON.stringify(localStorage)), before);
     // Το ίδιο αίτημα από την πλευρά του τεχνικού, χωρίς όνομα και τηλέφωνο.
-    assert.doesNotMatch(await p.evaluate(() => JSON.stringify(sessionStorage)), /Μαρία|690/);
     await p.click('[data-tech]');
     await p.waitForSelector('#s-start.on');
     await p.click('#adsOpen');
@@ -136,21 +135,27 @@ try {
     await step('ads');
     await p.click('[data-open=own]');
     assert.equal(await p.locator('#s-ads img').count(), 0);
-    assert.doesNotMatch(await p.innerText('#s-ads'), /Μαρία|690/);
+    assert.doesNotMatch(await p.innerHTML('#s-ads'), /Μαρία|690/);
     await step('ad');
     await p.fill('#pjWhen', 'Αύριο στις 6');
     await p.fill('#pjPrice', '60–80');
     await p.click('#s-ads [type=submit]');
-    await p.click('[data-pick]');
-    await step('ad-picked');
-    await p.click('#navBack');
-    await p.click('[data-f=sent]');
-    await p.waitForSelector('.pj-ok');
+    assert.doesNotMatch(await p.innerHTML('#s-ads'), /Μαρία|690/);
+    // Ο πελάτης βλέπει την απάντηση και διαλέγει.
+    await p.click('[data-client]');
+    await p.waitForSelector('#s-wait.on');
+    assert.match(await p.innerText('#s-wait'), /Γιώργος Παπαδάκης[^]*Αύριο στις 6/);
+    await step('client-replies');
+    await p.click('[data-pick=me]');
+    await p.click('[data-tech]');
+    await p.waitForSelector('#adsOpen.hot');
+    await p.click('#adsOpen');
     await p.click('[data-open=own]');
+    assert.match(await p.innerText('.pj-won'), /Μαρία[^]*6900000000/);
+    await step('ad-picked');
     await p.click('[data-quote]');
     await p.waitForSelector('#s-start.on');
-    assert.equal(await p.inputValue('#client'), 'Παγκράτι');
-    await p.fill('#client', 'Μαρία Δοκιμαστική');
+    assert.deepEqual([await p.inputValue('#client'), await p.inputValue('#clientPhone')], ['Μαρία', '6900000000']);
     await p.click('#mic');
     await p.waitForFunction(() => document.querySelector('#transcript').textContent.includes('μπαταρία'));
     await step('voice');
@@ -175,10 +180,18 @@ try {
     await p.waitForSelector('#signPad', {state: 'hidden'});
     await p.goto('http://localhost:8710/max/?preview=play');
     await p.waitForSelector('#s-start.on');           // ίδια καρτέλα: το καλωσόρισμα δεν ξαναβγαίνει
-    // Κλείνει η προσφορά, για να φανούν γεμάτες οι λίστες.
-    await p.evaluate(() => { const q = JSON.parse(localStorage['ergolav.quotes']); const l = Array.isArray(q) ? q : Object.values(q); l.forEach(x => { x.status = 'won'; }); localStorage['ergolav.quotes'] = JSON.stringify(q); });
-    await p.reload();
-    await p.waitForSelector('#s-start.on');
+    // Η προσφορά γυρίζει στον πελάτη, την αποδέχεται, και μπαίνει στις εργασίες του τεχνικού.
+    await p.click('#roleChange');
+    await p.click('#playFind');
+    await p.waitForSelector('.fd-total');
+    await step('client-quote');
+    await p.click('[data-accept]');
+    await p.waitForSelector('.pj-ok');
+    await step('client-accepted');
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage['ergolav.quotes'])[0].status), 'won');
+    await p.click('#navBack');
+    await p.click('#playTech');
+    await p.waitForSelector('#adsOpen.hot');
     await p.click('#quotesOpen');
     await p.waitForSelector('#s-history.on');
     await step('quotes');

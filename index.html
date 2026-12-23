@@ -881,6 +881,25 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
 .play .pj-form .field{margin-top:12px}
 .play #s-ads .card p{margin:8px 0 12px;line-height:1.45}
 .play .fd-see{margin-bottom:10px}
+.play #adsOpen.hot{background:var(--ok);color:var(--paper)}
+.play #adsOpen.hot :is(small,i){color:inherit}
+.play .fd-track{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:20px 0 4px;padding:0;font-size:11.5px;color:var(--dim);text-align:center;overflow-wrap:normal}
+.play .fd-track li::before{content:'';display:block;height:6px;border-radius:6px;margin-bottom:7px;background:var(--line)}
+.play .fd-track .on{color:var(--ink);font-weight:600}
+.play .fd-track .on::before{background:var(--ok)}
+.play .fd-offer{margin:0 0 14px;display:grid;gap:8px}
+.play .fd-offer div{display:flex;justify-content:space-between;gap:16px;font-size:15px}
+.play .fd-offer dt{color:var(--dim)}
+.play .fd-offer dd{margin:0;font-weight:600;text-align:right}
+.play .fd-total+.fd-offer dd{flex:none}
+.play .fd-total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:14px}
+.play .fd-total b{font-size:26px}
+.play #s-wait .card{margin-bottom:16px}
+.play #s-wait .card p{margin:8px 0 14px;line-height:1.45}
+.play .fd-card .primary{background:var(--ok)}
+.play .pj-won .fd-offer{margin-top:14px}
+.play .pj-won .primary+.ghost{margin-top:10px}
+.play .fd-new{display:block;margin:14px auto 0}
 /* «Ψάχνω τεχνικό» (src/play-find.js) */
 .play #s-wait{overflow-wrap:anywhere}
 .play #s-wait h1{font-size:28px;line-height:1.2;margin:14px 0 18px}

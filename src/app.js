@@ -1767,11 +1767,11 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), trade: () => PROFILE?.trade || ''});
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => listQuotes(), eur});
 }
 if(PLAY || INTRO){
   for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
-  play = playModule.mountIntro({show, cta, begin: () => {
+  play = playModule.mountIntro({show, cta, eur, quotes: () => authLocked ? [] : listQuotes(), accept: q => updateQuote(q.id, {status: 'won'}), begin: () => {
     if(authLocked) return $('tabUp').click();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
     PROFILE ? toStart() : openProfile(null);
   }});
@@ -1783,7 +1783,7 @@ $('productCatalogOpen').onclick = () => {
   cta(null);
   if(!authLocked) void productCatalog.open();
 };
-function toStart(){ show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
+function toStart(){ playHome?.refresh(); show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
 function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;

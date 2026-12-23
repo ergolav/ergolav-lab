@@ -1,6 +1,7 @@
-// «Ψάχνω τεχνικό» στην προεπισκόπηση της δημόσιας έκδοσης: αίτημα σε βήματα. Οι απαντήσεις μένουν στη μνήμη της
-// σελίδας· το αίτημα χωρίς στοιχεία επικοινωνίας μένει στην καρτέλα (src/play-jobs.js). Τίποτα δεν στέλνεται, και το λέει η οθόνη.
+// «Ψάχνω τεχνικό» στην προεπισκόπηση της δημόσιας έκδοσης: αίτημα σε βήματα. Τα βήματα μένουν στη μνήμη της
+// σελίδας και το έτοιμο αίτημα στην καρτέλα (src/play-request.js). Τίποτα δεν στέλνεται, και το λέει η οθόνη.
 import { esc } from './html.js';
+import { keepRequest, readRequest, setPicked, quoteFor, clearRequest } from './play-request.js';
 
 export const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 // [όνομα, εικονίδιο, συχνές δουλειές]
@@ -52,8 +53,8 @@ export function summary(d, photos = 0){
   ];
 }
 
-export function mountFind(root, {onDone = () => {}, seeTech = null} = {}){
-  let d = blank(), step = 0, photos = [], done = false;
+export function mountFind(root, {seeTech = () => {}, quotes = () => [], accept = () => false, eur = String} = {}){
+  let d = blank(), step = 0, photos = [], done = !!readRequest();
   const drop = () => { photos.forEach(p => URL.revokeObjectURL(p)); photos = []; };
   const chips = (key, list, many = false) => `<div class="fd-chips" role="group">${list.map(v =>
     `<button type="button" class="fd-chip" data-key="${key}" data-many="${many ? 1 : ''}" data-v="${esc(v)}" aria-pressed="${many ? d[key].includes(v) : d[key] === v}">${esc(v)}</button>`).join('')}</div>`;
@@ -79,20 +80,38 @@ export function mountFind(root, {onDone = () => {}, seeTech = null} = {}){
     () => `<dl class="fd-sum">${summary(d, photos.length).map(([s, t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd><button type="button" class="linkbtn" data-go="${s}" aria-label="Άλλαξε: ${t}">Άλλαξε</button></div>`).join('')}</dl>
       ${photos.length ? `<div class="fd-photos">${photos.map((p, i) => `<div><img src="${p}" alt="Φωτογραφία ${i + 1}"></div>`).join('')}</div>` : ''}`
   ];
-  const doneView = () => `<div class="fd-done"><h1 tabindex="-1">Το αίτημα είναι έτοιμο</h1>
-      <p class="lede">Δεν έχουμε ανοίξει ακόμα για αιτήματα. Μόλις ανοίξουμε στην περιοχή σου, από εδώ θα το βλέπουν οι τεχνικοί.</p></div>
-    <h2 class="play-h2">Έτσι θα βλέπεις κάθε τεχνικό</h2>
-    <article class="fd-card"><small class="fd-tag">Παράδειγμα, όχι πραγματικός τεχνικός</small>
-      <div class="fd-who"><span aria-hidden="true">${icon(trade()?.[1] || '')}</span><div><b>Όνομα τεχνικού</b><p>${esc(d.trade)} · ${esc(d.area.trim())}</p></div></div>
-      <ul><li>Πότε μπορεί να έρθει</li><li>Τιμή ή εύρος τιμής</li><li>Χρόνια εμπειρίας και άδεια</li><li>Αξιολογήσεις από πελάτες</li><li>Φωτογραφίες από δουλειές του</li></ul></article>
-    ${seeTech ? '<button type="button" class="primary fd-see" data-tech>Δες το όπως ο τεχνικός</button>' : ''}<button type="button" class="ghost wide" data-new>Νέο αίτημα</button>`;
+  // Παραδείγματα απαντήσεων, για να φαίνεται η σύγκριση.
+  const EXAMPLES = [['ex1', 'Τεχνικός Α', 'Αύριο το πρωί', '70–90', 'Έρχομαι πρώτα να το δω, χωρίς χρέωση.'], ['ex2', 'Τεχνικός Β', 'Σήμερα το βράδυ', '110', 'Έχω τα υλικά μαζί μου.']];
+  const person = (r, name, when, price, note, extra = '', tag = '') => `<article class="fd-card">${tag ? `<small class="fd-tag">${tag}</small>` : ''}
+    <div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === r.trade)?.[1] || '')}</span><div><b>${esc(name)}</b><p>${esc(r.trade)}</p></div></div>
+    <dl class="fd-offer"><div><dt>Μπορεί</dt><dd>${esc(when)}</dd></div>${price ? `<div><dt>Τιμή περίπου</dt><dd>${esc(price)} €</dd></div>` : ''}</dl>${note ? `<p class="pj-text">${esc(note)}</p>` : ''}${extra}</article>`;
+  function doneView(){
+    const r = readRequest(), q = quoteFor(quotes()), me = r.reply, won = q?.status === 'won';
+    const at = won ? 4 : q ? 3 : r.picked ? 2 : me ? 1 : 0;
+    const track = `<ol class="fd-track">${['Στάλθηκε', 'Απάντησαν', 'Διάλεξες', 'Προσφορά', 'Κλείστηκε'].map((t, i) => `<li${i <= at ? ' class="on"' : ''}${i === at ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`;
+    const pick = id => `<button type="button" class="${id === 'me' ? 'primary' : 'ghost wide'}" data-pick="${id}">Διαλέγω αυτόν</button>`;
+    let body;
+    if(!r.picked) body = `<h2 class="play-h2">Απαντήσεις (${EXAMPLES.length + (me ? 1 : 0)})</h2>
+      ${me ? person(r, me.name, me.when, me.price, me.note, pick('me')) : `<div class="card"><b>Απάντησε εσύ σαν τεχνικός</b><p>Πέρνα από την άλλη πλευρά και η απάντησή σου θα εμφανιστεί εδώ.</p><button type="button" class="primary fd-see" data-tech>Δες το όπως ο τεχνικός</button></div>`}
+      ${EXAMPLES.map(([id, ...x]) => person(r, ...x, pick(id), 'Παράδειγμα')).join('')}`;
+    else if(r.picked !== 'me'){ const x = EXAMPLES.find(e => e[0] === r.picked) || EXAMPLES[0];
+      body = `<h2 class="play-h2">Διάλεξες</h2>${person(r, ...x.slice(1), '<p class="fd-hint">Αυτός είναι παράδειγμα, οπότε η διαδρομή σταματά εδώ. Κάνε νέο αίτημα και απάντησε εσύ σαν τεχνικός, για να τη δεις ολόκληρη.</p>', 'Παράδειγμα')}`; }
+    else body = `<h2 class="play-h2">${won ? 'Κλείσατε τη δουλειά' : q ? 'Η προσφορά του' : 'Διάλεξες'}</h2>
+      ${q ? `<article class="fd-card"><div class="fd-total"><span>Σύνολο με ΦΠΑ</span><b>${eur(q.sum.total)}</b></div>
+        <dl class="fd-offer">${q.rows.map(x => `<div><dt>${esc(x.name)}</dt><dd>${x.mat > 0 ? eur(x.mat) : 'στην εργασία'}</dd></div>`).join('')}<div><dt>Εργασία</dt><dd>${eur(q.sum.lab ?? 0)}</dd></div></dl>
+        ${won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός τη βλέπει στις εργασίες του.</strong>' : '<button type="button" class="primary" data-accept>Αποδέχομαι την προσφορά</button>'}</article>` : ''}
+      ${person(r, me.name, me.when, me.price, me.note, q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>')}
+      ${won ? '' : '<button type="button" class="ghost wide" data-tech>Δες το όπως ο τεχνικός</button>'}`;
+    return `<h1 tabindex="-1">Το αίτημά σου</h1><p class="lede">${esc([r.jobs[0] || r.trade, r.area, r.when].join(' · '))}</p>${track}${body}
+      <button type="button" class="linkbtn fd-new" data-new>Νέο αίτημα</button>`;
+  }
 
   function render(focus = true){
     if(done) root.innerHTML = doneView();
     else root.innerHTML = `<div class="fd-top"><div class="fd-bar" role="progressbar" aria-label="Βήμα" aria-valuemin="1" aria-valuemax="${TITLES.length}" aria-valuenow="${step + 1}"><i style="width:${(step + 1) / TITLES.length * 100}%"></i></div><small>Βήμα ${step + 1} από ${TITLES.length}</small></div>
       <h1 tabindex="-1">${TITLES[step]}</h1><div class="fd-body">${views[step]()}</div>
       <div class="fd-next"><p role="alert"></p>${step ? `<button type="button" class="primary" data-next>${step === 5 ? 'Στείλε το αίτημα' : step === 4 ? 'Δες τη σύνοψη' : 'Συνέχεια'}</button>` : ''}</div>`;
-    root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν στέλνεται τίποτα. Το αίτημα μένει μόνο σε αυτή την καρτέλα, χωρίς όνομα και τηλέφωνο.</p>');
+    root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν στέλνεται τίποτα. Όλα μένουν μόνο σε αυτή την καρτέλα και σβήνουν όταν την κλείσεις.</p>');
     if(focus){ window.scrollTo({top: 0}); root.querySelector('h1').focus({preventScroll: true}); }
   }
   const go = n => { step = n; render(); };
@@ -112,11 +131,17 @@ export function mountFind(root, {onDone = () => {}, seeTech = null} = {}){
     if(s.del){ const [p] = photos.splice(+s.del, 1); URL.revokeObjectURL(p); return render(false); }
     if(s.go) return go(+s.go);
     if('tech' in s) return seeTech();
-    if('new' in s){ drop(); d = blank(); done = false; return go(0); }
+    if(s.pick){ setPicked(s.pick); return render(); }
+    if('accept' in s){ const q = quoteFor(quotes()); if(q) accept(q); return render(); }
+    if('new' in s){ clearRequest(); drop(); d = blank(); done = false; return go(0); }
     if('next' in s){
       const m = missing(step, d);
       if(m){ root.querySelector('[role=alert]').textContent = m; return; }
-      if(step === 5){ done = true; onDone(d); return render(); }
+      if(step === 5){
+        if(!keepRequest(d)){ root.querySelector('[role=alert]').textContent = 'Δεν αποθηκεύτηκε στην καρτέλα. Δοκίμασε χωρίς ιδιωτική περιήγηση.'; return; }
+        done = true;
+        return render();
+      }
       go(step + 1);
     }
   });
@@ -132,7 +157,7 @@ export function mountFind(root, {onDone = () => {}, seeTech = null} = {}){
   });
   render(false);
   return {
-    open(){ if(done){ drop(); d = blank(); done = false; step = 0; } render(); },
+    open(){ done = !!readRequest(); render(); },
     /** «Πίσω»: ένα βήμα πίσω. false στο πρώτο βήμα ή αφού ολοκληρωθεί: γυρίζει στην επιλογή ρόλου. */
     back(){ if(done || !step) return false; go(step - 1); return true; }
   };

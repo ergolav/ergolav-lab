@@ -96,7 +96,7 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
   const nav = document.createElement('h2');
   nav.className = 'play-h2';
   nav.textContent = 'Η δουλειά μου';
-  more.after(nav, $('startGrid'));
+  more.after(nav, $('startGrid'), $('sendsOpen'));
   $('jobsOpen').textContent = '🧰 Εργασίες και εισπράξεις';
   // Η ανάγνωση φωτογραφίας ζητά προσωπικό κλειδί AI: δεν ταιριάζει σε νέο χρήστη.
   $('photo').parentElement.hidden = true;

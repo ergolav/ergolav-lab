@@ -249,6 +249,58 @@ try {
     await p.close();
   }
   console.log('account switch OK');
+  // «Οι αποστολές μου»: γραμμή στην αρχική, δική της οθόνη, και ό,τι δείχνει ανήκει μόνο σε αυτόν τον λογαριασμό.
+  const pid = n => '00000000-0000-4000-8000-0000000002' + String(n).padStart(2, '0'), me = '00000000-0000-4000-8000-000000000001', other = '00000000-0000-4000-8000-000000000002';
+  const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Athens'}).format(new Date()), past = new Date(Date.parse(today + 'T12:00:00Z') - 40 * 864e5).toISOString().slice(0, 10);
+  const offer = (n, client) => ({id: pid(n), no: n, at: Date.now() - n * 6e4, title: 'Εργασίες', client, vatRate: 24, sum: {mat: 0, lab: 0, net: 0, vat: 0, total: 17856}, rows: [{name: 'Μπαταρία', qty: 1, unit: 'τεμ.', mat: 1000}], profile: {name: 'Τεχνικός', trade: '', phone: ''}, status: 'sent'});
+  for(const [w, h] of [[360, 780], [320, 680], [414, 896]]){
+    const p = await open('max', '?preview=play', team, w, h, 'light', {
+      'ergolav.profile': JSON.stringify({name: 'Τεχνικός Α', trade: 'Υδραυλικός', phone: '6900000000'}),
+      'ergolav.quotes': JSON.stringify([offer(1, '<b>Μαρία</b> Δοκιμαστική'), offer(2, 'Διαχείριση Πολυκατοικίας Αγίου Δημητρίου 14, Χαλάνδρι')]),
+      ['ergolav.max.sent.' + me + '.' + pid(1)]: today, ['ergolav.max.sent.' + me + '.' + pid(9)]: today, ['ergolav.max.sent.' + me + '.' + pid(8)]: past, ['ergolav.max.sent.' + other + '.' + pid(7)]: today});
+    const line = () => p.innerText('#sendsOpen small'), fits = async name => assert.deepEqual(await p.evaluate(() => [document.documentElement.scrollWidth > innerWidth, [...document.querySelectorAll('.screen.on :is(button,b,small,strong)')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map(e => e.textContent)]), [false, []], name + ' ' + w);
+    await p.click('#playTech'); if(await p.isVisible('#playBegin')) await p.click('#playBegin'); await p.waitForSelector('#s-start.on');
+    await p.waitForFunction(() => /^2 προσφορές τον /.test(document.querySelector('#sendsOpen small').textContent));
+    const box = await p.locator('#sendsOpen').boundingBox(), jobs = await p.locator('#jobsOpen').boundingBox();
+    assert.ok(box.height >= 64 && box.height <= 72, 'ύψος ' + box.height); assert.deepEqual([box.x, box.width], [jobs.x, jobs.width]); assert.ok(box.y - jobs.y - jobs.height <= 12);
+    assert.equal(await p.locator('#s-start details:has(> summary:text-is("Οι αποστολές μου"))').count(), 0); await fits('home');
+    const nets = []; p.on('request', r => { if(!r.url().startsWith('http://localhost:8710/')) nets.push(r.url()); });
+    // Ανοίγει οθόνη. Διαγραμμένη προσφορά: μετράει, γράφεται, δεν πατιέται.
+    await p.locator('#sendsOpen').scrollIntoViewIfNeeded(); const at = await p.evaluate(() => scrollY); await p.click('#sendsOpen'); await p.waitForSelector('#s-sends.on');
+    assert.match(await p.innerText('.sd-total'), /^2\s+προσφορές έστειλες τον /); assert.equal(await p.locator('.sd-weeks li').count() >= 4, true); await fits('sends');
+    assert.match(await p.innerText('.sd-gone'), /Διαγραμμένη προσφορά/); assert.equal(await p.locator('.sd-gone button').count(), 0);
+    assert.equal(await p.locator('.sd-list b b').count(), 0); assert.match(await p.innerText('.sd-list button'), /<b>Μαρία<\/b> Δοκιμαστική[^]*178,56 €/);
+    for(const b of await p.locator('#s-sends button:visible').all()) assert.ok((await b.boundingBox()).height >= 48, 'στόχος αφής');
+    await p.click('.sd-list button'); await p.waitForSelector('#s-pdf.on'); await p.click('#navBack'); await p.waitForSelector('#s-sends.on');
+    await p.click('#navBack'); await p.waitForSelector('#s-start.on');
+    assert.equal(await p.evaluate(() => scrollY), at, 'άλλο σημείο στην αρχική'); assert.equal(await p.evaluate(() => document.activeElement.id), 'sendsOpen');
+    // Απόρρητο: ολόκληρο το κείμενο. Διαγραφή με επιβεβαίωση μέσα στη σελίδα, μόνο του ίδιου λογαριασμού.
+    p.on('dialog', d => { p.errors.push('dialog'); d.dismiss(); });
+    const keys = () => p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('ergolav.max.sent.')).length);
+    await p.focus('#sendsOpen'); await p.keyboard.press('Enter'); await p.waitForSelector('#s-sends.on'); assert.equal(await p.isVisible('#sdInfo'), false);
+    await p.click('[data-info]'); assert.match(await p.innerText('#sdInfo'), /Μετράμε μόνο όσα επιβεβαιώνεις[^]*Χωρίς στοιχεία πελάτη\. Δεν στέλνουμε τη μέτρηση στην ομάδα\.[^]*μέχρι να τη διαγράψεις\./);
+    await p.click('[data-clear]'); assert.match(await p.innerText('#sdAsk'), /Οι προσφορές παραμένουν/); await fits('ask'); await p.click('[data-no]'); assert.equal(await keys(), 4);
+    await p.click('[data-clear]'); await p.click('[data-yes]'); assert.match(await p.innerText('#sdInfo'), /Οι μετρήσεις διαγράφηκαν/); assert.equal(await keys(), 1);
+    assert.match(await p.innerText('.sd-empty'), /Μόλις στείλεις μια προσφορά και πατήσεις «Ναι, το έστειλα», θα τη δεις εδώ/); assert.equal(await p.locator('.sd-weeks').count(), 0); await fits('empty');
+    await p.click('[data-new]'); await p.waitForSelector('#s-start.on'); assert.equal(await line(), 'Καμία ακόμα αυτόν τον μήνα');
+    // Μόλις πατήσει «Ναι, το έστειλα», ο αριθμός αλλάζει αμέσως. Με μία, χωρίς μπάρες.
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await p.click('#mic'); await p.waitForFunction(() => document.querySelector('#transcript').textContent.includes('μπαταρία')); await p.click('#ctaBtn');
+    await p.waitForFunction(() => document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές'); await p.click('#ctaBtn'); await p.waitForSelector('#s-lines.on'); await p.click('#ctaBtn'); await p.waitForSelector('#s-pdf.on');
+    await p.evaluate(() => Object.defineProperty(navigator, 'canShare', {value: () => false, configurable: true}));
+    await p.waitForFunction(() => document.querySelector('#ctaBtn').textContent.startsWith('Στείλε') && !document.querySelector('#ctaBtn').disabled, null, {timeout: 20000});
+    await p.click('#ctaBtn'); if(await p.isVisible('#ncSkip')) await p.click('#ncSkip');
+    await p.waitForSelector('#sheet.on'); await p.click('[data-send=download]');
+    await p.waitForSelector('#pilotConfirm:enabled'); await p.click('#pilotConfirm'); assert.match(await p.evaluate(() => document.querySelector('#sendsOpen small').textContent), /^1 προσφορά τον /);
+    // Άλλος λογαριασμός στην ίδια συσκευή: ο δικός του αριθμός, τίποτα από τον προηγούμενο.
+    await p.evaluate(u => { localStorage['test.uid'] = u; }, other); await p.goto('http://localhost:8710/max/?preview=play'); await p.waitForSelector('.screen.on');
+    if(await p.isVisible('#playTech')) await p.click('#playTech'); if(await p.isVisible('#playBegin')) await p.click('#playBegin'); await p.waitForSelector('#s-start.on');
+    await p.waitForFunction(() => /^1 προσφορά τον /.test(document.querySelector('#sendsOpen small').textContent)); await p.click('#sendsOpen');
+    assert.match(await p.innerText('.sd-list'), /Διαγραμμένη προσφορά/); assert.doesNotMatch(await p.innerText('#s-sends'), /Μαρία|178,56/); assert.equal(await p.locator('.sd-weeks').count(), 0);
+    assert.deepEqual(nets.filter(u => !/supabase\.co\/auth/.test(u)), [], 'κάτι στάλθηκε στο δίκτυο'); assert.deepEqual(p.errors, []);
+    await p.close();
+  }
+  console.log('sends OK');
   // Χωρίς λογαριασμό: πρώτα ο ρόλος, μετά ο λογαριασμός. Καμία οθόνη της εφαρμογής δεν ανοίγει κλειδωμένη.
   for(const [w, h] of [[360, 780], [320, 680]]){
     const p = await open('max', '?preview=play', null, w, h, 'light');

@@ -846,6 +846,45 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
 .play .play-h2{font-size:18px;margin:30px 0 12px}
 .play #startGrid{max-width:none;margin-bottom:14px}
 .play #startGrid .ghost{min-height:60px}
+/* «Οι αποστολές μου» (src/pilot-sends.js) */
+.play #sendsOpen{width:100%;min-height:68px;display:flex;align-items:center;gap:12px;margin:-4px 0 0;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font:inherit;text-align:left}
+.play .sd-icon{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--pen-soft);color:var(--pen)}
+.play .sd-icon svg{width:22px;height:22px}
+.play .sd-text{flex:1;min-width:0}
+.play #sendsOpen b{display:block;font-size:16px;line-height:1.25}
+.play #sendsOpen small{display:block;margin-top:2px;font-size:13px;line-height:1.3;color:var(--dim)}
+.play #sendsOpen i{flex:none;font-style:normal;font-size:30px;line-height:1;color:var(--pen)}
+.play #s-sends{overflow-wrap:anywhere}
+.play #s-sends h1{font-size:28px;line-height:1.2}
+.play #s-sends h1:focus{outline:none}
+.play main:has(> #s-sends.on) ~ .disclaimer{display:none}
+.play .sd-total{display:flex;align-items:center;gap:14px;margin:18px 0 0}
+.play .sd-total b{font-size:64px;line-height:1;letter-spacing:-.03em;color:var(--pen);font-variant-numeric:tabular-nums}
+.play .sd-total span{font-size:18px;line-height:1.35;max-width:19ch;text-wrap:balance}
+.play .sd-empty{margin:18px 0;font-size:17px;line-height:1.5}
+.play .sd-weeks{list-style:none;display:flex;align-items:flex-end;gap:8px;margin:24px 0 0;padding:16px 14px 12px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
+.play .sd-weeks li{flex:1;min-width:0;text-align:center}
+.play .sd-weeks b{display:block;min-height:22px;font-size:15px;line-height:22px;font-variant-numeric:tabular-nums}
+.play .sd-weeks i{display:block;min-height:4px;margin:4px 0 8px;border-radius:6px;background:var(--pen)}
+.play .sd-weeks small{display:block;font-size:12px;color:var(--dim);white-space:nowrap}
+.play .sd-weeks .sd-future i{background:var(--line)}
+.play .sd-list{list-style:none;margin:16px 0 0;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--paper);overflow:hidden}
+.play .sd-list li+li{border-top:1px solid var(--line)}
+.play .sd-list button{width:100%;min-height:64px;padding:11px 16px;display:flex;align-items:center;justify-content:space-between;gap:14px;border:0;background:none;color:inherit;font:inherit;text-align:left}
+.play .sd-list button:focus-visible{outline-offset:-3px;border-radius:16px}
+.play .sd-list button>span{min-width:0}
+.play .sd-list b{display:block;font-size:16px;line-height:1.3}
+.play .sd-list small{display:block;margin-top:2px;font-size:13px;color:var(--dim)}
+.play .sd-list strong{flex:none;font-size:16px;font-variant-numeric:tabular-nums}
+.play .sd-gone{padding:11px 16px;min-height:64px;box-sizing:border-box}
+.play .sd-gone b{font-weight:500;color:var(--dim)}
+.play .sd-foot{margin:22px 0 0;text-align:center;font-size:13px;line-height:1.45;color:var(--dim)}
+.play .sd-foot .linkbtn{display:block;min-height:48px;margin:0 auto}
+.play #sdInfo{margin-top:4px}
+.play #sdInfo p{margin:0 0 12px;font-size:15px;line-height:1.5}
+.play #sdInfo p:empty{display:none}
+.play #sdInfo button{min-height:48px;margin-top:0}
+.play #sdInfo button+button{margin-top:10px}
 .play #playClient{margin-top:4px}
 .play #playClient summary{color:var(--pen);font-size:15px}
 .play #roleChange{display:block;margin:10px auto 0}

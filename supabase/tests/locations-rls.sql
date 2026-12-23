@@ -2,7 +2,6 @@
 -- (20261219000000_client_locations.sql). Κανένας τεχνικός δεν βλέπει, δεν αλλάζει, δεν σβήνει θέσεις άλλου, ούτε βάζει
 -- τοποθεσία σε πελάτη άλλου ή σε δική του προσφορά τοποθεσία άλλου. Οι υπάρχουσες διευθύνσεις γίνονται τοποθεσίες 'none'.
 -- Όλα σε μία συναλλαγή που ακυρώνεται (rollback). Επιτυχία = «LOCATIONS RLS OK». Αποτυχία = σφάλμα «FAIL: …».
-\set ON_ERROR_STOP on
 begin;
 
 insert into auth.users (id, email, aud, role) values
@@ -15,9 +14,19 @@ insert into public.clients (id, user_id, name, address, area, updated_at) values
   ('11111111-1111-4111-8111-111111111112', '00000000-0000-4000-8000-0000000000e1', 'Χωρίς διεύθυνση', null, null, now()),
   ('22222222-2222-4222-8222-222222222221', '00000000-0000-4000-8000-0000000000e2', 'Πελάτης του Β', 'Ερμού 1', 'Αθήνα', now());
 
--- ── Η μετατροπή των υπαρχουσών διευθύνσεων (η migration ξανά): μία τοποθεσία 'none', ίδιο id με τη συσκευή, ξανατρέξιμη ──
-\ir ../migrations/20261219000000_client_locations.sql
-\ir ../migrations/20261219000000_client_locations.sql
+-- ── Η μετατροπή των υπαρχουσών διευθύνσεων: μία τοποθεσία 'none', ίδιο id με τη συσκευή, ξανατρέξιμη ──
+-- Αντίγραφο της εντολής της migration, δύο φορές (το test/migrations-table.test.js ελέγχει ότι μένουν ίδιες). Όχι \ir: το SQL Editor
+-- της Supabase δεν το δέχεται.
+insert into public.client_locations (id, client_id, user_id, address_text, area, geo_status, created_at, updated_at)
+select public.legacy_location_id(c.id), c.id, c.user_id, c.address, c.area, 'none', c.created_at, c.updated_at
+from public.clients c
+where c.deleted_at is null and length(btrim(coalesce(c.address, ''))) > 0
+on conflict (id) do nothing;
+insert into public.client_locations (id, client_id, user_id, address_text, area, geo_status, created_at, updated_at)
+select public.legacy_location_id(c.id), c.id, c.user_id, c.address, c.area, 'none', c.created_at, c.updated_at
+from public.clients c
+where c.deleted_at is null and length(btrim(coalesce(c.address, ''))) > 0
+on conflict (id) do nothing;
 do $$ declare r record; n int; begin
   select * into r from public.client_locations where client_id = '11111111-1111-4111-8111-111111111111';
   if r.id is null then raise exception 'FAIL: η διεύθυνση του πελάτη δεν έγινε τοποθεσία'; end if;

@@ -42,6 +42,9 @@ psql=("$bin/psql" -h "$dir" -p "$port" -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${psql[@]}" -f "$here/../migrations/20261201000000_definer_grants.sql"
 "${psql[@]}" -f "$here/../migrations/20261201000000_definer_grants.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/definer-grants.sql" | tail -1
+# Το σχήμα πριν από τις 12–16: μετά την αναίρεσή τους πρέπει να είναι ίδιο (οι γραμμές με \ είναι τυχαίες, του pg_dump).
+schema() { "$bin/pg_dump" -h "$dir" -p "$port" -U postgres --schema-only -n public | grep -v '^\\'; }
+schema > "$dir/before.sql"
 "${psql[@]}" -f "$here/../migrations/20261203000000_user_settings.sql"
 "${psql[@]}" -f "$here/../migrations/20261203000000_user_settings.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/settings-rls.sql" | tail -1
@@ -57,6 +60,15 @@ psql=("$bin/psql" -h "$dir" -p "$port" -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${psql[@]}" -f "$here/../migrations/20261219000000_client_locations.sql"
 "${psql[@]}" -f "$here/../migrations/20261219000000_client_locations.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/locations-rls.sql" | tail -1
+# Αναίρεση των 12–16 με την αντίστροφη σειρά, δύο φορές (ξανατρέξιμη)· δεν μένει τίποτα· και ξανά από την αρχή.
+if "${psql[@]}" -f "$here/../rollback/20261218000000_clients.sql" >/dev/null 2>&1; then echo "FAIL: πελάτες πριν από τις τοποθεσίες"; exit 1; fi
+for again in 1 2; do for m in 20261219000000_client_locations 20261218000002_market_prices 20261218000001_quote_signatures \
+  20261218000000_clients 20261203000000_user_settings; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t -A -f "$here/../rollback/$m.sql" | tail -1; done; done
+schema > "$dir/after.sql"
+diff "$dir/before.sql" "$dir/after.sql" || { echo "FAIL: η αναίρεση των 12–16 άφησε κάτι"; exit 1; }
+for m in 20261203000000_user_settings 20261218000000_clients 20261218000001_quote_signatures 20261218000002_market_prices \
+  20261219000000_client_locations; do "${psql[@]}" -f "$here/../migrations/$m.sql"; done
+for t in settings-rls clients-rls signatures-rls market-prices locations-rls; do "${psql[@]}" -t -A -f "$here/$t.sql" | tail -1; done
 "${psql[@]}" -f "$here/../migrations/20261223000000_job_requests.sql"
 "${psql[@]}" -f "$here/../migrations/20261223000000_job_requests.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/job-requests-rls.sql" | grep -v '^$' | tail -1

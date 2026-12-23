@@ -351,7 +351,10 @@ function splitLabor(seg){
   if(k < 1) return [seg];
   const num = w => /^\d[\d.,]*€?$/.test(w || '') || isWordNumber(w || '');
   let at = k;
-  if(/^(€|ευρω|eur)/.test(t[k - 1]) || DURATION.test(t[k - 1])){ if(num(t[k - 2])) at = k - 2; }
+  // «μπαταρία 80 ευρώ εργασία 40 ευρώ»: το ποσό πριν είναι του υλικού, αφού η εργασία έχει δικό της μετά.
+  const money = w => /€$/.test(w || '') || /^(€|ευρω|eur)/.test(w || ''), rest = t.slice(k);
+  if(money(t[k - 1]) && rest.some(money) && laborAmount(rest)?.cents) at = k;
+  else if(/^(€|ευρω|eur)/.test(t[k - 1]) || DURATION.test(t[k - 1])){ if(num(t[k - 2])) at = k - 2; }
   else if(num(t[k - 1]) && (/€$/.test(t[k - 1]) || /^εργασι(εσ|ων)$/.test(t[k]))) at = k - 1;
   while(at < k && at > 0 && isWordNumber(t[at]) && isWordNumber(t[at - 1])) at--;
   if(at < 1 || t.slice(Math.max(0, at - 2), at).some(w => /^(με|μαζι|χωρισ|εκτοσ|συν)$/.test(w))) return [seg];

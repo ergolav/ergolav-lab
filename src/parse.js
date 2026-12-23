@@ -343,9 +343,94 @@ function unknownLine(raw){
     unit: unit || (keep ? 'τεμ.' : ''), qty: qty ?? 1, mat:0, lab:0, unknown:true, keep});
 }
 
+/** Η αρχή του αριθμού που τελειώνει στη θέση end («πέντε εκατόν είκοσι» → από το «εκατόν»: το «πέντε» είναι ποσότητα). */
+function numStart(tokens, end){
+  for(let i = Math.max(0, end - 5); i < end; i++) if(isWordNumber(tokens[i]) && numAt(tokens, i, {money: true})?.end === end) return i;
+  return end;
+}
+const EURO = /^(€|ευρω|eur|euro)$/, MONEY = /^\d[\d.,]*€$/;
+const LABOR_FILL = /^(για|περιπου|μονο|υδραυλικ(ου|η|ησ)|ηλεκτρολογ(ου|ικη|ικησ)|τεχνικου|τεχνιτη|μαστορα)$/;
+/** Όλη η φράση είναι ΜΟΝΟ για την εργασία: ένα ποσό με «ευρώ» ή/και μια διάρκεια. Οτιδήποτε άλλο (αριθμός χωρίς «ευρώ»,
+ *  «20 τετραγωνικά», «Φ20», «κουζίνας», «μαζί», «και υλικά», δεύτερο ποσό) → false, και η φράση δεν κόβεται. */
+function onlyLabor(tokens){
+  const timed = !!laborTime(tokens);
+  let sums = 0;
+  for(let i = 0; i < tokens.length; i++){
+    const t = tokens[i];
+    if(/^εργασια(σ)?$/.test(t) || LABOR_FILL.test(t)) continue;
+    if(MONEY.test(t)){ sums++; continue; }
+    if(timed && PER.test(t)){ if(DURATION.test(tokens[i + 1] || '')) i++; continue; }      // «την ώρα»: θα ρωτήσουμε
+    const end = /^\d[\d.,]*$/.test(t) ? i : isWordNumber(t) ? numAt(tokens, i, {money: true})?.end : null;
+    if(end == null) return false;
+    if(EURO.test(tokens[end + 1] || '')) sums++; else if(!DURATION.test(tokens[end + 1] || '')) return false;
+    i = end + 1;
+  }
+  return sums <= 1;
+}
+/** Φωνή χωρίς παύση: «μπαταρία νιπτήρα εργασία 120 ευρώ» → το υλικό και η εργασία χωριστά, ώστε το ποσό να μη χαθεί
+ *  και οι ώρες να μη γίνουν τεμάχια. Κόβει ΜΟΝΟ όταν είναι σίγουρο (onlyLabor)· αλλιώς η φράση μένει όπως είναι: ένα ποσό
+ *  που λείπει φαίνεται, ένα λάθος ποσό ή μια χαμένη ποσότητα όχι. */
+function splitLabor(seg, i, segs){
+  const LABOR = /(^|[^α-ω])εργασι/, own = norm(seg);
+  if(!LABOR.test(own)) return [seg];
+  // Μετά από παύση ακολουθεί κάτι που ΔΕΝ είναι νέο υλικό («, 80 ευρώ», «, συγγνώμη, 150», «και υλικά», «, την ώρα»): αλλάζει
+  // το νόημα του ποσού. Το ίδιο αν υπάρχει αλλού δεύτερη εργασία. Και στις δύο περιπτώσεις δεν μαντεύουμε.
+  const after = segs.slice(i + 1).find(s => /[α-ω\d]/.test(norm(s)) && !/^\s*ε+μ*\s*$/.test(norm(s)));
+  if(after != null){
+    const w = norm(after).split(/\s+/).filter(Boolean);
+    if(!w.some((_, k) => findItem(w, k)) || /^\s*(οχι|λαθοσ|τελικα|μαλλον|διορθωση)(?![α-ω])/.test(norm(after))) return [seg];
+  }
+  if(own.split(LABOR).length > 3 || segs.some((s, k) => k !== i && /(^|[^α-ω])(εργασι|εργατικ|τοποθετησ|υλικ(α|ων)(?![α-ω])|μαζι|συνολ)/.test(norm(s)))) return [seg];
+  const raw = seg.split(/\s+/), t = raw.map(w => norm(w).replace(/[«»'().,;:!?]+$/g, '').replace(/^[«('"]+/, ''));
+  const k = t.findIndex(w => /^εργασι/.test(w));
+  if(k < 1) return [seg];
+  const num = w => /^\d[\d.,]*$/.test(w || '') || isWordNumber(w || '');
+  let at = k;
+  if(EURO.test(t[k - 1]) || DURATION.test(t[k - 1])){ if(num(t[k - 2])) at = numStart(t, k - 2); }
+  else if(MONEY.test(t[k - 1])) at = k - 1;
+  // «μπαταρία 80 ευρώ εργασία 40 ευρώ»: το ποσό πριν είναι του υλικού, αφού η εργασία έχει δικό της μετά.
+  // Με διάρκεια μετά («θερμοσίφωνας 250 ευρώ εργασία τρεις ώρες») δεν ξέρουμε τίνος είναι το ποσό: δεν κόβουμε.
+  const rest = t.slice(k);
+  if(EURO.test(t[k - 1]) || MONEY.test(t[k - 1])){
+    if(rest.some(w => EURO.test(w) || MONEY.test(w))) at = k;
+    else if(rest.some(w => DURATION.test(w))) return [seg];
+  }
+  if(at < 1 || t.slice(Math.max(0, at - 3), at).some(w => /^(με|μαζι|χωρισ|εκτοσ|συν|δεν|οχι)$/.test(w))) return [seg];
+  const head = t.slice(0, at), tail = t.slice(at);
+  if(head.some(w => /^(υλικ|κοστοσ|εκπτωσ|συνολ|δεν$)/.test(w))) return [seg];
+  if(!head.some((_, i) => findItem(head, i)) || tail.some((_, i) => findItem(tail, i)) || !onlyLabor(tail) || !laborAmount(tail)) return [seg];
+  return [raw.slice(0, at).join(' '), raw.slice(at).join(' ')];
+}
+
 /** Ποσό εργασίας από φράση με «εργασία»: {cents} ή {ask} όταν ο αριθμός είναι ασαφής· null αν δεν ειπώθηκε ποσό.
  *  ΜΟΝΟ εδώ (φωνή + «ευρώ/€»): τελεία και ακριβώς 3 ψηφία = χιλιάδες («1.200 ευρώ» → 1200). Αλλού αυστηρά όπως number.js. */
+const DURATION = /^(ωρ(α|εσ|ων|ιτσα|ουλεσ)|(η)?μερ(α|εσ|ων)|μεροκαματ|(ε)?βδομαδ|λεπτ(α|ων)$)/;
+const PER = /^(προσ|απο|ανα|καθε|επι|x|χ|την|τη|το|η)$/;
+/** Διάρκεια ή πλήθος, όχι χρήματα: «δύο ώρες εργασία», «τρεις μέρες», «δύο εργασίες». Επιστρέφει τη φράση, αλλιώς ''. */
+function laborTime(tokens){
+  for(let i = 1; i < tokens.length; i++){
+    if(!DURATION.test(tokens[i]) && !/^εργασι(εσ|ων)$/.test(tokens[i])) continue;
+    const n = tokens[i - 1];
+    if(/^\d+([.,]\d+)?$/.test(n) || isWordNumber(n)) return `${n} ${tokens[i]}`;
+  }
+  return '';
+}
 function laborAmount(tokens){
+  // Ο αριθμός της διάρκειας δεν είναι ποσό: μετράει μόνο καθαρό σύνολο σε ευρώ («120 ευρώ για δύο ώρες»).
+  // Τιμή ανά ώρα («δύο ώρες προς 30 ευρώ») δεν πολλαπλασιάζεται μόνη της: ρωτάμε.
+  const time = laborTime(tokens);
+  if(time){
+    const e = tokens.findIndex(t => /€$/.test(t) || /^(ευρω|eur)/.test(t));
+    const sum = k => { const n = /^\d/.test(tokens[k] || '') ? k : isWordNumber(tokens[k] || '') ? numAt(tokens, k, {money: true})?.end : null;
+      return n != null && (/€$/.test(tokens[n]) || /^(€|ευρω|eur)/.test(tokens[n + 1] || '')); };
+    // Τιμή μονάδας: «προς/από/επί 30 ευρώ», «την ώρα», «κάθε μέρα», «30 ευρώ ώρα», «το ένα», «επί 2 μέρες». Όχι «από Δευτέρα», «από 15 Μαρτίου».
+    const rate = tokens.some((t, i) => { const next = tokens[i + 1] || '';
+      return /^(ανα|x|χ)$/.test(t) || (/^(προσ|απο|επι)$/.test(t) && sum(i + 1)) || (t === 'επι' && DURATION.test(tokens[i + 2] || ''))
+        || (/^(την|τη|το|η|καθε)$/.test(t) && (DURATION.test(next) || (/^(καθ)?ενα$/.test(next) && i + 2 >= tokens.length))) || (/(€|^ευρω)$/.test(t) && DURATION.test(next)); });
+    if(e < 0 || rate) return {ask: time};
+    const from = /^(€|ευρω|eur)/.test(tokens[e]) ? e - 1 : e;
+    return laborAmount(tokens.slice(numStart(tokens, from), e + 1)) || {ask: time};
+  }
   for(let i = 0; i < tokens.length; i++){
     const t = tokens[i].replace(/€$/, ''), euro = /€$/.test(tokens[i]) || /^(€|ευρω|eur)/.test(tokens[i + 1] || '');
     if(/^\d[\d.,]*$/.test(t)){
@@ -412,7 +497,7 @@ export function parse(text){
   text = cleanText(text);
   const lines = [], unknown = [];
   let title = '', correcting = false, lastLine = null, prevCorr = false, labor = null;
-  for(const rawSeg of text.split(SPLIT).flatMap(s => s ? splitCorrection(s.trim()) : [])){
+  for(const rawSeg of text.split(SPLIT).flatMap(s => s ? splitCorrection(s.trim()) : []).flatMap(splitLabor)){
     const seg = rawSeg.trim();
     if(!seg) continue;
     // Η κάθετος χωρίζει λέξεις, εκτός από ίντσες («3/4»).
@@ -422,7 +507,12 @@ export function parse(text){
     const candidates = tokens.map((_, k) => findItem(tokens, k));
     if(tokens.some(t => t.startsWith('εργασ')) && !candidates.some(Boolean)){
       const a = laborAmount(tokens);
-      if(a){ labor = a; continue; }
+      if(a){
+        // Διάρκεια: στην ερώτηση δείχνουμε τις λέξεις όπως γράφτηκαν, με τους τόνους τους.
+        const raw = seg.split(/\s+/), at = raw.findIndex((_, k) => a.ask && norm(raw.slice(k, k + 2).join(' ')).replace(/[.,;:!?]+$/, '') === a.ask);
+        labor = at < 0 ? a : {ask: raw.slice(at, at + 2).join(' ').replace(/[.,;:!?]+$/, '')};
+        continue;
+      }
     }
     let pending = null, pendingAt = -1, found = 0, lastNum = -2;
     // Η σκέτη «μισή» αφορά διάσταση σε εξάρτημα με σπείρωμα, εκτός αν ακολουθεί μονάδα ποσότητας.

@@ -478,6 +478,16 @@ async function photos(w){
   await c.waitForFunction(() => !sessionStorage['ergolav.play.upload'], null, {timeout: 15000}); c.slow = 0;
   assert.deepEqual(both().map(r => [r.area, r.photos.length]).sort(), [['Αργό', 3], ['Νέο', 1], ['Παγκράτι', 2]]);
   for(const r of both()) if(r.area !== 'Παγκράτι') db.call(me, 'job_close', {p_request: r.id});
+  // Του ενός απέτυχαν και στάλθηκε άλλο: το λέει, και το κουμπί πάει στο σωστό.
+  for(const area of ['Χωρίς', 'Μετά']){
+    await c.click('[data-new]'); await c.click('[data-trade="Υδραυλικός"]'); await c.click('[data-v="Διαρροή"]'); c.noPhoto = area === 'Χωρίς';
+    if(c.noPhoto){ await c.setInputFiles('[data-photo]', {name: 'a.jpg', mimeType: 'image/jpeg', buffer: shot}); await c.waitForSelector('.fd-photos img'); }
+    await next(c); await c.fill('#fd-area', area); await c.click('[data-v="Σπίτι"]'); await c.click('[data-v="Τις επόμενες μέρες"]'); await next(c); await next(c);
+    await c.fill('#fd-name', 'Μαρία Δοκιμαστική'); await c.fill('#fd-phone', '6900000001'); await c.check('[data-ok]'); await next(c); await next(c); await c.waitForSelector('.fd-track'); if(c.noPhoto) await c.waitForSelector('[data-up]');
+  }
+  assert.match(await c.innerText('#s-wait'), /Σε άλλο αίτημά σου δεν ανέβηκαν/); await step(c, 'photos-other'); await c.click('.fd-hint [data-sel]'); await c.click('[data-up]');
+  await c.waitForFunction(() => !sessionStorage['ergolav.play.upload']); assert.equal(both().find(r => r.area === 'Χωρίς').photos.length, 1);
+  for(const r of both()) if(r.area !== 'Παγκράτι') db.call(me, 'job_close', {p_request: r.id});
   // Έμεινε ανέβασμα στη μέση και άνοιξε το /app/: οι φωτογραφίες δεν μένουν στην καρτέλα.
   await c.evaluate(() => { sessionStorage['ergolav.play.upload'] = '[{"left":[{"b64":"/9j/x"}]}]'; sessionStorage['ergolav.play.draft'] = '{"d":{"phone":"6900000001"}}'; });
   await c.goto(ORIGIN + '/app/'); await c.waitForSelector('.screen.on'); assert.doesNotMatch(await c.evaluate(() => JSON.stringify(sessionStorage)), /9j|690/);

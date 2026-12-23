@@ -19,6 +19,7 @@ create table if not exists public.job_request_photos (
   created_at timestamptz not null default now(),
   primary key (request_id, n)
 );
+alter table public.job_request_photos add column if not exists writes smallint not null default 1;
 create index if not exists job_request_photos_user on public.job_request_photos (user_id);
 alter table public.job_request_photos alter column image set storage external;      -- το JPEG δεν συμπιέζεται άλλο
 
@@ -33,7 +34,8 @@ create policy "job_request_photos: read" on public.job_request_photos for select
     or exists (select 1 from public.job_requests r where r.id = request_id and r.status = 'open' and r.expires_at > now())));
 
 -- JPEG με γνωστή δομή: μόνο τα κομμάτια που χρειάζεται η εικόνα, έως 2000×2000. Όχι Exif, XMP, IPTC, σχόλια, δεύτερη εικόνα ή
--- δεδομένα μετά το τέλος. Δεν αποκωδικοποιεί την εικόνα: δεν υπόσχεται ότι είναι όμορφη, μόνο ότι δεν κουβαλά κάτι άλλο στην αρχή ή στο τέλος.
+-- δεδομένα μετά το τέλος. Δεν αποκωδικοποιεί την εικόνα: κοιτά ως την πρώτη σάρωση και το τέλος, όχι ανάμεσα σε πολλές σαρώσεις ή μέσα
+-- στους πίνακες. Η εφαρμογή ξαναζωγραφίζει κάθε φωτογραφία πριν τη στείλει· αυτό εδώ είναι δεύτερο φίλτρο.
 create or replace function public.job_jpeg_ok(b bytea) returns boolean
 language plpgsql immutable set search_path = '' as $$
 declare i integer := 2; z integer := octet_length(b); m integer; n integer; sized boolean := false;

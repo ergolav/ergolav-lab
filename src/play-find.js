@@ -65,6 +65,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   let sel = null, busy = '', note = '', sure = '', id = null, sentAs = '', tried = [];
   // Με REQUEST_PHOTOS_ENABLED οι φωτογραφίες φεύγουν: photos = έτοιμες εικόνες (base64), up = όσες ανεβαίνουν τώρα.
   const ph = !!live?.photos;
+  const refused = new Set();      // αιτήματα με φωτογραφία που δεν δέχτηκε η βάση
   let ups = [], going = false, fixing = 0, form = 0;
   const restore = () => { const v = live && readDraft(live.user()); if(!v) return false; d = {...blank(), ...v.d}; id = v.id; sentAs = v.sent; tried = v.tried; if(ph) photos = v.photos; if(v.lost) note = 'Οι φωτογραφίες δεν κρατήθηκαν. Πρόσθεσέ τες ξανά, αν θέλεις.'; step = 5; done = false; return true; };
   const drop = () => { if(!ph) photos.forEach(p => URL.revokeObjectURL(p)); photos = []; form++; };
@@ -165,9 +166,10 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   // ── Ανέβασμα: το αίτημα έχει ήδη σταλεί. Μία μία, αίτημα προς αίτημα, και ό,τι δεν ανέβηκε μένει για «Δοκίμασε ξανά» ──
   const many = n => n === 1 ? '1 φωτογραφία' : n + ' φωτογραφίες';
   function uploadLine(r){
-    const u = ups.find(x => x.id === r.id);
-    return !u ? '' : u.failed ? `<div class="card"><b>${u.left.length === 1 ? 'Δεν ανέβηκε' : 'Δεν ανέβηκαν'} ${many(u.left.length)}</b><p>Το αίτημα στάλθηκε κανονικά.</p><button type="button" class="ghost wide" data-up>Δοκίμασε ξανά</button></div>` :
-      `<p class="fd-hint" role="status">Το αίτημα στάλθηκε. Ανεβαίνει ${u.total - u.left.length + 1} από ${many(u.total)}. Μην κλείσεις τη σελίδα.</p>`;
+    const u = ups.find(x => x.id === r.id), other = ups.find(x => x.failed && x.id !== r.id && live.mine().some(m => m.id === x.id));
+    return (refused.has(r.id) ? '<p class="fd-hint" role="status">Μία φωτογραφία δεν έγινε δεκτή. Το αίτημα στάλθηκε κανονικά.</p>' : '') +
+      (other ? `<p class="fd-hint" role="status">Σε άλλο αίτημά σου δεν ανέβηκαν φωτογραφίες. <button type="button" class="linkbtn" data-sel="${esc(other.id)}">Δες το</button></p>` : '') + (!u ? '' : u.failed ? `<div class="card"><b>${u.left.length === 1 ? 'Δεν ανέβηκε' : 'Δεν ανέβηκαν'} ${many(u.left.length)}</b><p>Το αίτημα στάλθηκε κανονικά.</p><button type="button" class="ghost wide" data-up>Δοκίμασε ξανά</button></div>` :
+      `<p class="fd-hint" role="status">Το αίτημα στάλθηκε. Ανεβαίνει ${u.total - u.left.length + 1} από ${many(u.total)}. Μην κλείσεις τη σελίδα.</p>`);
   }
   const show = () => { if(done && !busy && root.classList.contains('on')) render(false); };
   const store = () => saveUpload(ups.map(({id, uid, at, total, left}) => ({id, uid, at, total, left})));
@@ -181,7 +183,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       if(me !== live.user()) break;
       // Το αίτημα έκλεισε ή προχώρησε: δεν έχει νόημα να ξαναδοκιμάσει. Μία που δεν έγινε δεκτή: συνεχίζει με τις επόμενες.
       if(['job_not_open', 'job_not_yours', 'job_not_member'].includes(bad)) u.left = [];
-      else if(['job_invalid', 'job_limit_day'].includes(bad)){ u.left.shift(); note = 'Μία φωτογραφία δεν έγινε δεκτή. Το αίτημα στάλθηκε κανονικά.'; }
+      else if(['job_invalid', 'job_limit_day'].includes(bad)){ u.left.shift(); refused.add(u.id); }
       else if(!bad) u.left.shift();
       else u.failed = true;
       if(!u.left.length){ ups = ups.filter(x => x !== u); void live.refresh(); }
@@ -321,7 +323,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   onRequest(() => {
     if(live){
       // Άλλος λογαριασμός: ούτε η φόρμα μένει. Όποιος μόλις συνδέθηκε κρατά ό,τι έγραψε.
-      if(owner && owner !== live.user()){ busy = ''; ups = []; dropUpload(); reset(); seenQuote.clear(); sel = null; done = false; render(false); }
+      if(owner && owner !== live.user()){ busy = ''; ups = []; refused.clear(); dropUpload(); reset(); seenQuote.clear(); sel = null; done = false; render(false); }
       else if(done && !busy) render(false);
       owner = live.user();
       return;

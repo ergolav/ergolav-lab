@@ -118,7 +118,7 @@ test('Προσφορά για αίτημα: μόνο προς τον ίδιο π
   const {fitsClient, quoteLinks} = await import('../src/play-preview.js');
   const c = {name: 'Μαρία', phone: '690 000 0001'};
   assert.ok(fitsClient({client: 'Μαρία Παπαδοπούλου', client_phone: '+30 6900000001'}, c)); assert.ok(fitsClient({client: 'μαρια'}, c));
-  assert.ok(!fitsClient({client: 'Γιώργος', client_phone: '6900000002'}, c)); assert.ok(!fitsClient({client: ''}, {name: '', phone: ''})); assert.ok(!fitsClient({client: 'Μαρία'}, null));
+  assert.ok(!fitsClient({client: 'Γιώργος', client_phone: '6900000002'}, c)); assert.ok(!fitsClient({client: 'Μαρία', client_phone: '6977777777'}, c), 'άλλη Μαρία'); assert.ok(!fitsClient({client: ''}, {name: '', phone: ''})); assert.ok(!fitsClient({client: 'Μαρία'}, null));
   // Αποδέχτηκε την παλιά ενώ εδώ άλλαξε: γυρίζει το περιεχόμενο που στάλθηκε, μία φορά. Στη συσκευή δεν μένουν στοιχεία πελάτη.
   const s = mem(), near = [{id: 'r', rel: 'picked', contact: c, quote: null}], live = {user: () => 'A', near: () => near}, links = quoteLinks(live, s), got = [];
   const v1 = {id: 'q', client: 'Μαρία', client_phone: '6900000001', title: 'Τ', vatRate: 24, sum: {total: 100, lab: 50}, rows: [{name: 'Χ', mat: 50}]}, v2 = {...v1, sum: {total: 900, lab: 850}};

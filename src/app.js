@@ -1644,7 +1644,7 @@ const sends = PILOT ? sendsModule.mountSends({
 const account = authUi = mountAccount({show, cta, here: returnHere, home: () => toStart(), busy: () => mic.listening,
   needProfile: () => openProfile(null),
   // Η συσκευή περνά στον λογαριασμό που συνδέθηκε ΠΡΙΝ από τον έλεγχο των στοιχείων: αν τα τοπικά ήταν άλλου, σβήνονται.
-  onLogin: () => { if(QUOTES_SYNC_ENABLED) ownDevice(account.userId?.()); viewerChanged(); offlineUi.iosHint(); syncAccount(); teamRecheck(); },
+  onLogin: () => { if(QUOTES_SYNC_ENABLED) ownDevice(account.userId?.()); viewerChanged('login'); offlineUi.iosHint(); syncAccount(); teamRecheck(); },
   // Κάθε κλήση στη βάση (συγχρονισμοί, τιμές, κατάλογος) περνά από εδώ: ποτέ δεδομένα άλλου λογαριασμού προς τα πάνω.
   onDb: uid => { if(QUOTES_SYNC_ENABLED) ownDevice(uid); },
   quotes: QUOTES_SYNC_ENABLED ? {
@@ -1672,16 +1672,25 @@ function teamRecheck(){
 // authUi (όχι account): το onLockChange μπορεί να κληθεί μέσα στο mountAccount, πριν οριστεί το account.
 // Αιτήματα με τη βάση: ποιος είναι συνδεδεμένος ΤΩΡΑ σε αυτή τη συσκευή (και από άλλη καρτέλα). Άλλος από πριν: όλα κρύβονται
 // αμέσως και η σελίδα ξεκινά από την αρχή, ώστε τίποτα του προηγούμενου να μη μείνει στην οθόνη ή στη μνήμη.
-function liveViewer(){
+// how: 'login' = συνδέθηκε ΕΔΩ, άρα το αίτημα που περίμενε είναι δικό του. 'other' = από άλλη καρτέλα, άρα δεν είναι. 'boot' = στο άνοιγμα.
+function liveViewer(how = ''){
   if(!live) return null;
   const me = storedSession()?.user?.id ?? null, before = live.user();
-  if(live.setUser(me)) playModule.claimDraft(me);
-  if(before && before !== me){ document.body.hidden = true; location.reload(); }
+  const restart = () => { document.body.hidden = true; location.reload(); };
+  if(before){
+    live.setUser(me);
+    if(before !== me) restart();
+  } else if(me){
+    if(how === 'login'){ live.setUser(me); playModule.claimDraft(me); }
+    else if(how === 'boot'){ playModule.dropUnclaimed(); live.setUser(me); playModule.claimDraft(me); }
+    else if(how === 'other'){ playModule.dropUnclaimed(); restart(); }
+    else return null;      // μόλις συνδέεται εδώ: ακολουθεί το 'login'
+  }
   return document.hidden || document.body.hidden ? null : me;
 }
-function viewerChanged(){
+function viewerChanged(how = ''){
   playModule?.ownTab(authUi?.userId?.() ?? storedSession()?.user?.id);
-  liveViewer();
+  liveViewer(how);
   sends?.reset();
   jobs?.reset();
   if(!authUi?.enabled) return;
@@ -1695,7 +1704,7 @@ if(account.enabled){
   if(CLIENTS_ENABLED) setClientViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(MAP_ENABLED || PILOT){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
   if(SIGNATURE_ENABLED) setStampViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
-  viewerChanged();
+  viewerChanged('boot');
 }
 
 // ─── Συγχρονισμός προσφορών (Φάση 3, μόνο με QUOTES_SYNC_ENABLED· docs/sync.md) ───
@@ -1946,6 +1955,6 @@ if(live){
   const on = () => document.querySelector('.screen.on')?.id;
   void live.refresh();
   document.addEventListener('visibilitychange', () => { if(liveViewer()) void live.refresh(); });
-  window.addEventListener('storage', liveViewer);
+  window.addEventListener('storage', () => liveViewer('other'));
   setInterval(() => { if(liveViewer() && (on() === 's-ads' || (on() === 's-wait' && play.polling()))) void live.refresh(); }, 10000);
 }

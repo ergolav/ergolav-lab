@@ -117,7 +117,14 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
 
   // ── Με τη βάση ──
   const cur = () => live.mine().find(r => r.id === sel) || live.mine()[0];
-  const seenQuote = new Map();
+  // Ποιο ποσό έχει ήδη δει, ανά προσφορά: στην καρτέλα, ώστε να το θυμάται και μετά από ξαναφόρτωμα. Μόνο κωδικοί και ποσά.
+  const SEEN = 'ergolav.play.quotes';
+  const seenAll = () => { try { return JSON.parse(sessionStorage.getItem(SEEN)) || {}; } catch { return {}; } };
+  const seenQuote = {
+    get: k => seenAll()[live.user() + k],
+    set(k, v){ try { sessionStorage.setItem(SEEN, JSON.stringify({...seenAll(), [live.user() + k]: v})); } catch { /* τίποτα */ } },
+    clear(){ try { sessionStorage.removeItem(SEEN); } catch { /* τίποτα */ } }
+  };
   const retry = `<button type="button" class="ghost wide" data-retry>Δοκίμασε ξανά</button>`;
   function liveView(){
     const r = cur(), old = live.failed() ? `<p class="fd-hint" role="status">Χωρίς σύνδεση. Βλέπεις ό,τι είχε φορτωθεί.</p>${retry}` : '';
@@ -129,10 +136,11 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     const at = won ? 4 : q ? 3 : chosen ? 2 : r.replies.length ? 1 : 0;
     // Η προσφορά άλλαξε ενώ την κοιτά: το λέμε, και το κουμπί περιμένει 2″ ώστε να μην πατηθεί για το παλιό ποσό.
     const was = seenQuote.get(r.id);
-    if(q && !won && was && was.version !== q.version){ seenQuote.set(r.id, {...q, before: was.total, since: Date.now()}); setTimeout(() => { if(done && !busy && root.classList.contains('on')) render(false); }, 2100); }
+    if(q && !won && was && was.version !== q.version){ seenQuote.set(r.id, {version: q.version, total: q.total, before: was.total, since: Date.now()}); }
     else if(q && !was) seenQuote.set(r.id, {version: q.version, total: q.total});
     const fresh = q && !won ? seenQuote.get(r.id) : null, hold = !!fresh?.since && Date.now() - fresh.since < 2000;
-    const changed = fresh?.since ? `<p class="fd-hint" role="status">Ο τεχνικός άλλαξε την προσφορά. Πριν ήταν ${eur(fresh.before)}, τώρα είναι ${eur(q.total)}.</p>` : '';
+    if(hold) setTimeout(() => { if(done && !busy && root.classList.contains('on')) render(false); }, 2100);
+    const changed = fresh?.since ? `<p class="fd-hint" role="status">Ο τεχνικός άλλαξε την προσφορά. ${fresh.before === q.total ? 'Το σύνολο είναι ίδιο. Δες τις γραμμές.' : `Πριν ήταν ${eur(fresh.before)}, τώρα είναι ${eur(q.total)}.`}</p>` : '';
     const b = (kind, attr, text) => `<button type="button" class="${kind}" ${attr} ${busy ? 'disabled' : ''}>${text}</button>`;
     const body = dead ? '<div class="card"><b>Το αίτημα έληξε</b><p>Μένει ανοιχτό 14 μέρες. Κάνε νέο αν ψάχνεις ακόμα τεχνικό.</p></div>' :
       !chosen ? `<h2 class="play-h2">Απαντήσεις (${r.replies.length})</h2>
@@ -170,9 +178,9 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     sentAs = now;
     saveDraft(id, d, live.user(), undefined, undefined, {sent: now, tried});
     const mine = id;
-    if(!await doing('send', () => live.create(mine, d))) return;
-    const old = tried; reset(); sel = mine; done = true; render();
-    for(const x of old) live.close(x).catch(() => {});
+    // Πρώτα κλείνει ό,τι μπορεί να είχε φτάσει πριν από τη διόρθωση, μετά φεύγει το σωστό: ποτέ διπλό, και δεν πιάνει θέση στο όριο.
+    if(!await doing('send', async () => { for(const x of tried) await live.close(x); await live.create(mine, d); })) return;
+    reset(); sel = mine; done = true; render();
   }
   const reset = () => { drop(); dropDraft(); d = blank(); step = 0; id = null; sentAs = ''; tried = []; note = ''; sure = ''; };
 

@@ -333,6 +333,17 @@ async function accounts(w){
   await y.click('#navBack'); await y.click('#playTech'); if(await y.isVisible('#playBegin')) await y.click('#playBegin');
   await login(y, 'other'); await y.waitForFunction(() => !document.querySelector('#s-login.on') && document.querySelector('#acctBtn'), null, {timeout: 8000}); await y.waitForTimeout(1500);
   assert.doesNotMatch(await everything(y), SECRET, 'άλλος πήρε τη φόρμα από το «Είμαι τεχνικός»'); await y.context().close();
+  // Η φόρμα περιμένει σύνδεση εδώ, και σε ΑΛΛΗ καρτέλα συνδέεται άλλος: δεν την παίρνει, ούτε αν δεν είχε πατηθεί «Στείλε».
+  for(const sent of [true, false]){
+    const z = await phone(null, w); await role(z, '#playFind'); await form(z);
+    if(sent){ await next(z); await z.waitForSelector('#s-login.on'); }
+    const z2 = await z.context().newPage(); await z2.goto(ORIGIN + '/app/'); await z2.waitForSelector('.screen.on');
+    await z2.evaluate(([ref, s]) => { localStorage['sb-' + ref + '-auth-token'] = JSON.stringify(s); }, [ref, session(USERS.other)]);
+    await z.waitForTimeout(1500); await z.waitForSelector('.screen.on');
+    assert.doesNotMatch(await everything(z), SECRET, 'σύνδεση από άλλη καρτέλα');
+    await z.reload(); await z.waitForSelector('.screen.on'); await z.waitForTimeout(300); assert.doesNotMatch(await everything(z), SECRET);
+    await z.context().close();
+  }
   // Φόρμα χωρίς σύνδεση που εγκαταλείφθηκε: δεν τη βρίσκει ο επόμενος.
   const a = await phone(null, w);
   await role(a, '#playFind'); await form(a); await next(a); await a.waitForSelector('#s-login.on');
@@ -401,6 +412,8 @@ async function edges(w){
   // Τη στέλνει: ο πελάτης βλέπει ότι άλλαξε, και το κουμπί περιμένει.
   await t.click('#playSend button'); await t.waitForFunction(() => /Στάλθηκε στον πελάτη/.test(document.querySelector('#playSend').innerText)); const second = (await total())[0];
   await wake(c); await c.waitForFunction(() => /Ο τεχνικός άλλαξε την προσφορά/.test(document.querySelector('#s-wait').innerText)); assert.equal(await c.isDisabled('[data-yes]'), true); await step(c, 'quote-changed');
+  await c.goto(PLAY); await c.waitForSelector('.screen.on'); if(await c.isVisible('#s-start.on')) await c.click('#roleChange'); if(await c.isVisible('#s-roles.on')) await c.click('#playFind');
+  await c.waitForFunction(() => /Ο τεχνικός άλλαξε την προσφορά/.test(document.querySelector('#s-wait').innerText));
   await labor('300'); assert.notEqual((await total())[0], second);
   await c.waitForSelector('[data-yes]:not([disabled])'); await c.click('[data-yes]'); await c.waitForSelector('.pj-ok');
   await wake(t); await t.waitForFunction(() => JSON.parse(localStorage['ergolav.quotes'])[0].status === 'won');

@@ -4,7 +4,7 @@
 import { mountFind } from './play-find.js';
 import { mountJobsNear } from './play-jobs.js';
 import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, sameQuote, leaveForGoogle, leftForGoogle, dropUnclaimed, readDraft } from './play-request.js';
-export { ownTab, dropUnowned, createLive, readDraft as claimDraft } from './play-request.js';
+export { ownTab, dropUnowned, dropUnclaimed, createLive, readDraft as claimDraft } from './play-request.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };
@@ -129,9 +129,10 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
   refresh();
   if(live){
     const send = quoteSender({live, links, quotes, markSent, eur});
-    onRequest(() => { links.won(quotes, accept); send.paint(); refresh(); });
+    let built = null;      // γράφτηκε χωρίς σήμα: δένεται με το αίτημα μόλις φορτωθεί
+    onRequest(() => { if(built) links.bind(built); links.won(quotes, accept); send.paint(); refresh(); });
     links.won(quotes, accept);
-    return {quoted: q => { links.bind(q); send.show(q); }, shown: q => send.show(q), refresh,
+    return {quoted: q => { built = q; links.bind(q); send.show(q); }, shown: q => send.show(q), refresh,
       /** Αποδεκτή προσφορά: δεν ξαναγράφεται από πάνω. Η επόμενη παίρνει δικό της αριθμό. */
       closed: id => !!id && links.isWon(id), adsBack(){ if(!jobs.back()) home(); }};
   }
@@ -145,8 +146,8 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
 }
 
 const plain = t => String(t || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim(), digits = t => String(t || '').replace(/\D/g, '').slice(-10);
-/** Η προσφορά απευθύνεται στον πελάτη του αιτήματος; Αρκεί το ίδιο όνομα ή το ίδιο τηλέφωνο: το ένα μπορεί να το διόρθωσε. */
-export const fitsClient = (q, c) => !!c && ((!!digits(c.phone) && digits(q.client_phone) === digits(c.phone)) || (!!plain(c.name) && plain(q.client) === plain(c.name)));
+/** Η προσφορά απευθύνεται στον πελάτη του αιτήματος; Αποφασίζει το τηλέφωνο. Χωρίς τηλέφωνο στην προσφορά, το ίδιο όνομα. */
+export const fitsClient = (q, c) => !!c && (digits(q.client_phone) ? digits(q.client_phone) === digits(c.phone) : !!plain(c.name) && plain(q.client) === plain(c.name));
 
 /**
  * Προσφορά ↔ αίτημα (REQUESTS_ENABLED). Στη συσκευή μένουν κωδικοί και το περιεχόμενο που στάλθηκε (γραμμές και ποσά, χωρίς
@@ -155,16 +156,16 @@ export const fitsClient = (q, c) => !!c && ((!!digits(c.phone) && digits(q.clien
 export function quoteLinks(live, store = () => localStorage){
   const KEY = 'ergolav.play.links';
   const all = () => { try { return JSON.parse(store().getItem(KEY)) || {}; } catch { return {}; } };
-  const mine = () => ({q: {}, won: [], sent: {}, next: '', ...all()[live.user()]});
+  const mine = () => ({q: {}, won: [], sent: {}, next: null, ...all()[live.user()]});
   const save = v => { try { store().setItem(KEY, JSON.stringify({...all(), [live.user()]: v})); return true; } catch { return false; } };
   const near = id => live.near().find(a => a.id === id);
   return {
-    /** Η επόμενη προσφορά για αυτόν τον πελάτη είναι για αυτό το αίτημα. Μένει και μετά από ξαναφόρτωμα. */
-    next(request){ if(live.user()) save({...mine(), next: request}); },
+    /** Η επόμενη προσφορά για αυτόν τον πελάτη είναι για αυτό το αίτημα. Μένει και μετά από ξαναφόρτωμα, για δύο ώρες. */
+    next(request){ if(live.user()) save({...mine(), next: {id: request, at: Date.now()}}); },
     bind(q){
       const v = mine();
-      if(!live.user() || !v.next || v.q[q.id] || !fitsClient(q, near(v.next)?.contact)) return;
-      v.q[q.id] = v.next; v.next = ''; save(v);
+      if(!live.user() || !v.next || !(Date.now() - v.next.at < 2 * 3600e3) || v.q[q.id] || !fitsClient(q, near(v.next.id)?.contact)) return;
+      v.q[q.id] = v.next.id; v.next = null; save(v);
     },
     request: quote => mine().q[quote],
     /** Τι ακριβώς στάλθηκε: αν ο τεχνικός την αλλάξει μετά και ο πελάτης αποδεχτεί την παλιά, ισχύει η παλιά. */
@@ -196,8 +197,12 @@ function quoteSender({live, links, quotes, markSent, eur}){
   function paint(){
     if(busy) return;
     const a = q && live.near().find(x => x.id === links.request(q.id));
-    box.hidden = !a || a.rel !== 'picked' || !!q.unsaved || !fitsClient(q, a.contact);
+    box.hidden = !a || a.rel !== 'picked' || !!q.unsaved;
     if(box.hidden) return;
+    if(a.quote?.status !== 'won' && !fitsClient(q, a.contact)){
+      box.innerHTML = '<b>Άλλαξες τον πελάτη</b><p>Το τηλέφωνο δεν είναι αυτού που σε διάλεξε, οπότε δεν στέλνεται μέσα από το ergolav.</p>';
+      return;
+    }
     const same = sameQuote(q, a.quote), won = a.quote?.status === 'won';
     box.innerHTML = '<b></b><p></p><p role="alert"></p><button type="button" class="primary"></button>';
     box.querySelector('b').textContent = won ? same ? 'Ο πελάτης αποδέχτηκε την προσφορά' : 'Ο πελάτης αποδέχτηκε άλλη προσφορά σου' : same ? 'Στάλθηκε στον πελάτη' : 'Στείλ’ τη στον πελάτη';
@@ -219,6 +224,7 @@ function quoteSender({live, links, quotes, markSent, eur}){
       if(!err) markSent(mine.id);
       if(q === mine) bad = err;
       paint();
+      if(err) live.refresh();      // μπορεί στο μεταξύ να την αποδέχτηκε
     };
   }
   return {paint, show(next){ q = next; bad = ''; paint(); if(!live.loaded()) live.refresh(); }};

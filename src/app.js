@@ -142,7 +142,7 @@ function show(id, step){
 }
 // «Πίσω» πάνω αριστερά: παντού εκτός από την αρχική — και την πρώτη φόρμα στοιχείων, όταν δεν υπάρχει πού να γυρίσει.
 function syncBack(id){
-  $('navBack').hidden = (vision.roles && id === 's-roles') || (PLAY && id === 's-welcome') || id === 's-start' || (id === 's-profile' && !PROFILE && !profileBack) || (authUi ? !authUi.canBack(id) : id === 's-login');
+  $('navBack').hidden = (vision.roles && id === 's-roles') || (PLAY && id === 's-roles') || id === 's-start' || (id === 's-profile' && !PROFILE && !profileBack) || (authUi ? !authUi.canBack(id) : id === 's-login');
   // Με «‹ Πίσω» η κεφαλίδα στενεύει: σε μικρή οθόνη το κουμπί λογαριασμού γίνεται μόνο εικονίδιο.
   document.querySelector('header').classList.toggle('has-back', !$('navBack').hidden);
 }
@@ -1783,7 +1783,7 @@ async function goBack(){
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
-  if(PLAY && cur === 's-wait') return toStart();
+  if(PLAY && ['s-wait', 's-welcome'].includes(cur)) return play.choose();
   if(contactEnabled && cur === 's-contact') return toStart();
   if(vision.club && cur === 's-club') return toStart();
   if(vision.network && cur === 's-network') return toStart();
@@ -1861,7 +1861,7 @@ if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotO
   window.addEventListener('pageshow',checkOwner);
   document.addEventListener('visibilitychange',checkOwner);
 }
-if(play && !draft && !authLocked && play.pending()) play.welcome();
+if(play && !draft && !authLocked && play.pending()) play.choose();
 if(draft){
   $('client').value = draft.client;
   if(draft.screen === 's-lines') buildLines(draft.text);

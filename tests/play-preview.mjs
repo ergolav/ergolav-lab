@@ -57,8 +57,14 @@ try {
       assert.doesNotMatch(text, /\bMax\b|\bPro\b|pilot|Πιλοτικ|Εσωτερικ|μάστορ|\bClub\b|Network/i, name);
       if(shots && w === 360) await p.screenshot({path: path.join(shots, String(n).padStart(2, '0') + '-' + name + '-' + mode + '.png')});
     };
-    await p.waitForSelector('#s-welcome.on');
+    await p.waitForSelector('#s-roles.on');
     assert.equal(await p.isVisible('#navBack'), false);
+    await step('roles');
+    await p.click('#playTech');
+    await p.waitForSelector('#s-welcome.on');
+    await p.click('#navBack');
+    await p.waitForSelector('#s-roles.on');
+    await p.click('#playTech');
     await step('welcome');
     await p.click('#playBegin');
     await p.waitForSelector('#s-profile.on');
@@ -71,12 +77,14 @@ try {
     await p.waitForSelector('#s-start.on');
     await step('home');
     assert.equal(await p.isVisible('#photo'), false);
-    assert.equal(await p.locator('#clubOpen,#networkOpen,#s-roles,#contactOpen,#clubCompare').count(), 0);
+    assert.equal(await p.locator('#clubOpen,#networkOpen,#roleTech,#contactOpen,#clubCompare').count(), 0);
     assert.equal(await p.isVisible('#mapOpen'), false);
-    await p.locator('#waitOpen').scrollIntoViewIfNeeded();
+    await p.locator('#roleChange').scrollIntoViewIfNeeded();
     await step('home-more');
     const before = await p.evaluate(() => JSON.stringify(localStorage));
-    await p.click('#waitOpen');
+    await p.click('#roleChange');
+    await p.waitForSelector('#s-roles.on');
+    await p.click('#playFind');
     await p.waitForSelector('#s-wait.on');
     await p.fill('#waitArea', 'Παγκράτι');
     await p.fill('#waitPhone', '6900000000');
@@ -88,6 +96,8 @@ try {
     assert.match(await p.innerText('#s-wait [role=status]'), /Δεν κρατήσαμε/);
     assert.equal(await p.evaluate(() => JSON.stringify(localStorage)), before);
     await p.click('#navBack');
+    await p.click('#playTech');
+    await p.waitForSelector('#s-start.on');
     await p.fill('#client', 'Μαρία Δοκιμαστική');
     await p.click('#mic');
     await p.waitForFunction(() => document.querySelector('#transcript').textContent.includes('μπαταρία'));
@@ -143,7 +153,7 @@ try {
     await p.waitForSelector('.screen.on');
     await p.waitForTimeout(300);
     assert.equal(p.modules.some(m => m.includes('play-preview')), false, dir + query);
-    assert.equal(await p.locator('html.play,#s-welcome,#s-wait').count(), 0, dir + query);
+    assert.equal(await p.locator('html.play,#s-welcome,#s-wait,#playTech').count(), 0, dir + query);
     assert.deepEqual(p.errors, []);
     await p.close();
   }

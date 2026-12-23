@@ -1,5 +1,5 @@
 // Μόνο διακοσμητικά SVG. Το πλήρες όνομα κάθε επιλογής μένει στο κείμενο.
-const helmet = `<g stroke="#142d5c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+export const helmet = `<g stroke="#142d5c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
   <g transform="rotate(12 131 44)">
     <rect x="114" y="12" width="46" height="59" rx="4" fill="#547ad2"/>
     <rect x="119" y="17" width="36" height="49" rx="1" fill="#fff"/>
@@ -15,7 +15,7 @@ const helmet = `<g stroke="#142d5c" stroke-width="2.2" stroke-linejoin="round" s
   <path d="M58 70l12 6h37l12-6z" fill="#e58a29"/>
   <path d="M75 64h28" stroke="#fff1b7"/>
 </g>`;
-const house = `<g stroke="#142d5c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+export const house = `<g stroke="#142d5c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
   <path d="M61 40v33h61V40L92 16z" fill="#fff"/>
   <path d="M106 27V14h10v22" fill="#86b2f6"/>
   <path d="M53 41l39-31 38 31-6 7-32-26-33 26z" fill="#557ede"/>
@@ -28,7 +28,7 @@ const house = `<g stroke="#142d5c" stroke-width="2.2" stroke-linejoin="round" st
   <circle cx="124" cy="47" r="15" fill="#d9fff6"/>
   <path d="M116 46l6 6 10-11" stroke="#167864" stroke-width="3"/>
 </g>`;
-function option(id,title,description,art){
+export function option(id,title,description,art){
   return `<button class="role-option" id="${id}" type="button">
     <span class="role-art" aria-hidden="true">
       <svg viewBox="0 0 200 88" fill="none">

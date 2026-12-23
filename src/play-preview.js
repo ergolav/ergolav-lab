@@ -1,6 +1,7 @@
 // Προεπισκόπηση της δημόσιας έκδοσης (/max/?preview=play), μόνο για την ομάδα. Στηρίζεται στην προβολή του pilot και
 // αλλάζει μόνο κείμενα, σειρά και εμφάνιση. Καμία κλήση στο δίκτυο και καμία νέα αποθήκευση, εκτός από το «το είδα»
 // του καλωσορίσματος στην καρτέλα (sessionStorage).
+import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };
 const remember = () => { try { sessionStorage.setItem(SEEN, '1'); } catch { /* ιδιωτική περιήγηση: ξαναφαίνεται */ } };
@@ -21,6 +22,19 @@ export function mountPlay({show, cta, begin, type}){
   };
   document.documentElement.classList.add('play');
   $('demoBar').textContent = 'Προεπισκόπηση';
+
+  // Πρώτη οθόνη: ποιος είσαι. Ίδιες κάρτες με το εσωτερικό Max, χωρίς το ζωντανό Network.
+  const roles = screen('s-roles', `
+    <h1 tabindex="-1">Τι θες να κάνεις;</h1>
+    <p class="lede">Αλλάζεις επιλογή όποτε θέλεις.</p>
+    ${option('playTech', 'Είμαι τεχνικός', 'Φτιάξε προσφορές και οργάνωσε πελάτες και εργασίες.', helmet)}
+    ${option('playFind', 'Ψάχνω τεχνικό', 'Βρες τεχνικό για το σπίτι, την πολυκατοικία ή το έργο σου.', house)}`);
+  const choose = () => { show('s-roles', 'Επιλογή'); cta(null); };
+  roles.querySelector('#playTech').onclick = () => {
+    if(seen()) return begin();
+    show('s-welcome', 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus();
+  };
+  roles.querySelector('#playFind').onclick = () => { status.textContent = ''; show('s-wait', 'Ψάχνω τεχνικό'); cta(null); wait.querySelector('h1').focus(); };
 
   const welcome = screen('s-welcome', `
     <div class="play-mark" aria-hidden="true"><svg viewBox="0 0 64 56" fill="none"><path d="M32 26 60 40 32 54 4 40z" fill="currentColor" opacity=".3"/><path d="M32 14 60 28 32 42 4 28z" fill="currentColor" opacity=".6"/><path d="M32 2 60 16 32 30 4 16z" fill="currentColor"/></svg></div>
@@ -79,13 +93,13 @@ export function mountPlay({show, cta, begin, type}){
   // Η ανάγνωση φωτογραφίας ζητά προσωπικό κλειδί AI: δεν ταιριάζει σε νέο χρήστη.
   $('photo').parentElement.hidden = true;
   const find = document.createElement('button');
-  find.type = 'button'; find.id = 'waitOpen'; find.className = 'linkbtn';
-  find.textContent = 'Ψάχνεις εσύ τεχνικό;';
-  find.onclick = () => { status.textContent = ''; show('s-wait', 'Ψάχνω τεχνικό'); cta(null); wait.querySelector('h1').focus(); };
+  find.type = 'button'; find.id = 'roleChange'; find.className = 'linkbtn';
+  find.textContent = 'Αλλαγή: τεχνικός ή ψάχνω τεχνικό';
+  find.onclick = () => { choose(); roles.querySelector('h1').focus(); };
   start.append(find);
 
   return {
     pending: () => !seen(),
-    welcome(){ show('s-welcome', 'Καλωσόρισες'); cta(null); }
+    choose
   };
 }

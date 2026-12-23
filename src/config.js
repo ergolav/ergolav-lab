@@ -100,6 +100,10 @@ export const NETWORK_ENABLED = false;
 export const CLUB_ENABLED = false;
 export const WORKBENCH_ENABLED = false;
 export const CONTACT_ENABLED = false;
+// Αιτήματα ανάμεσα σε συσκευές (src/play-request.js: createLive): ο πελάτης στέλνει αίτημα, ο τεχνικός απαντά από άλλο κινητό.
+// Θέλει τη migration 20261223000000_job_requests στο prod. ΠΟΤΕ στο MAX_FLAGS πριν τρέξει εκεί (το /max/ μιλά με την ίδια
+// Supabase· test/max.test.js). Κλειστό: η προεπισκόπηση δουλεύει μόνο μέσα στην ίδια καρτέλα και δεν στέλνει τίποτα.
+export const REQUESTS_ENABLED = false;
 export const MAX_FLAGS = {CONTACT_ENABLED: true, WORKBENCH_ENABLED: true, ROLES_ENABLED: true, NETWORK_ENABLED: true, CLUB_ENABLED: true, DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true};
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.

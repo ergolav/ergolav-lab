@@ -2,7 +2,7 @@
 // Παραδείγματα, συν το αίτημα που φτιάχτηκε στην ίδια καρτέλα (src/play-request.js).
 import { esc } from './html.js';
 import { TRADES, icon } from './play-find.js';
-import { readRequest, setReply, contactIfPicked, quoteFor } from './play-request.js';
+import { readRequest, setReply, contactIfPicked, onRequest } from './play-request.js';
 
 const S = (trade, jobs, text, area, place, when, hours, want, budget, ago, photos = 0) => ({trade, jobs, text, area, place, when, hours, want, budget, ago, photos, sample: true});
 export const SAMPLES = [
@@ -16,7 +16,7 @@ const plain = s => String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}
 /** Η ειδικότητα του προφίλ είναι ελεύθερο κείμενο: ταιριάζει με την αρχή της λέξης («Υδραυλικές εργασίες» → Υδραυλικός). */
 export const tradeOf = text => TRADES.find(([n]) => n !== 'Άλλο' && plain(text).includes(plain(n).slice(0, 6)))?.[0] || '';
 
-export function mountJobsNear(root, {trade, name, quote, quotes, eur, seeClient}){
+export function mountJobsNear(root, {trade, name, quote, eur, seeClient}){
   let filter = 'mine', open = null;
   const samples = new Map(), samplePicked = new Set();
   // Το αληθινό αίτημα της καρτέλας κρατά μόνο του την απάντηση και την επιλογή· τα παραδείγματα εδώ, στη μνήμη.
@@ -26,7 +26,7 @@ export function mountJobsNear(root, {trade, name, quote, quotes, eur, seeClient}
   const all = () => [readRequest() && {...readRequest(), ago: 'μόλις τώρα', own: true, photos: 0}, ...SAMPLES].filter(Boolean).map((a, i, l) => ({...a, id: a.own ? 'own' : 's' + (i - (l.length - SAMPLES.length))}));
   const mine = a => !tradeOf(trade()) || a.trade === tradeOf(trade()) || a.own;
   const list = () => all().filter(a => filter === 'sent' ? !!reply(a.id) : filter === 'urgent' ? /Επείγον/.test(a.when) : filter === 'all' || mine(a));
-  const tag = a => `<small class="fd-tag">${a.own ? 'Το δικό σου αίτημα, από αυτή την καρτέλα' : 'Παράδειγμα'}</small>`;
+  const tag = a => `<small class="fd-tag">${a.own ? 'Νέο αίτημα' : 'Παράδειγμα'}</small>`;
   const head = a => `<div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === a.trade)[1])}</span><div><b>${esc(a.jobs[0] || a.trade)}</b><p>${esc(a.area)} · ${esc(a.ago)}</p></div></div>`;
   const chip = (k, t) => `<button type="button" class="fd-chip" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`;
   const status = a => picked(a.id) ? '<strong class="pj-ok">Σε διάλεξε</strong>' : lost(a.id) ? '<strong class="pj-wait">Διάλεξε άλλον τεχνικό</strong>' : reply(a.id) ? '<strong class="pj-wait">Απάντησες · περιμένεις</strong>' : '';
@@ -41,11 +41,11 @@ export function mountJobsNear(root, {trade, name, quote, quotes, eur, seeClient}
 
   const row = (t, v) => v ? `<div><dt>${t}</dt><dd>${esc(v)}</dd></div>` : '';
   const oneView = a => {
-    const s = reply(a.id), own = a.id === 'own', c = own ? contactIfPicked() : null, q = own ? quoteFor(quotes()) : null;
+    const s = reply(a.id), own = a.id === 'own', c = own ? contactIfPicked() : null, q = own ? readRequest().quote : null;
     return `<h1 tabindex="-1">${esc(a.jobs.join(', ') || a.trade)}</h1>${tag(a)}
     <dl class="fd-sum pj-one">${row('Περιγραφή', a.text)}${row('Πού', [a.area, a.place, a.floor && 'Όροφος ' + a.floor].filter(Boolean).join(' · '))}${row('Πότε', [a.when, ...a.hours].join(' · '))}${row('Τι ζητά', a.want.join(' · '))}${row('Προϋπολογισμός', a.budget)}</dl>
     ${picked(a.id) ? `<div class="card pj-won"><b>Σε διάλεξε ο πελάτης</b>${c ? `<dl class="fd-offer"><div><dt>Όνομα</dt><dd>${esc(c.name)}</dd></div><div><dt>${esc(c.contact || 'Τηλέφωνο')}</dt><dd>${esc(c.phone)}</dd></div></dl>` : '<p>Τώρα βλέπεις όνομα και τηλέφωνο.</p>'}
-        ${q ? `<p>${q.status === 'won' ? '<strong class="pj-ok">Αποδέχτηκε την προσφορά. Είναι στις Εργασίες και εισπράξεις.</strong>' : 'Έγραψες προσφορά ' + eur(q.sum.total) + '. Περιμένεις τον πελάτη.'}</p>` : '<button type="button" class="primary" data-quote>Φτιάξε προσφορά</button>'}
+        ${q ? `<p>${q.status === 'won' ? '<strong class="pj-ok">Αποδέχτηκε την προσφορά. Είναι στις Εργασίες και εισπράξεις.</strong>' : 'Έγραψες προσφορά ' + eur(q.total) + '. Περιμένεις τον πελάτη.'}</p>` : '<button type="button" class="primary" data-quote>Φτιάξε προσφορά</button>'}
         ${own && q?.status !== 'won' ? '<button type="button" class="ghost wide" data-client>Δες το όπως ο πελάτης</button>' : ''}</div>` :
     lost(a.id) ? '<div class="card"><b>Διάλεξε άλλον τεχνικό</b><p>Η δουλειά δεν είναι πια διαθέσιμη.</p></div>' :
     s ? `<div class="card"><b>Απάντησες</b><p>${esc([s.when, s.price && s.price + ' €', s.note].filter(Boolean).join(' · '))}</p><p>Μόλις σε διαλέξει, βλέπεις όνομα και τηλέφωνο.</p><button type="button" class="${own ? 'primary' : 'ghost wide'}" ${own ? 'data-client' : 'data-pick'}>${own ? 'Δες το όπως ο πελάτης' : 'Δες πώς είναι όταν σε διαλέξει'}</button></div>` :
@@ -57,11 +57,10 @@ export function mountJobsNear(root, {trade, name, quote, quotes, eur, seeClient}
       <div class="fd-next"><p role="alert"></p><button class="primary" type="submit">Είμαι διαθέσιμος</button></div></form>`}`;
   };
   const cur = () => all().find(a => a.id === open);
-  function render(){
+  function render(focus = true){
     const a = cur();
     root.innerHTML = (a ? oneView(a) : listView()) + '<p class="play-free">Προεπισκόπηση: τίποτα δεν στέλνεται. Το δικό σου αίτημα συνδέεται μόνο μέσα σε αυτή την καρτέλα.</p>';
-    window.scrollTo({top: 0});
-    root.querySelector('h1').focus({preventScroll: true});
+    if(focus){ window.scrollTo({top: 0}); root.querySelector('h1').focus({preventScroll: true}); }
   }
   root.addEventListener('click', e => {
     const s = e.target.closest('button')?.dataset;
@@ -81,9 +80,21 @@ export function mountJobsNear(root, {trade, name, quote, quotes, eur, seeClient}
     else if(!setReply(r)){ root.querySelector('[role=alert]').textContent = 'Η δουλειά δεν είναι πια διαθέσιμη.'; return; }
     render();
   });
+  onRequest(() => {
+    if(!root.classList.contains('on')) return;
+    if(open === 'own' && !readRequest()) open = null;
+    // Γράφει απάντηση τώρα: δεν του σβήνουμε ό,τι έγραψε, εκτός αν η δουλειά έφυγε.
+    else if([...root.querySelectorAll('form input')].some(i => i.value) && !lost(open)) return;
+    render(false);
+  });
   return {
     /** Τι να γράφει το κουμπί της αρχικής. */
-    news(){ const r = readRequest(); if(r?.picked !== 'me') return ''; const q = quoteFor(quotes()); return q?.status === 'won' ? 'Ο πελάτης αποδέχτηκε την προσφορά σου' : q ? '' : 'Σε διάλεξε πελάτης: γράψε του προσφορά'; },
+    news(){
+      const r = readRequest(), q = r?.quote;
+      if(!r || (r.picked && r.picked !== 'me')) return '';
+      if(!r.picked) return r.reply ? '' : 'Νέο αίτημα: ' + [r.jobs[0] || r.trade, r.area].join(', ');
+      return q?.status === 'won' ? 'Ο πελάτης αποδέχτηκε την προσφορά σου' : q ? '' : 'Σε διάλεξε πελάτης: γράψε του προσφορά';
+    },
     open(){ open = null; filter = 'mine'; render(); },
     back(){ if(!open) return false; open = null; render(); return true; }
   };

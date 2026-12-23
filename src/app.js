@@ -1025,6 +1025,7 @@ function buildPdf(){
   // Καρτέλα πελάτη: ο πελάτης της προσφοράς (νέος, αν δεν υπάρχει) και τα στοιχεία του μπαίνουν στην προσφορά.
   SHOWN = {...quoteData(), ...(clientsUi?.commit() ?? {})};
   SHOWN.unsaved = !saveQuote(SHOWN);
+  playHome?.quoted();
   if(!SHOWN.unsaved) quoteSync?.changed(quoteId);   // ανεβαίνει στον λογαριασμό στο παρασκήνιο
   if(!SHOWN.unsaved) askPersist();           // μία φορά: «μη σβήνεις τα δεδομένα» (docs/offline.md)
   show('s-pdf','Προεπισκόπηση');
@@ -1767,11 +1768,11 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => listQuotes(), eur});
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), accept: id => updateQuote(id, {status: 'won'}), eur});
 }
 if(PLAY || INTRO){
   for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
-  play = playModule.mountIntro({show, cta, eur, quotes: () => authLocked ? [] : listQuotes(), accept: q => updateQuote(q.id, {status: 'won'}), begin: () => {
+  play = playModule.mountIntro({show, cta, eur, begin: () => {
     if(authLocked) return $('tabUp').click();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
     PROFILE ? toStart() : openProfile(null);
   }});

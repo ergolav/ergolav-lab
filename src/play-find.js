@@ -1,7 +1,7 @@
 // «Ψάχνω τεχνικό» στην προεπισκόπηση της δημόσιας έκδοσης: αίτημα σε βήματα. Τα βήματα μένουν στη μνήμη της
 // σελίδας και το έτοιμο αίτημα στην καρτέλα (src/play-request.js). Τίποτα δεν στέλνεται, και το λέει η οθόνη.
 import { esc } from './html.js';
-import { keepRequest, readRequest, setPicked, quoteFor, clearRequest } from './play-request.js';
+import { keepRequest, readRequest, setPicked, acceptQuote, clearRequest, onRequest } from './play-request.js';
 
 export const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 // [όνομα, εικονίδιο, συχνές δουλειές]
@@ -53,7 +53,7 @@ export function summary(d, photos = 0){
   ];
 }
 
-export function mountFind(root, {seeTech = () => {}, quotes = () => [], accept = () => false, eur = String} = {}){
+export function mountFind(root, {seeTech = () => {}, eur = String} = {}){
   let d = blank(), step = 0, photos = [], done = !!readRequest();
   const drop = () => { photos.forEach(p => URL.revokeObjectURL(p)); photos = []; };
   const chips = (key, list, many = false) => `<div class="fd-chips" role="group">${list.map(v =>
@@ -86,7 +86,7 @@ export function mountFind(root, {seeTech = () => {}, quotes = () => [], accept =
     <div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === r.trade)?.[1] || '')}</span><div><b>${esc(name)}</b><p>${esc(r.trade)}</p></div></div>
     <dl class="fd-offer"><div><dt>Μπορεί</dt><dd>${esc(when)}</dd></div>${price ? `<div><dt>Τιμή περίπου</dt><dd>${esc(price)} €</dd></div>` : ''}</dl>${note ? `<p class="pj-text">${esc(note)}</p>` : ''}${extra}</article>`;
   function doneView(){
-    const r = readRequest(), q = quoteFor(quotes()), me = r.reply, won = q?.status === 'won';
+    const r = readRequest(), q = r.quote, me = r.reply, won = q?.status === 'won';
     const at = won ? 4 : q ? 3 : r.picked ? 2 : me ? 1 : 0;
     const track = `<ol class="fd-track">${['Στάλθηκε', 'Απάντησαν', 'Διάλεξες', 'Προσφορά', 'Κλείστηκε'].map((t, i) => `<li${i <= at ? ' class="on"' : ''}${i === at ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`;
     const pick = id => `<button type="button" class="${id === 'me' ? 'primary' : 'ghost wide'}" data-pick="${id}">Διαλέγω αυτόν</button>`;
@@ -97,8 +97,8 @@ export function mountFind(root, {seeTech = () => {}, quotes = () => [], accept =
     else if(r.picked !== 'me'){ const x = EXAMPLES.find(e => e[0] === r.picked) || EXAMPLES[0];
       body = `<h2 class="play-h2">Διάλεξες</h2>${person(r, ...x.slice(1), '<p class="fd-hint">Αυτός είναι παράδειγμα, οπότε η διαδρομή σταματά εδώ. Κάνε νέο αίτημα και απάντησε εσύ σαν τεχνικός, για να τη δεις ολόκληρη.</p>', 'Παράδειγμα')}`; }
     else body = `<h2 class="play-h2">${won ? 'Κλείσατε τη δουλειά' : q ? 'Η προσφορά του' : 'Διάλεξες'}</h2>
-      ${q ? `<article class="fd-card"><div class="fd-total"><span>Σύνολο με ΦΠΑ</span><b>${eur(q.sum.total)}</b></div>
-        <dl class="fd-offer">${q.rows.map(x => `<div><dt>${esc(x.name)}</dt><dd>${x.mat > 0 ? eur(x.mat) : 'στην εργασία'}</dd></div>`).join('')}<div><dt>Εργασία</dt><dd>${eur(q.sum.lab ?? 0)}</dd></div></dl>
+      ${q ? `<article class="fd-card"><div class="fd-total"><span>Σύνολο με ΦΠΑ</span><b>${eur(q.total)}</b></div>
+        <dl class="fd-offer">${q.rows.map(x => `<div><dt>${esc(x.name)}</dt><dd>${x.mat > 0 ? eur(x.mat) : 'στην εργασία'}</dd></div>`).join('')}<div><dt>Εργασία</dt><dd>${eur(q.lab ?? 0)}</dd></div></dl>
         ${won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός τη βλέπει στις εργασίες του.</strong>' : '<button type="button" class="primary" data-accept>Αποδέχομαι την προσφορά</button>'}</article>` : ''}
       ${person(r, me.name, me.when, me.price, me.note, q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>')}
       ${won ? '' : '<button type="button" class="ghost wide" data-tech>Δες το όπως ο τεχνικός</button>'}`;
@@ -111,7 +111,7 @@ export function mountFind(root, {seeTech = () => {}, quotes = () => [], accept =
     else root.innerHTML = `<div class="fd-top"><div class="fd-bar" role="progressbar" aria-label="Βήμα" aria-valuemin="1" aria-valuemax="${TITLES.length}" aria-valuenow="${step + 1}"><i style="width:${(step + 1) / TITLES.length * 100}%"></i></div><small>Βήμα ${step + 1} από ${TITLES.length}</small></div>
       <h1 tabindex="-1">${TITLES[step]}</h1><div class="fd-body">${views[step]()}</div>
       <div class="fd-next"><p role="alert"></p>${step ? `<button type="button" class="primary" data-next>${step === 5 ? 'Στείλε το αίτημα' : step === 4 ? 'Δες τη σύνοψη' : 'Συνέχεια'}</button>` : ''}</div>`;
-    root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν στέλνεται τίποτα. Όλα μένουν μόνο σε αυτή την καρτέλα και σβήνουν όταν την κλείσεις.</p>');
+    root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν στέλνεται τίποτα. Όλα μένουν μόνο σε αυτή την καρτέλα.</p>');
     if(focus){ window.scrollTo({top: 0}); root.querySelector('h1').focus({preventScroll: true}); }
   }
   const go = n => { step = n; render(); };
@@ -132,7 +132,7 @@ export function mountFind(root, {seeTech = () => {}, quotes = () => [], accept =
     if(s.go) return go(+s.go);
     if('tech' in s) return seeTech();
     if(s.pick){ setPicked(s.pick); return render(); }
-    if('accept' in s){ const q = quoteFor(quotes()); if(q) accept(q); return render(); }
+    if('accept' in s){ acceptQuote(); return render(); }
     if('new' in s){ clearRequest(); drop(); d = blank(); done = false; return go(0); }
     if('next' in s){
       const m = missing(step, d);
@@ -156,6 +156,12 @@ export function mountFind(root, {seeTech = () => {}, quotes = () => [], accept =
     }
   });
   render(false);
+  // Κάτι άλλαξε από την άλλη πλευρά: ξαναζωγραφίζεται μόνο το έτοιμο αίτημα, ποτέ τα βήματα που συμπληρώνονται τώρα.
+  onRequest(() => {
+    if(!done) return;
+    if(readRequest()) return render(false);
+    drop(); d = blank(); done = false; step = 0; render(false);
+  });
   return {
     open(){ done = !!readRequest(); render(); },
     /** «Πίσω»: ένα βήμα πίσω. false στο πρώτο βήμα ή αφού ολοκληρωθεί: γυρίζει στην επιλογή ρόλου. */

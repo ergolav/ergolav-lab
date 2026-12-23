@@ -131,7 +131,7 @@ try {
     await p.waitForSelector('#s-start.on');
     await p.click('#adsOpen');
     await p.waitForSelector('#s-ads.on');
-    assert.match(await p.innerText('#s-ads article'), /Το δικό σου αίτημα/);
+    assert.match(await p.innerText('#s-ads article'), /Νέο αίτημα/);
     await step('ads');
     await p.click('[data-open=own]');
     assert.equal(await p.locator('#s-ads img').count(), 0);

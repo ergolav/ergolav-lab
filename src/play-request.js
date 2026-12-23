@@ -1,31 +1,62 @@
-// Το αίτημα της προεπισκόπησης, κοινό για τις δύο πλευρές. Μένει ΜΟΝΟ στην καρτέλα (sessionStorage), καμία κλήση στο δίκτυο.
-// Τα στοιχεία επικοινωνίας είναι σε χωριστό κλειδί: η πλευρά του τεχνικού τα διαβάζει μόνο με το contactIfPicked.
+// Το αίτημα της προεπισκόπησης, κοινό για τις δύο πλευρές. Στην εφαρμογή μένει ΜΟΝΟ στην καρτέλα (sessionStorage), καμία
+// κλήση στο δίκτυο. Τα στοιχεία επικοινωνίας είναι σε χωριστό κλειδί: ο τεχνικός τα διαβάζει μόνο με το contactIfPicked.
 const REQ = 'ergolav.play.request', CON = 'ergolav.play.contact';
 const PUBLIC = ['trade', 'jobs', 'text', 'area', 'place', 'floor', 'when', 'hours', 'want', 'budget', 'offers'];
 const tab = () => sessionStorage;
 const read = (k, store) => { try { return JSON.parse(store().getItem(k)); } catch { return null; } };
 const write = (k, v, store) => { try { store().setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 
+const subs = new Set();
+/** f() σε κάθε αλλαγή του αιτήματος, από όποια πλευρά. */
+export const onRequest = f => { subs.add(f); return () => subs.delete(f); };
+const emit = () => { for(const f of subs) f(); };
+// Σύνδεση με άλλη συσκευή, αν υπάρξει: {create(req, contact), patch(αλλαγές), clear()}. Στην εφαρμογή δεν υπάρχει καμία.
+let remote = null;
+export const link = r => { remote = r; };
+/** Ήρθε από την άλλη συσκευή. null = το αίτημα έσβησε. */
+export function receive(req, contact = null, store = tab){
+  const same = JSON.stringify(readRequest(store)) === JSON.stringify(req) && (!contact || !!read(CON, store));
+  if(same) return;
+  if(req) write(REQ, req, store); else wipe(store);
+  if(contact) write(CON, contact, store);
+  emit();
+}
+function wipe(store){ try { store().removeItem(REQ); store().removeItem(CON); } catch { /* τίποτα */ } }
+function patch(change, store){
+  if(!write(REQ, {...readRequest(store), ...change}, store)) return false;
+  remote?.patch(change);
+  emit();
+  return true;
+}
+
 /** Ό,τι επιτρέπεται να δει τεχνικός πριν τον διαλέξουν. */
 export const publicPart = d => Object.fromEntries(PUBLIC.map(k => [k, d[k]]));
 export function keepRequest(d, store = tab){
-  write(CON, {name: d.name.trim(), phone: d.phone.trim(), contact: d.contact}, store);
-  return write(REQ, {...publicPart(d), reply: null, picked: '', at: Date.now()}, store);
+  const contact = {name: d.name.trim(), phone: d.phone.trim(), contact: d.contact};
+  const req = {...publicPart(d), reply: null, picked: '', quote: null, at: Date.now()};
+  if(!write(CON, contact, store) || !write(REQ, req, store)) return false;
+  remote?.create(req, contact);
+  emit();
+  return true;
 }
 export function readRequest(store = tab){
   const d = read(REQ, store);
   return d && typeof d.trade === 'string' && Array.isArray(d.jobs) && Array.isArray(d.hours) && Array.isArray(d.want) ? d : null;
 }
-/** Η απάντηση του τεχνικού αυτής της καρτέλας. Μετά την επιλογή δεν αλλάζει. */
-export function setReply(reply, store = tab){ const d = readRequest(store); return !!d && !d.picked && write(REQ, {...d, reply}, store); }
-/** Ο πελάτης διαλέγει: 'me' ο τεχνικός αυτής της καρτέλας, αλλιώς παράδειγμα. */
-export function setPicked(who, store = tab){ const d = readRequest(store); return !!d && (who !== 'me' || !!d.reply) && write(REQ, {...d, picked: who, pickedAt: Date.now()}, store); }
+/** Η απάντηση του τεχνικού. Μετά την επιλογή δεν αλλάζει. */
+export function setReply(reply, store = tab){ const d = readRequest(store); return !!d && !d.picked && patch({reply}, store); }
+/** Ο πελάτης διαλέγει: 'me' ο τεχνικός που απάντησε, αλλιώς παράδειγμα. */
+export function setPicked(who, store = tab){ const d = readRequest(store); return !!d && (who !== 'me' || !!d.reply) && patch({picked: who, pickedAt: Date.now()}, store); }
 export const contactIfPicked = (store = tab) => readRequest(store)?.picked === 'me' ? read(CON, store) : null;
-/** Μόνο για την πλευρά του πελάτη. */
-export const ownContact = (store = tab) => read(CON, store);
-export function clearRequest(store = tab){ try { store().removeItem(REQ); store().removeItem(CON); } catch { /* τίποτα */ } }
-/** Η προσφορά που έγραψε ο τεχνικός για αυτόν τον πελάτη, αφού τον διάλεξε. */
-export function quoteFor(quotes, store = tab){
+export function clearRequest(store = tab){ wipe(store); remote?.clear(); emit(); }
+
+/** Πλευρά του τεχνικού: η προσφορά που έγραψε για αυτόν τον πελάτη, αφού τον διάλεξε, μπαίνει στο αίτημα. */
+export function syncQuote(quotes, store = tab){
   const d = readRequest(store), c = contactIfPicked(store);
-  return c?.name && d.pickedAt ? quotes.find(q => q.client === c.name && q.at >= d.pickedAt) || null : null;
+  if(!c?.name || !d.pickedAt || d.quote?.status === 'won') return;
+  const q = quotes.find(q => q.client === c.name && q.at >= d.pickedAt);
+  if(!q || (d.quote?.id === q.id && d.quote.total === q.sum.total)) return;
+  patch({quote: {id: q.id, total: q.sum.total, lab: q.sum.lab, rows: q.rows.map(r => ({name: r.name, mat: r.mat})), status: 'sent'}}, store);
 }
+/** Πλευρά του πελάτη. */
+export function acceptQuote(store = tab){ const d = readRequest(store); return !!d?.quote && patch({quote: {...d.quote, status: 'won'}}, store); }

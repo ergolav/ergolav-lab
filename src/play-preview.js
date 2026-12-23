@@ -3,6 +3,7 @@
 // του καλωσορίσματος στην καρτέλα (sessionStorage).
 import { mountFind } from './play-find.js';
 import { mountJobsNear } from './play-jobs.js';
+import { readRequest, onRequest, syncQuote } from './play-request.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };
@@ -23,7 +24,7 @@ function screen(id, html){
 }
 
 /** Οι οθόνες πριν από οτιδήποτε άλλο: δουλεύουν και χωρίς λογαριασμό. */
-export function mountIntro({show, cta, begin, quotes, accept, eur}){
+export function mountIntro({show, cta, begin, eur}){
   document.documentElement.classList.add('play');
   $('demoBar').textContent = 'Προεπισκόπηση';
 
@@ -50,7 +51,7 @@ export function mountIntro({show, cta, begin, quotes, accept, eur}){
   welcome.querySelector('#playBegin').onclick = () => { remember(); begin(); };
 
   const wait = screen('s-wait', '');
-  const find = mountFind(wait, {quotes, accept, eur, seeTech: () => roles.querySelector('#playTech').click()});
+  const find = mountFind(wait, {eur, seeTech: () => roles.querySelector('#playTech').click()});
 
   return {
     pending: () => !seen(),
@@ -61,7 +62,7 @@ export function mountIntro({show, cta, begin, quotes, accept, eur}){
 }
 
 /** Η αρχική του τεχνικού. */
-export function mountPlay({type, choose, show, cta, home, profile, quotes, eur}){
+export function mountPlay({type, choose, show, cta, home, profile, quotes, accept, eur}){
   // Αρχική: πρώτα η νέα προσφορά με μεγάλο μικρόφωνο, μετά τα υπόλοιπα.
   const start = $('s-start');
   start.querySelector('h1').textContent = 'Τι δουλειά έχεις;';
@@ -92,7 +93,7 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, eur})
   start.append(find);
 
   // Τα αιτήματα από το «Ψάχνω τεχνικό», στην αρχική του τεχνικού.
-  const jobs = mountJobsNear(screen('s-ads', ''), {quotes, eur, trade: () => profile()?.trade || '', name: () => profile()?.name || '',
+  const jobs = mountJobsNear(screen('s-ads', ''), {eur, trade: () => profile()?.trade || '', name: () => profile()?.name || '',
     seeClient: () => document.getElementById('playFind').click(),
     quote: (a, c) => {
       home();
@@ -107,5 +108,11 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, eur})
   start.querySelector('.lede').after(near);
   const refresh = () => { const n = jobs.news(); near.classList.toggle('hot', !!n); near.querySelector('small').textContent = n || 'Δες ποιοι ψάχνουν τεχνικό τώρα'; };
   refresh();
-  return {refresh, adsBack(){ if(!jobs.back()) home(); }};
+  onRequest(() => {
+    // Ο πελάτης αποδέχτηκε: η προσφορά κλείνει και μπαίνει στις εργασίες.
+    const q = readRequest()?.quote;
+    if(q?.status === 'won' && quotes().some(x => x.id === q.id && x.status !== 'won')) accept(q.id);
+    refresh();
+  });
+  return {quoted: () => syncQuote(quotes()), refresh, adsBack(){ if(!jobs.back()) home(); }};
 }

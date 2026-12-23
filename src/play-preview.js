@@ -39,7 +39,7 @@ export function mountIntro({show, cta, begin}){
   roles.querySelector('#playFind').onclick = () => { status.textContent = ''; show('s-wait', 'Ψάχνω τεχνικό'); cta(null); wait.querySelector('h1').focus(); };
 
   const welcome = screen('s-welcome', `
-    <div class="play-mark" aria-hidden="true"><svg viewBox="0 0 64 56" fill="none"><path d="M32 26 60 40 32 54 4 40z" fill="currentColor" opacity=".3"/><path d="M32 14 60 28 32 42 4 28z" fill="currentColor" opacity=".6"/><path d="M32 2 60 16 32 30 4 16z" fill="currentColor"/></svg></div>
+    <div class="lg-logo" role="img" aria-label="ergolav"></div>
     <h1 tabindex="-1">Πες τη δουλειά.<br>Πάρε την προσφορά.</h1>
     <p class="lede">Το ergolav γράφει την προσφορά σου όσο είσαι ακόμα στον πελάτη.</p>
     <ol class="play-steps">${steps.map(([t, d]) => `<li><div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol>

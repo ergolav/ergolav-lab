@@ -305,9 +305,9 @@ const cases = {
     // Η κάρτα χωρίς τηλέφωνο μικραίνει, και η σελίδα δεν κυλάει μόνη της. Κατά προσέγγιση: το γράφει.
     const p = await open('?preview=play', {width: 360, height: 640, clock: at('08:10')}); await start(p); await openMap(p);
     const size = () => p.evaluate(() => { const c = document.getElementById('mapCards'), a = c.children[Math.round(c.scrollLeft / (c.clientWidth - 28))]; return [c.offsetHeight - a.offsetHeight, a.offsetHeight, Math.round(scrollY)]; });
-    const [gap, tall, y] = await size(); assert.equal(gap, 0);
+    const [gap, tall, y] = await size(); assert.ok(Math.abs(gap) <= 1);
     await p.evaluate(() => { const c = document.getElementById('mapCards'); c.dispatchEvent(new Event('touchstart')); c.scrollTo({left: c.children[2].offsetLeft - c.offsetLeft}); }); await p.waitForTimeout(900);
-    const [gap3, low, y3] = await size(); assert.equal(gap3, 0); assert.ok(low < tall - 40, `${low} < ${tall}`); assert.equal(y3, y); assert.equal(await p.locator('.map-pin.on').innerText(), '3', 'το σύρσιμο αλλάζει δουλειά'); assert.equal(await p.locator('#mapAll').isHidden(), true, 'χωρίς να πάει ο χάρτης κοντά');
+    const [gap3, low, y3] = await size(); assert.ok(Math.abs(gap3) <= 1); assert.ok(low < tall - 40, `${low} < ${tall}`); assert.equal(y3, y); assert.equal(await p.locator('.map-pin.on').innerText(), '3', 'το σύρσιμο αλλάζει δουλειά'); assert.equal(await p.locator('#mapAll').isHidden(), true, 'χωρίς να πάει ο χάρτης κοντά');
     assert.equal(await p.locator('.job').nth(1).locator('.job-about').innerText(), 'Θέση κατά προσέγγιση'); assert.equal(await p.locator('.job-about').count(), 1);
     // Μεγάλα γράμματα συστήματος: τίποτα κομμένο, τίποτα έξω από την οθόνη.
     for(const k of [1.3, 1.6]) for(const width of [360, 320]){
@@ -365,9 +365,14 @@ const cases = {
     const q = await open('?pilot=1'); await q.waitForSelector('#s-start.on'); assert.equal(await q.locator('#mapOpen').isVisible(), false); assert.equal(q.hosts.has('tiles.openfreemap.org'), false);
   },
 };
+// Έξι σενάρια μαζί: πιο γρήγορα από ένα ένα, χωρίς να πνίγεται ο υπολογιστής.
 let bad = 0;
-await Promise.all(Object.entries(cases).filter(([k]) => !process.env.PLAY_ONLY || process.env.PLAY_ONLY.split(',').includes(k)).map(async ([k, run]) => {
-  try { await run(); console.log('map', k, 'OK'); } catch(e){ bad++; console.log('map', k, 'FAIL', e.message.slice(0, 700), (e.stack.match(/play-map\.mjs:\d+/) || [''])[0]); }
+const queue = Object.entries(cases).filter(([k]) => !process.env.PLAY_ONLY || process.env.PLAY_ONLY.split(',').includes(k)).reverse();
+await Promise.all(Array.from({length: 6}, async () => {
+  for(let next; next = queue.shift();){
+    const [k, run] = next;
+    try { await run(); console.log('map', k, 'OK'); } catch(e){ bad++; console.log('map', k, 'FAIL', e.message.slice(0, 700), (e.stack.match(/play-map\.mjs:\d+/) || [''])[0]); }
+  }
 }));
 await browser.close();
 fs.rmSync(out, {recursive: true, force: true});

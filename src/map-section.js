@@ -77,7 +77,7 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
   function fit(){
     clip();
     const el = $('mapCards').children[everyone ? 0 : items.indexOf(sel)];
-    if(el && el.offsetHeight) $('mapCards').style.height = el.offsetHeight + 'px';
+    if(el && el.offsetHeight) $('mapCards').style.height = el.getBoundingClientRect().height + 'px';
   }
   const watch = globalThis.ResizeObserver ? new ResizeObserver(fit) : null;      // γράμματα που φορτώνουν ή μεγαλώνουν, περιστροφή
   const watchCards = () => { watch?.disconnect(); for(const c of $('mapCards').children) watch?.observe(c); };

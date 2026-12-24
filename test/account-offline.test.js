@@ -2,7 +2,7 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAccount, authFetch } from '../src/account.js';
-import { _reset, markOffline } from '../src/net.js';
+import { _reset, markOffline, markOnline } from '../src/net.js';
 
 const CFG = {AUTH_ENABLED: true, SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_ANON_KEY: 'anon-key'};
 const user = {id: 'u-1', email: 'a@example.com', app_metadata: {provider: 'email', providers: ['email']}, identities: [], user_metadata: {}};
@@ -46,6 +46,24 @@ test('σήμα που «χάθηκε» από αποτυχημένο αίτημ�
   fire('SIGNED_OUT', null);
   assert.equal(locks.length, 0);
   assert.equal(await a.db(), null, 'χωρίς σήμα: κανένας συγχρονισμός στο παρασκήνιο');
+});
+
+test('αποσύνδεση από άλλη καρτέλα όσο αυτή δεν έχει σήμα: κλειδώνει μόλις γυρίσει, δεν μένει «μέσα» χωρίς συνεδρία', async () => {
+  for(const again of [false, true]){                          // again: στο μεταξύ συνδέθηκε ξανά στην άλλη καρτέλα
+    _reset();
+    const {a, win, fire} = setup();
+    await a.init();
+    const locks = []; a.onLock(r => locks.push(r));
+    markOffline(); markOnline();
+    assert.equal(locks.length, 0, 'σήμα που πάει κι έρχεται, με συνεδρία');
+    markOffline();
+    if(!again) win.localStorage.removeItem('sb-abcdefgh-auth-token');
+    fire('SIGNED_OUT', null);
+    assert.equal(locks.length, 0, 'χωρίς σήμα ποτέ');
+    markOnline();
+    assert.deepEqual(locks, again ? [] : ['expired']);
+    assert.equal(!!a.user(), again);
+  }
 });
 
 test('authFetch: σελίδα HTML στο /auth/v1/ (captive portal) = σφάλμα δικτύου, ώστε να ΜΗ σβηστεί η συνεδρία', async () => {

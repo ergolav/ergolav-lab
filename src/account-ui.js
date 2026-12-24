@@ -9,7 +9,7 @@ import { createAccount, MSG, needsLatin, passwordCheck, validEmail, throttleText
 import { getLogo, initials, loadProfile } from './profile.js';
 import { loadTurnstile, mountWidget } from './turnstile.js';
 import * as CONFIG from './config.js';
-import { online, onNet, NO_NET } from './net.js';
+import { online, onNet, probe, NO_NET } from './net.js';
 import { esc } from './html.js';
 
 const SITE_KEY = CONFIG.TURNSTILE_SITE_KEY || '';
@@ -32,11 +32,16 @@ const SUBMIT = {in: 'Σύνδεση', up: 'Δημιουργία λογαριασ
 const LEDE = 'Ο λογαριασμός κρατά τα στοιχεία της επιχείρησής σου και το λογότυπο σε κάθε κινητό σου.';
 // Χωρίς σήμα: ό,τι θέλει τον server κλειδώνει (η τοπική αποσύνδεση όχι). «Συνδέθηκε ποτέ εδώ;» για το σωστό μήνυμα.
 export const SEEN = 'ergolav.account.seen';
-// Μήνυμα που πρέπει να φανεί ΜΕΤΑ από ξαναφόρτωμα (π.χ. διαγραφή με «σβήσε και τη συσκευή»). Στο sessionStorage: μένει μόνο
-// σε αυτή την καρτέλα, δεν το σβήνει το «σβήσε τη συσκευή» (που σβήνει το localStorage) και διαβάζεται ΜΙΑ φορά.
+// Μήνυμα που πρέπει να φανεί ΜΕΤΑ από ξαναφόρτωμα (π.χ. διαγραφή με «σβήσε και τη συσκευή», ή αποσύνδεση στο /max/, που ξαναφορτώνει
+// μόλις αλλάξει ο λογαριασμός). Στο sessionStorage: μένει μόνο σε αυτή την καρτέλα, δεν το σβήνει το «σβήσε τη συσκευή» (που σβήνει
+// το localStorage) και διαβάζεται ΜΙΑ φορά.
 // Αποθηκεύεται μόνο ένα κλειδί, ποτέ κείμενο: το κείμενο έρχεται από το NOTICES, όχι από την αποθήκευση.
 export const NOTICE = 'ergolav.account.notice';
-export const NOTICES = {deleted: 'Ο λογαριασμός διαγράφηκε και τα δεδομένα αυτής της συσκευής σβήστηκαν.'};
+export const NOTICES = {
+  deleted: 'Ο λογαριασμός διαγράφηκε και τα δεδομένα αυτής της συσκευής σβήστηκαν.',
+  all: 'Αποσυνδέθηκες από όλες τις συσκευές. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
+  onlyHere: MSG.onlyHere,
+};
 export function keepNotice(key, win = globalThis){ try { if(Object.hasOwn(NOTICES, key)) win.sessionStorage.setItem(NOTICE, key); } catch {} }
 export function takeNotice(win = globalThis){
   try { const k = win.sessionStorage.getItem(NOTICE); win.sessionStorage.removeItem(NOTICE); return Object.hasOwn(NOTICES, k) ? NOTICES[k] : ''; }
@@ -265,7 +270,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
 
   $('lgGoogle').onclick = async () => {
     if(pending) return;
-    msg('lgError', '');
+    msg('lgError', ''); takeNotice();            // γυρίζοντας από το Google, όχι ξανά «αποσυνδέθηκες»
     const done = working($('lgGoogle'), 'Άνοιγμα Google…');
     const r = await account.signInGoogle();     // επιτυχία = η σελίδα πάει στο Google και επιστρέφει μετά
     if(r.error){ done(); msg('lgError', r.error); }
@@ -370,6 +375,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
 
   // ── Μετά τη σύνδεση: στοιχεία επιχείρησης → (υποχρεωτικό όνομα) → εκεί που ήταν ή αρχική ──
   async function loggedIn(status = ''){
+    takeNotice();                                // ό,τι έλεγε για την προηγούμενη αποσύνδεση δεν ισχύει πια
     ['inPw', 'upPw', 'upPw2', 'rsPw', 'rsPw2', 'rsCode', 'cfCode'].forEach(id => { $(id).value = ''; });
     const u = account.user();
     // Λήξη συνεδρίας στη μέση της δουλειάς: ίδιος χρήστης → πίσω στην οθόνη που ήταν, όπως ήταν.
@@ -536,14 +542,22 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     await leaving('all');
     const r = await account.signOut({global: true});
     done();
-    if(r.error){ void leaving('stay'); return msg('acctError', r.error); }
-    signedOut('Αποσυνδέθηκες από όλες τις συσκευές. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
+    if(r.error && !r.out){                       // μένει συνδεδεμένος
+      void leaving('stay');
+      if(!online()) void probe();                // ίσως δεν απαντά μόνο ο λογαριασμός: με σήμα, το κουμπί ξανανοίγει αμέσως
+      msg('acctError', r.error);
+      return $('acctError').scrollIntoView({block: 'center'});      // το κουμπί είναι κάτω κάτω: σε μικρή οθόνη το μήνυμα δεν φαινόταν
+    }
+    keepNotice(r.out ? 'onlyHere' : 'all');
+    signedOut(r.out ? NOTICES.onlyHere : NOTICES.all);
   };
-  function signedOut(status){
+  function signedOut(text){
     returnTo = null; resume = null;
     setLocked(true);
-    openLogin({status});
+    openLogin(said(text));
   }
+  /** Στην οθόνη σύνδεσης: ό,τι έγινε με πράσινο, ό,τι ΔΕΝ έγινε σαν σφάλμα. */
+  function said(text){ return {[text === NOTICES.onlyHere ? 'error' : 'status']: text}; }
 
   // Διαγραφή: ξανά επιβεβαίωση ταυτότητας. Με κωδικό → ο κωδικός· μόνο Google → νέα σύνδεση Google·
   // Google ΚΑΙ κωδικός → οποιοδήποτε από τα δύο.
@@ -611,7 +625,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
   // ── Άνοιγμα ──
   setLocked(!account.user());
   const notice = takeNotice();                   // διαβάζεται πάντα, ώστε να μη φανεί σε επόμενο άνοιγμα
-  if(locked) openLogin({status: notice});
+  if(locked) openLogin(said(notice));
   account.init().then(r => {
     const purpose = r.fresh ? account.takeReauth() : '';
     if(r.fresh && purpose === 'delete'){ reauthDone = true; returnTo = home; return openAccount({del: true,
@@ -624,6 +638,8 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
   return {
     enabled: true,
     locked: () => locked,
+    /** Η σελίδα άνοιξε με κάτι που πρέπει να διαβάσει στην οθόνη σύνδεσης (NOTICES): η εφαρμογή δεν την αλλάζει. */
+    notice,
     /** Το «‹ Πίσω» φαίνεται; Κλειδωμένη εφαρμογή: μόνο μέσα στα βήματα της σύνδεσης (π.χ. ξέχασα → σύνδεση). */
     canBack: id => !(locked && id === 's-login' && ['in', 'up'].includes(mode)),
     /** «‹ Πίσω» της εφαρμογής σε μία από τις οθόνες λογαριασμού. */

@@ -21,15 +21,26 @@ const EMAIL = 'nikos.test@example.com', PHONE = '6912345678', NAME = 'Νίκος
 const PNG = 'data:image/png;base64,' + Buffer.from('ψεύτικο-png-λογότυπο').toString('base64');
 const APP_DATA = {'ergolav.quotes': '[{"no":1}]', 'ergolav.prices': '{"x":1}', 'ergolav.quoteNo': '7', 'ergolav.calView': 'list'};
 
-/** Ψεύτικος Supabase client: κρατά ό,τι του ζητήθηκε (calls) και απαντά από τα δεδομένα του. */
+const KEY = 'sb-abcdefgh-auth-token';      // εδώ κρατά η βιβλιοθήκη τη συνεδρία της συσκευής
+const inHour = () => Math.floor(Date.now() / 1000) + 3600;
+
+/**
+ * Ψεύτικος Supabase client: κρατά ό,τι του ζητήθηκε (calls) και απαντά από τα δεδομένα του.
+ * Η συνεδρία και η αποσύνδεση όπως στην αληθινή βιβλιοθήκη (το ελέγχει το test «ο ψεύτικος client…»): μένει στο localStorage, και το
+ * signOut τη σβήνει ΚΑΙ όταν ο server αποτύχει. fail.signOut: τι σφάλμα γυρίζει το /logout του server, ή συνάρτηση (scope) → σφάλμα.
+ */
 function fakeClient({session = null, remote = {}, files = {}, fail = {}} = {}){
   const calls = [], authCbs = [];
   const err = f => f && (typeof f === 'object' ? f : {code: f});
+  const stored = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+  const store = s => { localStorage.setItem(KEY, JSON.stringify({access_token: 'jwt', refresh_token: 'r', expires_at: inHour(), ...s})); return s; };
+  const logout = scope => { calls.push(['logout', scope]); return err(typeof fail.signOut === 'function' ? fail.signOut(scope) : fail.signOut) || null; };
+  if(session) store(session);
   const user = {id: UID, email: EMAIL, user_metadata: {full_name: NAME}, app_metadata: {provider: 'email', providers: ['email']},
     identities: [{provider: 'email'}], email_confirmed_at: '2026-11-17T10:00:00Z'};
   const c = {calls, remote, files, authCbs,
     auth: {
-      getSession: async () => { calls.push(['getSession']); return {data: {session}, error: null}; },
+      getSession: async () => { calls.push(['getSession']); return {data: {session: stored()}, error: null}; },
       onAuthStateChange: cb => { authCbs.push(cb); return {data: {subscription: {unsubscribe(){}}}}; },
       signInWithOAuth: async a => { calls.push(['oauth', a]); return {error: err(fail.oauth) || null}; },
       signUp: async a => { calls.push(['signUp', a]);
@@ -39,14 +50,18 @@ function fakeClient({session = null, remote = {}, files = {}, fail = {}} = {}){
         return {data: {user: {...user, identities: [{provider: 'email'}]}, session: null}, error: null}; },
       signInWithPassword: async a => { calls.push(['password', a]);
         if(fail.password) return {data: {user: null, session: null}, error: err(typeof fail.password === 'function' ? fail.password(a) : fail.password)};
-        return {data: {user, session: {user}}, error: null}; },
+        return {data: {user, session: store({user})}, error: null}; },
       resend: async a => { calls.push(['resend', a]); return {error: err(fail.resend) || null}; },
       resetPasswordForEmail: async (e, o) => { calls.push(['reset', e, o]); return {error: err(fail.reset) || null}; },
       updateUser: async a => { calls.push(['updateUser', a]); return fail.updateUser ? {data: {user: null}, error: err(fail.updateUser)} : {data: {user}, error: null}; },
       verifyOtp: async a => { calls.push(['verify', a]);
         if(fail.verify) return {data: {user: null, session: null}, error: err(fail.verify)};
-        return {data: {user, session: {user}}, error: null}; },
-      signOut: async a => { calls.push(['signOut', a]); return {error: err(fail.signOut) || null}; },
+        return {data: {user, session: store({user})}, error: null}; },
+      signOut: async a => { calls.push(['signOut', a]);
+        const e = stored() ? logout(a.scope) : null;                       // χωρίς συνεδρία δεν ρωτά κανέναν
+        if(a.scope !== 'others'){ localStorage.removeItem(KEY); authCbs.forEach(cb => cb('SIGNED_OUT', null)); }
+        return {error: [401, 403, 404].includes(e?.status) || e?.name === 'AuthSessionMissingError' ? null : e}; },
+      admin: {signOut: async (_jwt, scope) => ({data: null, error: logout(scope)})},
     },
     from: table => ({
       select: () => ({eq: (_k, id) => ({maybeSingle: async () => { calls.push(['select', table, id]);
@@ -306,7 +321,7 @@ test('έχει κωδικό; ρωτά τη βάση (has_password, χωρίς π
   await req.a.signIn(EMAIL, PW);
   assert.deepEqual(await req.a.setPassword(PW2, PW2), {error: MSG.needCurrent, field: 'current'});
   assert.equal(await req.a.hasPassword(), true);
-  const none = setup(); assert.equal(await none.a.hasPassword(), false, 'χωρίς σύνδεση: false, καμία κλήση');
+  env(); const none = setup(); assert.equal(await none.a.hasPassword(), false, 'χωρίς σύνδεση: false, καμία κλήση');
   assert.equal(none.client.calls.length, 0);
 });
 
@@ -393,14 +408,48 @@ test('η συνεδρία ανακλήθηκε (π.χ. «Αποσύνδεση α
   assert.deepEqual(l2, [], 'δική μας αποσύνδεση: κανένα «έληξε»');
 });
 
-test('αποσύνδεση από όλες τις συσκευές: scope global· χωρίς ίντερνετ → μήνυμα, μένει συνδεδεμένος', async () => {
+test('αποσύνδεση από όλες τις συσκευές: πρώτα οι άλλες, και μόνο αν το επιβεβαιώσει ο server φεύγει και αυτή· αλλιώς μήνυμα, μένει συνδεδεμένος', async () => {
+  const logouts = c => c.calls.filter(x => x[0] === 'logout').map(x => x[1]);
   const s = await signedIn();
-  assert.equal((await s.a.signOut({global: true})).error, '');
-  assert.deepEqual(s.client.calls.at(-1), ['signOut', {scope: 'global'}]);
+  assert.deepEqual(await s.a.signOut({global: true}), {error: ''});
+  assert.deepEqual(logouts(s.client), ['others', 'local']);
   assert.equal(s.a.user(), null);
-  const off = await signedIn({client: fakeClient({fail: {signOut: {name: 'AuthRetryableFetchError', status: 0}}})});
-  assert.equal((await off.a.signOut({global: true})).error, MSG.offline);
-  assert.equal(off.a.user().id, UID);
+  assert.equal(data[KEY], undefined);
+  let down = true;
+  const off = await signedIn({client: fakeClient({fail: {signOut: () => down && {name: 'AuthRetryableFetchError', status: 0}}})});
+  for(const n of [1, 2]){
+    assert.deepEqual(await off.a.signOut({global: true}), {error: MSG.allFailed});
+    assert.equal(off.a.user().id, UID);
+    assert.ok(data[KEY], 'η συνεδρία έμεινε στη συσκευή');
+    assert.deepEqual(logouts(off.client), Array(n).fill('others'), 'κάθε πάτημα ρωτά ξανά τον server');
+  }
+  down = false;
+  assert.deepEqual(await off.a.signOut({global: true}), {error: ''});
+  assert.equal(off.a.user(), null);
+});
+
+// Σε αυτόν στηρίζονται τα υπόλοιπα tests: αν αλλάξει η βιβλιοθήκη (vendor/) και κάνει κάτι άλλο, φαίνεται εδώ.
+test('ο ψεύτικος client αποσυνδέει όπως η αληθινή βιβλιοθήκη, ό,τι κι αν απαντήσει ο server', async () => {
+  const lib = new Function(fs.readFileSync(new URL('../' + acc.LIB_URL, import.meta.url), 'utf8') + '\nreturn supabase;')();
+  const say = (status, error_code) => new Response(status === 204 ? null : JSON.stringify({error_code, msg: 'x'}), {status, headers: {'Content-Type': 'application/json'}});
+  const api = status => [() => say(status), {name: 'AuthApiError', status}], down = status => ({name: 'AuthRetryableFetchError', status});
+  const ANSWERS = {'204': [() => say(204), null], '500': [() => say(500), down(500)], '503': [() => say(503), down(503)], 'κομμένη': [() => { throw new TypeError('Failed to fetch'); }, down(0)],
+    '401': api(401), '403': api(403), '404': api(404), '429': api(429), 'session_not_found': [() => say(403, 'session_not_found'), {name: 'AuthSessionMissingError', status: 400}]};
+  const brief = e => e && {name: e.name, status: e.status};
+  for(const [name, [answer, error]] of Object.entries(ANSWERS)) for(const scope of ['global', 'local', 'others']) for(const signed of [true, false]){
+    const real = asked => lib.createClient(CFG.SUPABASE_URL, 'k', {auth: {storage: localStorage, autoRefreshToken: false}, global: {fetch: async () => { asked.push(scope); return answer(); }}});
+    const fake = asked => fakeClient({fail: {signOut: s => { asked.push(s); return error; }}});
+    const run = async make => {
+      env(signed ? {[KEY]: JSON.stringify({access_token: 'jwt', refresh_token: 'r', expires_at: inHour(), user: {id: UID}})} : {});
+      const asked = [], out = [], {auth} = make(asked);
+      auth.onAuthStateChange(e => { if(e === 'SIGNED_OUT') out.push(e); });
+      const error = brief((await auth.signOut({scope})).error), left = KEY in data, times = asked.length;
+      data[KEY] = 'x';
+      return {error, left, out, times, admin: brief((await auth.admin.signOut('jwt', scope)).error), untouched: data[KEY] === 'x'};
+    };
+    const r = await run(real);
+    assert.deepEqual(await run(fake), r, `${name}, ${scope}, ${signed ? 'με' : 'χωρίς'} συνεδρία`);
+  }
 });
 
 test('CAPTCHA (Turnstile): το token πάει σε εγγραφή, σύνδεση, επαναφορά, «στείλε ξανά»· χωρίς token δεν στέλνεται κενό', async () => {
@@ -451,7 +500,7 @@ test('αποσύνδεση: scope local, δεν σβήνει προσφορές/
   env({...APP_DATA, 'ergolav.profile': '{"name":"Ν"}', 'sb-abcdefgh-auth-token': 'x', 'sb-other-auth-token': 'y'});
   const {a, client} = await signedIn();
   await a.signOut();
-  assert.deepEqual(client.calls.at(-1), ['signOut', {scope: 'local'}]);
+  assert.deepEqual(client.calls.filter(c => c[0] === 'logout'), [['logout', 'local']]);
   assert.equal(a.user(), null);
   for(const [k, v] of Object.entries(APP_DATA)) assert.equal(data[k], v, k);
   assert.equal(data['ergolav.profile'], '{"name":"Ν"}');
@@ -535,7 +584,8 @@ test('διαγραφή λογαριασμού: Edge Function + αποσύνδε�
   env({...APP_DATA, 'ergolav.profile': '{"name":"Ν"}', 'other.app': 'κρατιέται'});
   const s = await signedIn();
   assert.equal((await s.a.deleteAccount()).error, '');
-  assert.deepEqual(s.client.calls.slice(-2).map(c => c.slice(0, 2)), [['invoke', 'delete-account'], ['signOut', {scope: 'local'}]]);
+  assert.deepEqual(s.client.calls.filter(c => ['invoke', 'signOut'].includes(c[0])).map(c => c.slice(0, 2)), [['invoke', 'delete-account'], ['signOut', {scope: 'local'}]]);
+  assert.equal(data[KEY], undefined, 'η συνεδρία του σβησμένου λογαριασμού δεν μένει');
   assert.equal(s.a.user(), null);
   assert.equal(data['ergolav.quotes'], APP_DATA['ergolav.quotes']);
   const w = await signedIn();

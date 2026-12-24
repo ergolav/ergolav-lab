@@ -1730,7 +1730,8 @@ function viewerChanged(how = ''){
   if(MAP_ENABLED && document.querySelector('.screen.on')?.id === 's-map'){ mapSection?.leave(); queueMicrotask(() => mapSection?.open()); }      // άλλος λογαριασμός: τίποτα από τον προηγούμενο στην οθόνη
   if(!authUi?.enabled) return;
   const uid = authUi.userId?.() ?? storedSession()?.user?.id ?? null;
-  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); repairOwners(clientOwners()); migrateLegacy(listClients()); }      // οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση», ΜΟΝΟ του συνδεδεμένου }
+  // Οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση», ΜΟΝΟ του συνδεδεμένου.
+  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); repairOwners(clientOwners()); migrateLegacy(listClients()); } }
   syncHistoryButton();
   clientsUi?.refresh();
 }

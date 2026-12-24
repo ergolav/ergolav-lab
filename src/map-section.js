@@ -30,7 +30,7 @@ const icon = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO
  */
 export function mountMapSection({show, cta, quotes, clients, deps, city, shop, askCity, mapUi, navigate, fix, openClient, openBase,
   online = () => navigator.onLine, onNet = () => {}, now = Date.now}){
-  let day = null, items = [], sel = null, next = null, past = false, everyone = false, handle = null, gen = 0, view = null, full = false, lastToday = null;
+  let day = null, items = [], sel = null, next = null, past = false, everyone = false, handle = null, gen = 0, view = null, full = false, lastToday = null, aim = null;
   const on = () => $('s-map').classList.contains('on');
   const isToday = () => day === athensToday(now());
   const when = () => { const n = dayName(day, now()); return n === 'Σήμερα' || n === 'Αύριο' ? n : longDate(day, now()); };
@@ -81,7 +81,7 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
     $('mapList').querySelectorAll('li').forEach((li, k) => { li.classList.toggle('on', items[k] === i); li.querySelector('[data-row]').setAttribute('aria-current', String(items[k] === i)); });
     $('mapDots').querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', items[k] === i));
     const el = $('mapCards').children[items.indexOf(i)];
-    if(scroll && el){ $('mapCards').scrollTo({left: el.offsetLeft - $('mapCards').offsetLeft, behavior: near && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto'}); }
+    if(scroll && el){ aim = i; $('mapCards').scrollTo({left: el.offsetLeft - $('mapCards').offsetLeft, behavior: near && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto'}); }
     fit(); bar();
     if(near && i?.pinned && handle) handle.focus(i); else handle?.pick(i?.pinned ? i : null);
   }
@@ -93,12 +93,16 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
   $('mapBar').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if(b) act(b.dataset.act, sel); });
   $('mapCards').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if(b) act(b.dataset.act, items[+b.closest('[data-k]').dataset.k]); });
   $('mapCards').addEventListener('scroll', () => {
+    if(everyone) return;
     clearTimeout($('mapCards')._t);
     $('mapCards')._t = setTimeout(() => {
+      if(everyone || !items.length) return;
       const c = $('mapCards'), off = [...c.children].map(e => Math.abs(e.offsetLeft - c.children[0].offsetLeft - c.scrollLeft)), i = items[off.indexOf(Math.min(...off))];
+      if(aim){ if(i === aim) aim = null; return; }      // γυρίζει μόνη της προς τη δουλειά που πατήθηκε: οι ενδιάμεσες δεν μετράνε
       if(i && i !== sel) select(i, {scroll: false});
     }, 120);
   }, {passive: true});
+  for(const e of ['pointerdown', 'touchstart', 'wheel']) $('mapCards').addEventListener(e, () => { aim = null; }, {passive: true});
   $('mapList').addEventListener('click', e => {
     const li = e.target.closest('li'), i = items[+li?.dataset.k], b = e.target.closest('[data-act]');
     if(!i) return;

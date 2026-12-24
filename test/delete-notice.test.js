@@ -38,7 +38,7 @@ test('χωρίς sessionStorage (ιδιωτική λειτουργία, μπλο
 
 test('το «σβήσε τη συσκευή» δεν σβήνει το μήνυμα: είναι στο sessionStorage, όχι στο localStorage', () => {
   const ui = fs.readFileSync(new URL('../src/account-ui.js', import.meta.url), 'utf8');
-  assert.match(ui, /if\(wipe\)\{ keepNotice\('deleted'\); return location\.reload\(\); \}/);
+  assert.match(ui, /if\(wipe\)\{ keepNotice\('deleted'\); return reload\(\); \}/);
   assert.match(ui, /const notice = takeNotice\(\);[^\n]*\n\s*if\(locked\) openLogin\(\{status: notice\}\);/);
   assert.match(NOTICE, /^ergolav\./);
   const acc = fs.readFileSync(new URL('../src/account.js', import.meta.url), 'utf8');

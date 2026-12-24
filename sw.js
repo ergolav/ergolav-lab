@@ -9,7 +9,7 @@
 // - Νέα έκδοση: περιμένει μέχρι να πατήσει ο τεχνίτης «Ανανέωση» (μήνυμα 'skipWaiting' από το src/offline.js).
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '61c05989c79f';
+const VERSION = '0f23634e936e';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/ergolav-logo.jpg',
@@ -76,6 +76,7 @@ const FILES = [
   'src/offline.js',
   'src/parse.js',
   'src/pdf-parts.js',
+  'src/phone-back.js',
   'src/photo.js',
   'src/pilot-jobs-ui.js',
   'src/pilot-jobs.js',

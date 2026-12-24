@@ -45,6 +45,7 @@ import { syncClients, pendingCount as clientsPending, forgetClientSync } from '.
 import * as market from './market-prices.js';
 import { authGate, storedSession } from './account.js';
 import { registerSW, takeDraft } from './offline.js';
+import { mountPhoneBack } from './phone-back.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
 import { isTeam, flagsFor, pilotFor, playFor, introFor, visionFor } from './team.js';
@@ -84,6 +85,8 @@ playModule?.dropUnowned();      // αντιγραμμένη ή επαναφερ�
 playModule?.ownTab(storedSession()?.user?.id);      // άλλος λογαριασμός στην ίδια καρτέλα: τίποτα από τον προηγούμενο
 if(LIVE) try { sessionStorage.removeItem('ergolav.play.return'); } catch { /* τίποτα */ }
 let play = null, playHome = null;
+let reloading = false;        // η σελίδα ξαναφορτώνει ήδη: το «πίσω» του κινητού δεν αγγίζει το ιστορικό (src/phone-back.js)
+function reload(){ reloading = true; location.reload(); }
 // Ο λογαριασμός φορτώνει λίγο μετά τη σελίδα: περιμένουμε, αντί να πούμε «χωρίς σύνδεση».
 const PHOTOS = LIVE && (CONFIG.REQUEST_PHOTOS_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_PHOTOS_ENABLED === true);
 const live = LIVE ? playModule?.createLive({photos: PHOTOS, current: () => storedSession()?.user?.id, getDb: async () => {
@@ -1696,7 +1699,7 @@ const sends = PILOT ? sendsModule.mountSends({
   current: id => SHOWN?.id === id && !!getQuote(id),
   mark: markSent, play: PLAY
 }) : null;
-const account = authUi = mountAccount({show, cta, here: returnHere, home: () => toStart(), busy: () => mic.listening,
+const account = authUi = mountAccount({show, cta, reload, here: returnHere, home: () => toStart(), busy: () => mic.listening,
   needProfile: () => openProfile(null),
   // Η συσκευή περνά στον λογαριασμό που συνδέθηκε ΠΡΙΝ από τον έλεγχο των στοιχείων: αν τα τοπικά ήταν άλλου, σβήνονται.
   onLogin: () => { if(QUOTES_SYNC_ENABLED) ownDevice(account.userId?.()); viewerChanged('login'); offlineUi.iosHint(); syncAccount(); teamRecheck(); },
@@ -1718,7 +1721,7 @@ const account = authUi = mountAccount({show, cta, here: returnHere, home: () => 
 // /max/: άλλαξε ο λογαριασμός (σύνδεση, αποσύνδεση) και μαζί το αν είναι της ομάδας → ξαναφόρτωμα με τους σωστούς διακόπτες.
 function teamRecheck(){
   if(CONFIG.INTERNAL_BUILD !== true) return;
-  isTeam(storedSession()?.user?.email).then(t => { if(t !== TEAM || (INTRO && storedSession())) location.reload(); });
+  isTeam(storedSession()?.user?.email).then(t => { if(t !== TEAM || (INTRO && storedSession())) reload(); });
 }
 
 // ─── Κοινή συσκευή (εύρημα H4): κάθε λογαριασμός βλέπει μόνο τις δικές του προσφορές ───
@@ -1956,7 +1959,7 @@ syncBack(document.querySelector('.screen.on')?.id);
 
 // ─── Χωρίς σήμα (src/offline.js): service worker και νέα έκδοση μόνο με «Ανανέωση», που σώζει πρώτα το πρόχειρο ───
 // Πρόχειρο = κείμενο + πελάτης της προσφοράς που γράφεται. Αφού βγει PDF, η προσφορά είναι ήδη στο ιστορικό.
-registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () => leaveOk(), draft: () => {
+registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () => leaveOk() && (reloading = true), draft: () => {
   const cur = document.querySelector('.screen.on')?.id;
   if(authLocked || quoteNo != null || !['s-listen', 's-lines'].includes(cur)) return null;
   return {screen: cur, client: $('client').value, text: cur === 's-listen' ? transcript.textContent : lastText};
@@ -2012,8 +2015,29 @@ function leaveOk(){
   if(!atRisk()) return true;
   return leaving = confirm('Η προσφορά δεν αποθηκεύτηκε στο κινητό (γέμισε η μνήμη) και δεν έχει σταλεί. Αν συνεχίσεις, θα χαθεί. Συνέχεια;');
 }
-function fresh(){ if(leaveOk()) location.reload(); }
+function fresh(){ if(leaveOk()) reload(); }
 window.addEventListener('beforeunload', e => { if(atRisk() && !leaving){ e.preventDefault(); e.returnValue = ''; } });
+// ─── «Πίσω» του κινητού (src/phone-back.js): ό,τι κάνει το ‹, και πρώτα κλείνει ό,τι είναι ανοιχτό από πάνω ───
+// Με επιλογή ρόλου η πρώτη οθόνη είναι εκείνη: από την αρχική ή τη φόρμα στοιχείων, όπου δεν υπάρχει ‹, γυρίζει εκεί.
+const over = () => [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('.sheet.on') || ['signPad', 'mapFix', 'cityAsk'].map($).find(e => e && !e.hidden);
+const chooser = () => $('navBack').hidden && !authLocked && (play || roles);
+mountPhoneBack({
+  place(){
+    const s = document.querySelector('.screen.on'), o = over(), m = mapSection?.state;
+    return [s?.id, $('step').textContent, s?.querySelector('h1,h2')?.textContent, o && (o.id || o.className), m?.full, m?.everyone].join('|');
+  },
+  atTop(){
+    const id = document.querySelector('.screen.on')?.id;
+    return !over() && (['s-roles', 's-pchoice'].includes(id) || ($('navBack').hidden && !chooser()));
+  },
+  back(){
+    const o = over();
+    if(o?.matches('dialog')){ if(o.dispatchEvent(new Event('cancel', {cancelable: true}))) o.close(); }
+    else if(o?.matches('.sheet')) $('veil').click();
+    else return !o && chooser() ? chooser().choose() : goBack();
+  },
+  leaving: () => reloading
+});
 // Συνδεδεμένος από πριν (πριν υπάρξει η οδηγία): μία φορά και σε αυτόν, στο Safari του iPhone.
 if(!authLocked && account.enabled && authGate().required) offlineUi.iosHint();
 // Αιτήματα με τη βάση: στο άνοιγμα, όταν η σελίδα ξαναγίνεται ορατή, και κάθε 10″ όσο είναι ανοιχτή η σχετική οθόνη.

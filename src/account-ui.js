@@ -51,10 +51,10 @@ const NET_ACCOUNT = ['acctPwOpen', 'acctPwSave', 'acctEmOpen', 'acctEmSend', 'ac
  * busy(): αν τώρα δεν επιτρέπεται να φύγει από την οθόνη (π.χ. ακούει το μικρόφωνο).
  * home(): η αρχική οθόνη. onProfileChange(): ήρθαν στη συσκευή στοιχεία από τον λογαριασμό.
  * needProfile(): η υποχρεωτική φόρμα «Τα στοιχεία σου» (λογαριασμός ποτέ χωρίς όνομα επιχείρησης).
- * onLockChange(locked): η εφαρμογή κλειδώνει/ξεκλειδώνει τις οθόνες της.
+ * onLockChange(locked): η εφαρμογή κλειδώνει/ξεκλειδώνει τις οθόνες της. reload(): ξαναφορτώνει τη σελίδα.
  */
 export function mountAccount({show, cta, here, home = () => {}, busy = () => false, onProfileChange = () => {},
-  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => {}, quotes = null, account = createAccount()}){
+  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => {}, reload = () => location.reload(), quotes = null, account = createAccount()}){
   if(!account.enabled) return {enabled: false, locked: () => false, canBack: () => true, back: () => false, profileSaved: async () => ({error: ''}),
     db: async () => null, userId: () => null, refreshProfile: async () => ({action: 'none'})};
 
@@ -583,7 +583,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     if(r.error){ reauthDone = false; return msg('acctError', r.error); }
     reauthDone = false;
     // Η συσκευή άδειασε: η εφαρμογή ξεκινά από την αρχή (σύνδεση), και εκεί φαίνεται ότι η διαγραφή έγινε.
-    if(wipe){ keepNotice('deleted'); return location.reload(); }
+    if(wipe){ keepNotice('deleted'); return reload(); }
     signedOut('Ο λογαριασμός διαγράφηκε. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
   };
 

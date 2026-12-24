@@ -40,27 +40,47 @@
 | 9 | `20261126000000_product_catalog_prices` | Επαληθευμένες τιμές καταλόγου ανά προμηθευτή | `product-catalog-prices-rls.sql` | ✓ | ✓ | PR #40–#43 |
 | 10 | `20261127000000_product_catalog_prices_report_read` | Ανάγνωση των προηγούμενων τιμών από την εβδομαδιαία εργασία | `product-catalog-prices-rls.sql` | ✓ | ✓ | Μετά την 9 |
 | 11 | `20261201000000_definer_grants` | SECURITY DEFINER: `handle_new_user` χωρίς εκτέλεση από το API· `has_password`, `bump_missing_item` μόνο authenticated· σχόλια στους πίνακες μόνο για service_role | `definer-grants.sql` | ✓ | ✓ | Security Advisor 1/12. Dev και prod 1/12: DEFINER GRANTS OK· έφυγαν οι 2 προειδοποιήσεις του `handle_new_user`, μένουν μόνο «authenticated can execute» για `has_password` και `bump_missing_item` (σκόπιμα) |
-| 12 | `20261203000000_user_settings` | Ρυθμίσεις και μνήμη του τεχνίτη στον λογαριασμό (ΦΠΑ, μνήμη τιμών, εκδοχές αναλύσεων, κανόνες ύφους, ανάλυση ανά προσφορά) | `settings-rls.sql` | ✓ | ✗ | Συγχρονισμός σε όλες τις συσκευές (`docs/sync-audit.md`). Dev 24/12: SETTINGS RLS OK. Αναίρεση: `supabase/rollback/20261203000000_user_settings.sql` |
-| 13 | `20261218000000_clients` | Καρτέλα πελάτη: πίνακας `clients` (μόνο του τεχνικού, RLS), `quotes.client_id` χωρίς σύνδεση με πελάτη άλλου, καθάρισμα σβησμένων σε 30 μέρες | `clients-rls.sql` | ✓ | ✗ | `CLIENTS_ENABLED` μένει false. Ο συγχρονισμός πελατών θέλει και `QUOTES_SYNC_ENABLED`. Dev 24/12: CLIENTS RLS OK. Αναίρεση: `supabase/rollback/20261218000000_clients.sql` |
-| 14 | `20261218000001_quote_signatures` | Υπογραφή πελάτη: στήλες `signature_png`, `signed_name`, `signed_at`, `signed_hash` στο `quotes` (ίδιο RLS: μόνο ο τεχνικός), όλα μαζί ή κανένα, μόνο PNG ≤ 40.000 χαρακτήρες, καμία σε σβησμένη | `signatures-rls.sql` | ✓ | ✗ | `SIGNATURE_ENABLED` μένει false. Ο συγχρονισμός της υπογραφής θέλει και `QUOTES_SYNC_ENABLED`. Dev 24/12: SIGNATURES RLS OK. Αναίρεση: `supabase/rollback/20261218000001_quote_signatures.sql` |
+| 12 | `20261203000000_user_settings` | Ρυθμίσεις και μνήμη του τεχνίτη στον λογαριασμό (ΦΠΑ, μνήμη τιμών, εκδοχές αναλύσεων, κανόνες ύφους, ανάλυση ανά προσφορά) | `settings-rls.sql` | ✓ | ✓ | Συγχρονισμός σε όλες τις συσκευές (`docs/sync-audit.md`). Dev 24/12, prod 25/12: SETTINGS RLS OK. Αναίρεση: `supabase/rollback/20261203000000_user_settings.sql` |
+| 13 | `20261218000000_clients` | Καρτέλα πελάτη: πίνακας `clients` (μόνο του τεχνικού, RLS), `quotes.client_id` χωρίς σύνδεση με πελάτη άλλου, καθάρισμα σβησμένων σε 30 μέρες | `clients-rls.sql` | ✓ | ✓ | `CLIENTS_ENABLED` μένει false. Ο συγχρονισμός πελατών θέλει και `QUOTES_SYNC_ENABLED`. Dev 24/12, prod 25/12: CLIENTS RLS OK. Αναίρεση: `supabase/rollback/20261218000000_clients.sql` |
+| 14 | `20261218000001_quote_signatures` | Υπογραφή πελάτη: στήλες `signature_png`, `signed_name`, `signed_at`, `signed_hash` στο `quotes` (ίδιο RLS: μόνο ο τεχνικός), όλα μαζί ή κανένα, μόνο PNG ≤ 40.000 χαρακτήρες, καμία σε σβησμένη | `signatures-rls.sql` | ✓ | ✓ | `SIGNATURE_ENABLED` μένει false. Ο συγχρονισμός της υπογραφής θέλει και `QUOTES_SYNC_ENABLED`. Dev 24/12, prod 25/12: SIGNATURES RLS OK. Αναίρεση: `supabase/rollback/20261218000001_quote_signatures.sql` |
 | 15 | `20261218000002_market_prices` | «Τι χρεώνουν οι άλλοι»: `market_price_prefs` (μόνο του τεχνικού, RLS) και `market_price_ranges()` (SECURITY DEFINER, μόνο εύρος με ≥ 5 τεχνικούς) | `market-prices.sql` | ✓ | ✗ | `MARKET_PRICES_ENABLED` μένει false μέχρι νομικό έλεγχο και «ναι» του Άγγελου. Θέλει `QUOTES_SYNC_ENABLED`. Dev 24/12: MARKET PRICES OK. Αναίρεση: `supabase/rollback/20261218000002_market_prices.sql` |
-| 16 | `20261219000000_client_locations` | Τοποθεσίες πελατών: `client_locations` (μόνο του τεχνικού και σε δικό του πελάτη, RLS), `quotes.location_id`, οι υπάρχουσες διευθύνσεις → τοποθεσίες «χωρίς θέση»· `geocode_cache`/`geocode_usage` μόνο για την Edge Function | `locations-rls.sql` | ✓ | ✗ | **Θέλει πρώτα τη 13** (`clients`): μόνη της σταματά με `relation "public.clients" does not exist`. Στο prod: 13 → 16, κάθε αρχείο ολόκληρο. `MAP_ENABLED` μόνο στο /max/. Θέλει και την Edge Function `geocode` με το secret `GEOAPIFY_API_KEY`. Dev 24/12: LOCATIONS RLS OK. Αναίρεση: `supabase/rollback/20261219000000_client_locations.sql` |
+| 16 | `20261219000000_client_locations` | Τοποθεσίες πελατών: `client_locations` (μόνο του τεχνικού και σε δικό του πελάτη, RLS), `quotes.location_id`, οι υπάρχουσες διευθύνσεις → τοποθεσίες «χωρίς θέση»· `geocode_cache`/`geocode_usage` μόνο για την Edge Function | `locations-rls.sql` | ✓ | ✓ | **Θέλει πρώτα τη 13** (`clients`): μόνη της σταματά με `relation "public.clients" does not exist`. Σε νέο project: 13 → 16, κάθε αρχείο ολόκληρο. `MAP_ENABLED` μόνο στο /max/. Θέλει και την Edge Function `geocode` με το secret `GEOAPIFY_API_KEY`. Dev 24/12, prod 25/12: LOCATIONS RLS OK. Αναίρεση: `supabase/rollback/20261219000000_client_locations.sql` |
 | 17 | `20261223000000_job_requests` | Αιτήματα πελατών προς τεχνικούς: `job_requests`, `job_request_contacts` (όνομα και τηλέφωνο: μόνο ο πελάτης και ο τεχνικός που διάλεξε), `job_replies`, `job_quotes`, `job_testers` (ποιοι συμμετέχουν στη δοκιμή). Αλλαγές μόνο από συναρτήσεις | `job-requests-rls.sql` | ✓ | ✓ | Dev και prod 23/12: JOB REQUESTS RLS OK. `REQUESTS_ENABLED` μόνο για την ομάδα στο `/max/?preview=play`. Δεν εξαρτάται από τις 12–16. Το test τρέχει μόνο πριν μπουν αιτήματα. Αναίρεση: `supabase/rollback/20261223000000_job_requests.sql` |
 | 18 | `20261224000000_job_photos` | Φωτογραφίες στα αιτήματα: `job_request_photos` (έως 4, ≤ 300 KB, μόνο JPEG χωρίς Exif). Ανοιχτό αίτημα: όποιος το βλέπει. Μετά την επιλογή: μόνο ο πελάτης και ο τεχνικός που διάλεξε. Σβήνονται με το κλείσιμο ή τη λήξη | `job-photos-rls.sql` | ✓ | ✓ | Μετά την 17. Dev και prod: JOB PHOTOS RLS OK. `REQUEST_PHOTOS_ENABLED` μόνο για την ομάδα. Αναίρεση: `supabase/rollback/20261224000000_job_photos.sql` |
 | 19 | `20261225000000_job_push` | Ειδοποιήσεις στο κινητό για νέα αιτήματα: `job_push_devices` (ποιες συσκευές είπαν «ναι» και για ποιες ειδικότητες), `job_push_log` (ποιο αίτημα έφυγε, για να μη χτυπήσει δεύτερη φορά). Τους δύο πίνακες τους διαβάζει μόνο η Edge Function `job-push` | `job-push-rls.sql` | ✓ | ✓ | Μετά την 18. Δεν εξαρτάται από τις 12–16. Dev 24/12 και prod 25/12: JOB PUSH RLS OK. Τα βήματα με τη σειρά: `docs/push.md`. `REQUEST_PUSH_ENABLED` μόνο για την ομάδα. Αναίρεση: `supabase/rollback/20261225000000_job_push.sql` |
 
 ## Έλεγχος 25/12/2026 (prod)
 
-Πηγή SQL: commit `d619890`. Μόνο η 19: `JOB PUSH RLS OK`, `DEFINER GRANTS OK`, **prod: 13 true** (πριν: 12). Λείπουν οι 8 και 12–16.
+### Η 19 (ειδοποιήσεις)
+
+Πηγή SQL: commit `d619890`. `JOB PUSH RLS OK`, `DEFINER GRANTS OK`, **prod: 13 true** (πριν: 12).
 
 - Πριν: η ομάδα επιβεβαίωσε το αντίγραφο ασφαλείας, και έγινε πρόβα σε τοπική βάση με τις ίδιες 12 migrations.
 - Πριν και μετά ίδια: πλήθος χρηστών, αιτημάτων και απαντήσεων, οι παλιές συναρτήσεις, οι παλιοί πίνακες και τα policies.
 - Μαζί μπήκαν το `PUSH_KEY` και οι functions `job-push` και `delete-account` (`docs/push.md`, βήματα 1–5). Η `delete-account` ήταν της 7/12.
 
+### Οι 12, 13, 14 και 16 (ρυθμίσεις, πελάτες, υπογραφές, τοποθεσίες)
+
+Πηγή SQL: commit `c6352ad`, μία τη φορά, καθεμία με το test της: `SETTINGS RLS OK`, `CLIENTS RLS OK`, `SIGNATURES RLS OK`,
+`LOCATIONS RLS OK`. Στο τέλος `DEFINER GRANTS OK` και **prod: 17 true**. Λείπουν η 8 (`tech_prices`) και η 15
+(`market_prices`, περιμένει τον νομικό έλεγχο).
+
+- Πριν: πρόβα σε τοπική βάση με τις ίδιες 13 migrations, μαζί με την αναίρεση. Οι νυχτερινές εργασίες με απομίμηση του `pg_cron`.
+- Πριν και μετά ίδια: ό,τι υπήρχε ήδη (πίνακες, συναρτήσεις, policies, triggers, checks, indexes) και το πλήθος χρηστών,
+  προσφορών, αιτημάτων και απαντήσεων.
+- Για τους χρήστες δεν αλλάζει τίποτα: το `QUOTES_SYNC_ENABLED` μένει **false** και στο `/app/` και στο `/max/`, οπότε η
+  εφαρμογή δεν γράφει στους νέους πίνακες. Είναι άδειοι.
+- Από έξω, χωρίς σύνδεση: `permission denied` στους 5 νέους πίνακες, στις νέες στήλες του `quotes` και στις 5 νέες συναρτήσεις.
+- Το `pg_cron` καθαρίζει πλέον κάθε νύχτα και τα `ergolav-purge-deleted-clients` (03:27 UTC), `ergolav-purge-deleted-locations`
+  (03:33) και `ergolav-purge-geocode-cache` (03:41). Τα δύο παλιά έμειναν ίδια: `ergolav-purge-deleted-quotes` (03:23) και
+  `ergolav-purge-job-requests` (03:47).
+- Δεν έγιναν: η Edge Function `geocode` και το `GEOAPIFY_API_KEY` (`docs/geocode-activation.md`, βήματα 30–33).
+- Αναίρεση, αν χρειαστεί: 16 → 14 → 13 → 12. Στο prod δεν έτρεξε.
+
 ## Έλεγχος 24/12/2026 (dev)
 
 Πηγή SQL: commit `9316d64`. Στο dev εφαρμόστηκαν οι 12–16, καθεμία με το test της, και μετά `DEFINER GRANTS OK`.
-Το `migration-status.sql` έδωσε **dev: 18 true**. Το prod δεν άλλαξε: οι 12–16 μένουν ✗ μέχρι το «ναι» του Άγγελου.
+Το `migration-status.sql` έδωσε **dev: 18 true**. Το prod δεν άλλαξε εκείνη τη μέρα.
 
 - Το `locations-rls.sql` είχε εντολές μόνο για το `psql` (`\set`, `\ir`) και δεν έτρεχε στο SQL Editor. Στο dev έτρεξε με τη
   migration γραμμένη μέσα του. Τώρα το αρχείο τρέχει όπως είναι και στα δύο.

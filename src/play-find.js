@@ -3,7 +3,7 @@
 // Με live (REQUESTS_ENABLED): το αίτημα φεύγει στη βάση, και οι απαντήσεις έρχονται από άλλες συσκευές.
 import { esc } from './html.js';
 import { shrink, src, photoStrip, loadPhotos, tapPhoto, saveUpload, readUpload, dropUpload } from './play-photos.js';
-import { keepRequest, readRequest, setPicked, acceptQuote, clearRequest, onRequest, jobError, saveDraft, readDraft, dropDraft } from './play-request.js';
+import { keepRequest, readRequest, setPicked, acceptQuote, clearRequest, onRequest, jobError, JOB_MSG, saveDraft, readDraft, dropDraft, ago, priceText, publicPart } from './play-request.js';
 
 export const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 // [όνομα, εικονίδιο, συχνές δουλειές]
@@ -29,7 +29,7 @@ const BUDGET = ['Δεν ξέρω', 'Έως 100 €', '100–300 €', '300–1.0
 const OFFERS = ['Έως 3 προσφορές', 'Έως 5 προσφορές', 'Τον πρώτο διαθέσιμο'];
 const CONTACT = ['Τηλέφωνο', 'Viber', 'WhatsApp'];
 const TITLES = ['Τι τεχνικό ψάχνεις;', 'Τι πρέπει να γίνει;', 'Πού και πότε;', 'Πώς τον θέλεις;', 'Πώς σε βρίσκει;', 'Έλεγξε το αίτημα'];
-const MAX_PHOTOS = 4;
+const MAX_PHOTOS = 4, MAX_OPEN = 3;      // MAX_OPEN: το ίδιο όριο έχει η βάση (job_limit_open)
 
 export const blank = () => ({trade: '', jobs: [], text: '', area: '', place: '', floor: '', when: '', hours: [], want: [], budget: '', offers: '', name: '', phone: '', contact: 'Τηλέφωνο', ok: false});
 
@@ -47,6 +47,22 @@ export function missing(step, d){
 export const hasPhone = (...texts) => texts.some(t => /(?:\d[\s.\-/()]*){10}/.test(String(t || '')));
 export const NO_PHONE = 'Μη γράφεις τηλέφωνο εδώ. Το βάζεις στο τέλος και το βλέπει μόνο όποιος διαλέξεις.';
 
+/** Ποιο πεδίο εννοεί το missing: εκεί πάει η εστίαση. */
+const spot = (step, d) => step === 2 ? !d.area.trim() ? '#fd-area' : !d.place ? '[data-key=place]' : '[data-key=when]' :
+  step === 4 ? !d.name.trim() ? '#fd-name' : d.phone.replace(/\D/g, '').length < 10 ? '#fd-phone' : '[data-ok]' : '';
+
+/** Ξαναζωγραφίζει χωρίς να χάνεται η θέση όποιου δουλεύει με πληκτρολόγιο ή αναγνώστη οθόνης: το ίδιο κουμπί ξαναπαίρνει την
+ *  εστίαση. Αν δεν υπάρχει πια, την παίρνει ο τίτλος. */
+export function repaint(root, html){
+  const a = document.activeElement, had = a && a !== root && root.contains(a);
+  const key = !had ? '' : a.id ? '#' + CSS.escape(a.id) : a.getAttributeNames().filter(n => n.startsWith('data-')).map(n => `[${n}="${CSS.escape(a.getAttribute(n))}"]`).join('');
+  root.innerHTML = html;
+  if(!had) return;
+  const same = key && root.querySelector(key);
+  if(same) same.focus({preventScroll: true});
+  if(!same || document.activeElement !== same) root.querySelector('h1')?.focus({preventScroll: true});      // έφυγε ή κλείδωσε όσο στέλνεται
+}
+
 /** Οι γραμμές της σύνοψης: [βήμα, τίτλος, κείμενο]. */
 export function summary(d, photos = 0, unsent = false){
   const j = (...x) => x.flat().filter(Boolean).join(' · ');
@@ -63,6 +79,8 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   let d = blank(), step = 0, photos = [], done = !live && !!readRequest();
   // live: ποιο αίτημα δείχνει, τι στέλνεται τώρα, μήνυμα, «σίγουρα;», το id της τωρινής φόρμας και όσα δοκιμάστηκαν χωρίς απάντηση.
   let sel = null, busy = '', note = '', sure = '', id = null, sentAs = '', tried = [];
+  // edit: πάτησε «Άλλαξε» στη σύνοψη, άρα γυρίζει εκεί. again: η αποστολή απέτυχε, άρα «Δοκίμασε ξανά».
+  let edit = false, again = false;
   // Με REQUEST_PHOTOS_ENABLED οι φωτογραφίες φεύγουν: photos = έτοιμες εικόνες (base64), up = όσες ανεβαίνουν τώρα.
   const ph = !!live?.photos;
   const refused = new Set();      // αιτήματα με φωτογραφία που δεν δέχτηκε η βάση
@@ -73,7 +91,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   const chips = (key, list, many = false) => `<div class="fd-chips" role="group">${list.map(v =>
     `<button type="button" class="fd-chip" data-key="${key}" data-many="${many ? 1 : ''}" data-v="${esc(v)}" aria-pressed="${many ? d[key].includes(v) : d[key] === v}">${esc(v)}</button>`).join('')}</div>`;
   const q = (label, body, opt = false) => `<fieldset class="fd-q"><legend>${label}${opt ? ' <small>(προαιρετικό)</small>' : ''}</legend>${body}</fieldset>`;
-  const input = (key, label, extra = '') => `<div class="field"><label for="fd-${key}">${label}</label><input id="fd-${key}" data-in="${key}" value="${esc(d[key])}" autocomplete="off" ${extra}></div>`;
+  const input = (key, label, extra = '', fill = 'off') => `<div class="field"><label for="fd-${key}">${label}</label><input id="fd-${key}" data-in="${key}" value="${esc(d[key])}" autocomplete="${fill}" enterkeyhint="${key === 'name' ? 'next' : 'done'}" ${extra}></div>`;
   const trade = () => TRADES.find(t => t[0] === d.trade);
 
   const box = () => `${photos.map((p, i) => `<div><img src="${pic(p)}" alt="Φωτογραφία ${i + 1}"><button type="button" data-del="${i}" aria-label="Αφαίρεση φωτογραφίας ${i + 1}">×</button></div>`).join('')}
@@ -89,17 +107,17 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       q('Πότε τον χρειάζεσαι;', chips('when', WHEN)) + q('Ποιες ώρες μπορείς;', chips('hours', HOURS, true), true),
     () => q('Τι μετράει για σένα;', chips('want', WANT, true), true) + q('Τι θέλεις να ξοδέψεις περίπου;', chips('budget', BUDGET), true) +
       q('Πόσες απαντήσεις θέλεις;', chips('offers', OFFERS), true),
-    () => input('name', 'Όνομα', 'maxlength="80"') + input('phone', 'Τηλέφωνο', 'type="tel" inputmode="tel" maxlength="30"') +
+    () => input('name', 'Όνομα', 'maxlength="80"', 'name') + input('phone', 'Τηλέφωνο', 'type="tel" inputmode="tel" maxlength="30"', 'tel') +
       q('Πώς προτιμάς να σε βρει;', chips('contact', CONTACT)) +
       `<label class="play-check"><input type="checkbox" data-ok ${d.ok ? 'checked' : ''}><span>Συμφωνώ να δουν το αίτημά μου${ph && photos.length ? ' και τις φωτογραφίες μου' : ''} τεχνικοί της περιοχής. Το τηλέφωνό μου το βλέπει μόνο όποιος διαλέξω.</span></label>`,
-    () => `<dl class="fd-sum">${summary(d, photos.length, !!live && !ph).map(([s, t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd><button type="button" class="linkbtn" data-go="${s}" aria-label="Άλλαξε: ${t}">Άλλαξε</button></div>`).join('')}</dl>
+    () => `<dl class="fd-sum">${summary(d, photos.length, !!live && !ph).map(([s, t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd><dd class="fd-edit"><button type="button" class="linkbtn" data-go="${s}" aria-label="Άλλαξε: ${t}">Άλλαξε</button></dd></div>`).join('')}</dl>
       ${photos.length ? `<div class="fd-photos">${photos.map((p, i) => `<div><img src="${pic(p)}" alt="Φωτογραφία ${i + 1}"></div>`).join('')}</div>` : ''}`
   ];
   // Παραδείγματα απαντήσεων, για να φαίνεται η σύγκριση.
   const EXAMPLES = [['ex1', 'Τεχνικός Α', 'Αύριο το πρωί', '70–90', 'Έρχομαι πρώτα να το δω, χωρίς χρέωση.'], ['ex2', 'Τεχνικός Β', 'Σήμερα το βράδυ', '110', 'Έχω τα υλικά μαζί μου.']];
-  const person = (r, name, when, price, note, extra = '', tag = '') => `<article class="fd-card">${tag ? `<small class="fd-tag">${tag}</small>` : ''}
-    <div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === r.trade)?.[1] || '')}</span><div><b>${esc(name)}</b><p>${esc(r.trade)}</p></div></div>
-    <dl class="fd-offer"><div><dt>Μπορεί</dt><dd>${esc(when)}</dd></div>${price ? `<div><dt>Τιμή περίπου</dt><dd>${esc(price)} €</dd></div>` : ''}</dl>${note ? `<p class="pj-text">${esc(note)}</p>` : ''}${extra}</article>`;
+  const person = (r, name, when, price, note, extra = '', tag = '', at = '') => `<article class="fd-card">${tag ? `<small class="fd-tag">${tag}</small>` : ''}
+    <div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === r.trade)?.[1] || '')}</span><div><b>${esc(name)}</b><p>${esc(r.trade)}${at ? ` · <span data-ago="${esc(at)}">${ago(at)}</span>` : ''}</p></div></div>
+    <dl class="fd-offer"><div><dt>Μπορεί</dt><dd>${esc(when)}</dd></div>${priceText(price) ? `<div><dt>Τιμή περίπου</dt><dd>${esc(priceText(price))}</dd></div>` : ''}</dl>${note ? `<p class="pj-text">${esc(note)}</p>` : ''}${extra}</article>`;
   const track = at => `<ol class="fd-track">${['Στάλθηκε', 'Απάντησαν', 'Διάλεξες', 'Προσφορά', 'Κλείστηκε'].map((t, i) => `<li${i <= at ? ' class="on"' : ''}${i === at ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`;
   const quoteCard = (q, end) => `<article class="fd-card"><div class="fd-total"><span>Σύνολο με ΦΠΑ</span><b>${eur(q.total)}</b></div>
         <dl class="fd-offer">${q.rows.map(x => `<div><dt>${esc(x.name)}</dt><dd>${x.mat > 0 ? eur(x.mat) : 'στην εργασία'}</dd></div>`).join('')}<div><dt>Εργασία</dt><dd>${eur(q.lab ?? 0)}</dd></div></dl>
@@ -123,7 +141,9 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   }
 
   // ── Με τη βάση ──
-  const cur = () => live.mine().find(r => r.id === sel) || live.mine()[0];
+  const isOpen = r => r.status === 'open' && !r.expired, waits = r => (r.quote && r.status !== 'won') || (isOpen(r) && r.replies.length > 0);
+  // Χωρίς επιλογή, πρώτα όποιο περιμένει τον πελάτη: προσφορά για αποδοχή, μετά απαντήσεις, μετά το πιο νέο.
+  const cur = () => { const all = live.mine(); return all.find(r => r.id === sel) || all.find(r => r.quote && r.status !== 'won') || all.find(waits) || all[0]; };
   // Ποιο ποσό έχει ήδη δει, ανά προσφορά: στην καρτέλα, ώστε να το θυμάται και μετά από ξαναφόρτωμα. Μόνο κωδικοί και ποσά.
   const SEEN = 'ergolav.play.quotes';
   const seenAll = () => { try { return JSON.parse(sessionStorage.getItem(SEEN)) || {}; } catch { return {}; } };
@@ -149,15 +169,15 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     if(hold) setTimeout(() => { if(done && !busy && root.classList.contains('on')) render(false); }, 2100);
     const changed = fresh?.since ? `<p class="fd-hint" role="status">Ο τεχνικός άλλαξε την προσφορά. ${fresh.before === q.total ? 'Το σύνολο είναι ίδιο. Δες τις γραμμές.' : `Πριν ήταν ${eur(fresh.before)}, τώρα είναι ${eur(q.total)}.`}</p>` : '';
     const b = (kind, attr, text) => `<button type="button" class="${kind}" ${attr} ${busy ? 'disabled' : ''}>${text}</button>`;
-    const body = dead ? '<div class="card"><b>Το αίτημα έληξε</b><p>Μένει ανοιχτό 14 μέρες. Κάνε νέο αν ψάχνεις ακόμα τεχνικό.</p></div>' :
+    const body = dead ? '<div class="card"><b>Το αίτημα έληξε</b><p>Μένει ανοιχτό 14 μέρες. Αν ψάχνεις ακόμα τεχνικό, στείλ’ το ξανά: είναι έτοιμο, το ελέγχεις και φεύγει.</p><button type="button" class="primary" data-again>Στείλ’ το ξανά</button></div>' :
       !chosen ? `<h2 class="play-h2">Απαντήσεις (${r.replies.length})</h2>
-        ${r.replies.map(y => person(r, y.name, y.when, y.price, y.note, b('primary', `data-choose="${esc(y.id)}"`, busy === y.id ? 'Περίμενε…' : 'Διαλέγω αυτόν'))).join('') ||
-          '<div class="card"><b>Δεν έχει απαντήσει κανείς ακόμα</b><p>Μόλις απαντήσει τεχνικός, θα τον δεις εδώ.</p></div>'}` :
+        ${r.replies.map(y => person(r, y.name, y.when, y.price, y.note, b('primary', `data-choose="${esc(y.id)}"`, busy === y.id ? 'Περίμενε…' : 'Διαλέγω αυτόν'), '', y.at)).join('') ||
+          '<div class="card"><b>Δεν έχει απαντήσει κανείς ακόμα</b><p>Μόλις απαντήσει τεχνικός, θα τον δεις εδώ. Το αίτημα μένει ανοιχτό 14 μέρες.</p></div>'}` :
       `<h2 class="play-h2">${won ? 'Κλείσατε τη δουλειά' : q ? 'Η προσφορά του' : 'Διάλεξες'}</h2>
       ${q ? quoteCard(q, won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός το βλέπει στις προσφορές του.</strong>' : changed + b('primary', `data-yes="${+q.version}" ${hold ? 'disabled' : ''}`, busy === 'yes' ? 'Περίμενε…' : 'Αποδέχομαι την προσφορά')) : ''}
       ${person(r, chosen.name, chosen.when, chosen.price, chosen.note, q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>')}`;
     const pickOne = live.mine().length > 1 ? `<div class="fd-chips pj-filter" role="group" aria-label="Τα αιτήματά σου">${live.mine().map(x =>
-      `<button type="button" class="fd-chip" data-sel="${esc(x.id)}" aria-pressed="${x === r}">${esc([x.jobs[0] || x.trade, x.area].join(', '))}</button>`).join('')}</div>` : '';
+      `<button type="button" class="fd-chip" data-sel="${esc(x.id)}" aria-pressed="${x === r}">${esc([x.jobs[0] || x.trade, x.area].join(', '))}${x.quote && x.status !== 'won' ? ' · προσφορά' : isOpen(x) && x.replies.length ? ` (${x.replies.length})` : ''}</button>`).join('')}</div>` : '';
     return `<h1 tabindex="-1">Το αίτημά σου</h1>${pickOne}<p class="lede">${esc([r.jobs[0] || r.trade, r.area, r.when].join(' · '))}</p>${track(at)}${old}${ph ? uploadLine(r) + photoStrip(live, r) : ''}
       ${note ? `<div class="fd-next"><p role="alert">${esc(note)}</p></div>` : ''}${body}
       ${sure === r.id ? `<div class="card"><b>Να κλείσει το αίτημα;</b><p>Δεν θα δέχεται πια απαντήσεις. ${ph && r.photos?.length ? 'Το τηλέφωνό σου και οι φωτογραφίες σβήνονται.' : 'Το τηλέφωνό σου σβήνεται.'}</p>${b('primary', 'data-end', busy === 'close' ? 'Περίμενε…' : 'Ναι, κλείσ’ το')}<button type="button" class="ghost wide" data-keep>Όχι, κράτα το</button></div>` : ''}
@@ -223,6 +243,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     const mine = id;
     // Μετά τη διόρθωση κλείνει ό,τι μπορεί να είχε φτάσει νωρίτερα. Αν πιάνει τη θέση του στο όριο των 3, κλείνει πρώτα εκείνο.
     const clear = async () => { for(const x of tried) await live.close(x); };
+    again = true;      // σβήνει στην επιτυχία (reset) και σε κάθε αλλαγή (go)
     if(!await doing('send', async () => {
       try { await live.create(mine, d); }
       catch(e) { if(e?.message !== 'job_limit_open' || !tried.length) throw e; await clear(); await live.create(mine, d); }
@@ -231,52 +252,89 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     const shots = ph ? photos : [];
     reset(); sel = mine; done = true; startUpload(mine, shots); render();
   }
-  const reset = () => { drop(); dropDraft(); d = blank(); step = 0; id = null; sentAs = ''; tried = []; note = ''; sure = ''; };
+  const reset = () => { drop(); dropDraft(); d = blank(); step = 0; id = null; sentAs = ''; tried = []; note = ''; sure = ''; edit = again = false; };
+  /** Έληξε: η ίδια φόρμα, συμπληρωμένη. Λείπει μόνο η συγκατάθεση, που δίνεται κάθε φορά, και οι φωτογραφίες. Μόλις φύγει το νέο, το παλιό κλείνει (tried). */
+  function sendAgain(r){
+    reset();
+    d = {...blank(), ...Object.fromEntries(Object.entries(publicPart(r)).filter(([, v]) => v)), ...(r.contact && {name: r.contact.name || '', phone: r.contact.phone || '', contact: r.contact.contact || 'Τηλέφωνο'})};
+    tried = [r.id]; done = false; sel = null; edit = true;
+    go(4);
+    if(ph && r.photos?.length) alertBox().textContent = 'Οι φωτογραφίες δεν μεταφέρονται. Τις προσθέτεις από τη σύνοψη, στο «Δουλειά».';
+  }
 
   function render(focus = true){
-    if(done) root.innerHTML = live ? liveView() : doneView();
-    else root.innerHTML = `<div class="fd-top"><div class="fd-bar" role="progressbar" aria-label="Βήμα" aria-valuemin="1" aria-valuemax="${TITLES.length}" aria-valuenow="${step + 1}"><i style="width:${(step + 1) / TITLES.length * 100}%"></i></div><small>Βήμα ${step + 1} από ${TITLES.length}</small></div>
+    repaint(root, done ? live ? liveView() : doneView() : `<div class="fd-top"><div class="fd-bar" role="progressbar" aria-label="Βήμα" aria-valuemin="1" aria-valuemax="${TITLES.length}" aria-valuenow="${step + 1}"><i style="width:${(step + 1) / TITLES.length * 100}%"></i></div><small>Βήμα ${step + 1} από ${TITLES.length}</small></div>
       <h1 tabindex="-1">${TITLES[step]}</h1><div class="fd-body">${views[step]()}</div>
-      <div class="fd-next"><p role="alert">${esc(note)}</p>${step ? `<button type="button" class="primary" data-next ${busy ? 'disabled' : ''}>${busy ? 'Στέλνεται…' : step === 5 ? note ? 'Δοκίμασε ξανά' : 'Στείλε το αίτημα' : step === 4 ? 'Δες τη σύνοψη' : 'Συνέχεια'}</button>` : ''}</div>`;
+      <div class="fd-next"><p role="alert">${esc(note)}</p>${step ? `<button type="button" class="primary" data-next ${busy ? 'disabled' : ''}>${busy ? 'Στέλνεται…' : step === 5 ? again ? 'Δοκίμασε ξανά' : 'Στείλε το αίτημα' : step === 4 || edit ? 'Δες τη σύνοψη' : 'Συνέχεια'}</button>` : ''}</div>`);
     if(!live) root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν στέλνεται τίποτα. Το αίτημα μένει μόνο σε αυτή την καρτέλα.</p>');
     if(focus){ window.scrollTo({top: 0}); root.querySelector('h1').focus({preventScroll: true}); }
     if(ph && done) loadPhotos(live, root);
   }
-  const go = n => { step = n; note = ''; render(); };
+  const alertBox = () => root.querySelector('[role=alert]');
+  const go = n => { step = n; note = ''; again = false; if(n === 5) edit = false; render(); };
+  /** Τι δεν αφήνει το βήμα να προχωρήσει: [μήνυμα, πεδίο] ή null. */
+  function problem(n){
+    const m = missing(n, d);
+    if(m) return [m, spot(n, d)];
+    if(live && n === 1 && hasPhone(d.text)) return [NO_PHONE, '#fd-text'];
+    return live && n === 2 && hasPhone(d.area, d.floor) ? [NO_PHONE, hasPhone(d.area) ? '#fd-area' : '#fd-floor'] : null;
+  }
+  /** Λέει τι λείπει και πάει εκεί. */
+  function point([text, field]){
+    alertBox().textContent = text;
+    const el = field && root.querySelector(field);
+    if(el){ el.focus({preventScroll: true}); el.scrollIntoView({block: 'center'}); }
+  }
+  /** Από τη σύνοψη: ξανά στη σύνοψη, εκτός αν η αλλαγή άφησε κάτι κενό. */
+  function advance(){
+    if(!edit) return go(step + 1);
+    const n = [0, 1, 2, 3, 4].find(problem);
+    go(n ?? 5);
+  }
   root.addEventListener('click', e => {
     const b = e.target.closest('button');
     if(!b) return;
     const s = b.dataset;
     if(busy) return;
     if(live && done) return void (tapPhoto(live, b) || liveClick(s));
-    if(s.trade){ if(d.trade !== s.trade){ d.trade = s.trade; d.jobs = []; } return go(1); }
+    if(s.trade){ if(d.trade !== s.trade){ d.trade = s.trade; d.jobs = []; return go(1); } return edit ? advance() : go(1); }
     if(s.key){
       if(s.many) d[s.key] = d[s.key].includes(s.v) ? d[s.key].filter(x => x !== s.v) : [...d[s.key], s.v];
       else d[s.key] = d[s.key] === s.v && s.key !== 'contact' ? '' : s.v;
       // Χωρίς ξαναζωγράφισμα: η σελίδα δεν κουνιέται κάτω από το δάχτυλο.
       for(const c of root.querySelectorAll('.fd-chip')) if(c.dataset.key === s.key) c.setAttribute('aria-pressed', String(s.many ? d[s.key].includes(c.dataset.v) : d[s.key] === c.dataset.v));
-      root.querySelector('[role=alert]').textContent = '';
+      alertBox().textContent = '';
       return;
     }
     if(s.del){ const [p] = photos.splice(+s.del, 1); if(!ph) URL.revokeObjectURL(p); return render(false); }
-    if(s.go) return go(+s.go);
+    if(s.go){ edit = true; return go(+s.go); }
     if('tech' in s) return seeTech();
     if(s.pick){ setPicked(s.pick); return render(); }
     if('accept' in s){ acceptQuote(); return render(); }
     if('new' in s){ clearRequest(); drop(); d = blank(); done = false; return go(0); }
     if('next' in s){
-      const m = missing(step, d);
-      if(m){ root.querySelector('[role=alert]').textContent = m; return; }
-      if(fixing){ root.querySelector('[role=alert]').textContent = 'Μισό λεπτό, ετοιμάζονται οι φωτογραφίες.'; return; }
-      if(live && step < 3 && hasPhone(d.text, d.area, d.floor)){ root.querySelector('[role=alert]').textContent = NO_PHONE; return; }
+      const bad = problem(step);
+      if(bad) return point(bad);
+      if(fixing){ alertBox().textContent = 'Μισό λεπτό, ετοιμάζονται οι φωτογραφίες.'; return; }
+      // «Πίσω» στη μέση μιας αλλαγής μπορεί να άφησε κάτι μισό: δεν φεύγει έτσι.
+      const hole = step === 5 ? [0, 1, 2, 3, 4].find(problem) : undefined;
+      if(hole !== undefined){ edit = true; go(hole); return point(problem(hole)); }
       if(step === 5 && live) return void send();
       if(step === 5){
-        if(!keepRequest(d)){ root.querySelector('[role=alert]').textContent = 'Δεν αποθηκεύτηκε στην καρτέλα. Δοκίμασε χωρίς ιδιωτική περιήγηση.'; return; }
+        if(!keepRequest(d)){ alertBox().textContent = 'Δεν αποθηκεύτηκε στην καρτέλα. Δοκίμασε χωρίς ιδιωτική περιήγηση.'; return; }
         done = true;
         return render();
       }
-      go(step + 1);
+      advance();
     }
+  });
+  // Enter στο πληκτρολόγιο του κινητού: από το όνομα στο τηλέφωνο, αλλιώς προχωρά αν το βήμα είναι έτοιμο ή απλώς κλείνει το πληκτρολόγιο.
+  root.addEventListener('keydown', e => {
+    if(e.key !== 'Enter' || e.isComposing || !e.target.matches?.('input[data-in]')) return;
+    e.preventDefault();
+    if(e.target.dataset.in === 'name') return root.querySelector('#fd-phone').focus();
+    if(problem(step)) return e.target.blur();
+    root.querySelector('[data-next]')?.click();
   });
   /** Μικραίνουν μία μία. Αν στο μεταξύ άλλαξε η φόρμα (νέο αίτημα, άλλος λογαριασμός), πετιούνται. */
   async function addPhotos(files){
@@ -291,7 +349,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     }
     fixing--;
     if(mine !== form || done) return;
-    if(step === 1){ paint(); root.querySelector('[role=alert]').textContent = bad; } else if(step === 5 && !busy) render(false);
+    if(step === 1){ paint(); alertBox().textContent = bad; } else if(step === 5 && !busy) render(false);
   }
   function liveClick(s){
     if('up' in s){ for(const u of ups) if(u.id === sel) u.failed = false; show(); return void upload(); }
@@ -302,13 +360,27 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     if('ask' in s){ sure = sel; render(false); return root.querySelector('[data-end]').focus(); }
     if('keep' in s){ sure = ''; return render(false); }
     if('end' in s){ const r = sure; if(!r || r !== sel) return; return doing('close', () => live.close(r)).then(ok => { if(ok){ sure = ''; sel = null; done = live.mine().length > 0; render(); } }); }
-    if('new' in s){ reset(); done = false; go(0); }
+    if('new' in s || 'again' in s) return void start('again' in s);
+  }
+  /** Νέο αίτημα, ή ξανά αυτό που έληξε. Το όριο το λέμε εδώ, όχι αφού γράψει όλο το αίτημα· και αν φαίνεται γεμάτο, ρωτάμε πρώτα
+   *  τη βάση, γιατί μπορεί να έκλεισε κάποιο από άλλο κινητό. */
+  async function start(again){
+    const full = () => live.mine().filter(isOpen).length >= MAX_OPEN, me = live.user();
+    if(full()){
+      busy = 'new';
+      await live.refresh();
+      if(me !== live.user()) return;
+      busy = '';
+      if(full()){ note = JOB_MSG.job_limit_open; render(false); return root.querySelector('[role=alert]').scrollIntoView({block: 'nearest'}); }
+    }
+    if(again) return sendAgain(cur());
+    reset(); done = false; go(0);
   }
   root.addEventListener('input', e => {
-    if(e.target.dataset.in){ d[e.target.dataset.in] = e.target.value; root.querySelector('[role=alert]').textContent = ''; }
+    if(e.target.dataset.in){ d[e.target.dataset.in] = e.target.value; alertBox().textContent = ''; }
   });
   root.addEventListener('change', e => {
-    if('ok' in e.target.dataset){ d.ok = e.target.checked; root.querySelector('[role=alert]').textContent = ''; }
+    if('ok' in e.target.dataset){ d.ok = e.target.checked; alertBox().textContent = ''; }
     if(ph && 'photo' in e.target.dataset) return void addPhotos([...e.target.files]);
     if('photo' in e.target.dataset){
       for(const f of [...e.target.files].filter(f => f.type.startsWith('image/')).slice(0, MAX_PHOTOS - photos.length)) photos.push(URL.createObjectURL(f));
@@ -336,15 +408,26 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     open(){
       if(!live) done = !!readRequest();
       // Μισογραμμένη φόρμα: μένει όπως ήταν. Αλλιώς τα αιτήματά του, αν έχει.
-      else if(!step && !d.trade){ done = !!live.user(); if(done) live.refresh().then(() => { if(done && !busy && live.loaded() && live.member() && !live.mine().length){ done = false; if(root.classList.contains('on')) render(); } }); }
+      else if(!step && !d.trade){
+        // Ξέρουμε ήδη ότι δεν έχει κανένα: κατευθείαν η φόρμα, χωρίς να περάσει από το «Δεν έχεις ανοιχτό αίτημα».
+        const has = () => !!live.user() && !(live.loaded() && live.member() && !live.mine().length), was = done = has();
+        if(live.user()) live.refresh().then(() => { if(done !== was || has() === was || busy || step || d.trade) return; done = has(); if(root.classList.contains('on')) render(); });
+      }
       render();
     },
     /** Γύρισε από τη σύνδεση: το αίτημα περιμένει συμπληρωμένο στη σύνοψη. */
     resume: () => !!live && !!live.user() && restore() && (render(), true),
     polling: () => !!live && done,
+    /** Τι περιμένει τον πελάτη, για την επιλογή ρόλου. '' αν τίποτα. */
+    news(){
+      if(!live?.user()) return '';
+      const all = live.mine(), q = all.find(r => r.quote && r.status !== 'won'), n = all.filter(isOpen).reduce((sum, r) => sum + r.replies.length, 0);
+      return q ? `Έχεις προσφορά ${eur(q.quote.total)}: δες την` : n ? `${n === 1 ? '1 απάντηση' : n + ' απαντήσεις'} στο αίτημά σου` : '';
+    },
     /** «Πίσω»: ένα βήμα πίσω. false στο πρώτο βήμα ή αφού ολοκληρωθεί: γυρίζει στην επιλογή ρόλου. */
     back(){
       if(busy) return true;
+      if(!done && edit && step !== 5){ go(5); return true; }
       if(live && !done && !step && live.mine().length){ reset(); done = true; render(); return true; }
       if(done || !step) return false; go(step - 1); return true;
     }

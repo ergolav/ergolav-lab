@@ -1,9 +1,13 @@
 import { network, NetworkNotice } from './max-network.js';
 import { esc } from './html.js';
 
+/** Τώρα, σε τοπική ώρα, όπως το γράφει ένα πεδίο datetime-local. */
+export const localNow = (now=new Date()) => new Date(+now-now.getTimezoneOffset()*60e3).toISOString().slice(0,16);
+
 export function mountNetwork({show,cta,screen,requester,connection}){
   const api = network(connection);
   const tech = screen('s-network','<h1 tabindex="-1">Network</h1><div id="techNetwork"></div>');
+  for(const s of [tech,requester]) s.classList.add('network-ui');
   const open = document.createElement('button');
   open.type='button';
   open.id='networkOpen';
@@ -30,18 +34,16 @@ export function mountNetwork({show,cta,screen,requester,connection}){
       </details>
       <button class="ghost wide" type="button" data-refresh>Ανανέωση</button>
       <p role="status" tabindex="-1"></p><div data-posts></div>`;
-    if(partner){
-      const refresh=root.querySelector('[data-refresh]');
-      refresh.setAttribute('aria-label','Ανανέωση');
-      refresh.title='Ανανέωση';
-      refresh.innerHTML=glyph('M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0115 3M4 13a8 8 0 0015 3');
-      root.prepend(refresh);
-      root.querySelector('summary').insertAdjacentHTML('afterbegin',glyph('M12 5v14M5 12h14'));
-      if(api.local) root.querySelector('.warn').textContent='Δοκιμή μόνο στην καρτέλα. Χωρίς αποστολή. Βάλε μόνο πλασματικά στοιχεία.';
-    }
+    const refresh=root.querySelector('[data-refresh]');
+    refresh.setAttribute('aria-label','Ανανέωση');
+    refresh.title='Ανανέωση';
+    refresh.innerHTML=glyph('M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0115 3M4 13a8 8 0 0015 3');
+    root.prepend(refresh);
+    root.querySelector('summary').insertAdjacentHTML('afterbegin',glyph('M12 5v14M5 12h14'));
+    if(api.local) root.querySelector('.warn').textContent='Δοκιμή μόνο στην καρτέλα. Χωρίς αποστολή. Βάλε μόνο πλασματικά στοιχεία.';
     const posts = root.querySelector('[data-posts]'), status = root.querySelector('[role=status]');
     const form = root.querySelector('form');
-    let busy = false;
+    let busy = false, alias = '';      // alias: το ψευδώνυμο γράφεται μία φορά, μόνο στη μνήμη της σελίδας
     async function run(action, success=''){
       if(busy) return;
       busy=true;
@@ -59,19 +61,16 @@ export function mountNetwork({show,cta,screen,requester,connection}){
         const mine = data.requests.filter(r=>r.owner_id===api.uid && r.kind===kind);
         function group(text,rows){
           const h = document.createElement('h2');
-          h.textContent = text+' ('+rows.length+')';
-          if(partner){
-            const count=document.createElement('span');
-            count.textContent=String(rows.length);
-            h.replaceChildren(text,' ',count);
-          }
+          const count=document.createElement('span');
+          count.textContent=String(rows.length);
+          h.replaceChildren(text,' ',count);
           posts.append(h);
           for(const row of rows) posts.append(card(row,data));
         }
-        if(!partner || mine.length) group(partner?'Οι συνεργασίες μου':'Τα αιτήματά μου',mine);
+        if(mine.length) group(partner?'Οι συνεργασίες μου':'Τα αιτήματά μου',mine);
         if(partner) group('Δουλειές και συνεργασίες',data.requests.filter(r=>r.owner_id!==api.uid &&
           (!r.booked || data.bookings.some(b=>b.request_id===r.id && b.tech_id===api.uid))));
-        status.textContent = success || (posts.querySelector('article') ? '' : 'Δεν υπάρχουν ακόμα καταχωρίσεις.');
+        status.textContent = success || (posts.querySelector('article') ? '' : partner ? 'Δεν υπάρχουν ακόμα καταχωρίσεις.' : 'Δεν έχεις αίτημα ακόμα. Πάτα «Νέο αίτημα» για το πρώτο.');
       } catch(e){
         if(!action || committed || !connection.current()) posts.replaceChildren();
         status.textContent=committed ? 'Η ενέργεια αποθηκεύτηκε. Πάτησε Ανανέωση για να δεις τις αλλαγές.'
@@ -95,26 +94,22 @@ export function mountNetwork({show,cta,screen,requester,connection}){
       el.className='card';
       el.innerHTML = `<small>${row.kind==='partner'?'Συνεργασία τεχνικών':'Εργασία'} · ${esc(row.area)}</small>
         <h3>${esc(row.trade)}</h3><p>${esc(row.description)}</p>`;
-      if(partner){
-        const type=row.kind==='partner'?'Συνεργασία':'Αίτημα';
-        const symbol=booking?'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M9 15l2 2 4-4':
-          row.kind==='partner'?'M12 8a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0M2 20a6.5 6.5 0 0113 0M16 5a3 3 0 010 6m1 3a5 5 0 015 5':
-          'M3 10l9-7 9 7v11h-7v-7h-4v7H3z';
-        el.dataset.kind=booking?'booked':row.kind;
-        el.querySelector('small').innerHTML=glyph(symbol)+'<span>'+type+'</span><span>'+esc(row.area)+'</span>';
-      }
+      const type=row.kind==='partner'?'Συνεργασία':'Αίτημα';
+      const symbol=booking?'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M9 15l2 2 4-4':
+        row.kind==='partner'?'M12 8a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0M2 20a6.5 6.5 0 0113 0M16 5a3 3 0 010 6m1 3a5 5 0 015 5':
+        'M3 10l9-7 9 7v11h-7v-7h-4v7H3z';
+      el.dataset.kind=booking?'booked':row.kind;
+      el.querySelector('small').innerHTML=glyph(symbol)+'<span>'+type+'</span><span>'+esc(row.area)+'</span>';
       if(booking){
         const who = replies.find(r=>r.tech_id===booking.tech_id);
         const info=document.createElement('p');
         const assigned='Ανάθεση · '+(mine?who?.alias || 'Τεχνικός':'Σε εσένα');
         const date=new Date(booking.appointment).toLocaleString('el-GR',{dateStyle:'medium',timeStyle:'short'});
-        if(partner){
-          info.className='appointment';
-          const time=document.createElement('time');
-          time.dateTime=booking.appointment;
-          time.textContent=date;
-          info.append(assigned,document.createElement('br'),'Ραντεβού',time);
-        } else info.textContent=assigned+' · Ραντεβού '+date;
+        info.className='appointment';
+        const time=document.createElement('time');
+        time.dateTime=booking.appointment;
+        time.textContent=date;
+        info.append(assigned,document.createElement('br'),'Ραντεβού',time);
         el.append(info);
       } else if(row.booked) el.append('Έγινε ανάθεση.');
       else if(mine){
@@ -132,10 +127,14 @@ export function mountNetwork({show,cta,screen,requester,connection}){
           f.innerHTML=`<b>${esc(reply.alias)} · Διαθέσιμος</b>
             <div class="field"><label>Ραντεβού · τοπική ώρα<input name="at" type="datetime-local" required></label></div>
             <button type="submit" class="primary">Ανάθεση και ραντεβού</button>`;
+          // Παρελθόν δεν διαλέγεται: το λέει το ίδιο το πεδίο, πριν από την επιβεβαίωση.
+          const at=f.elements.namedItem('at'), soonest=()=>{ at.min=localNow(); };
+          soonest();
+          at.onfocus=soonest;
           f.onsubmit=e=>{
             e.preventDefault();
             if(confirm('Ανάθεση στον τεχνικό '+reply.alias+' για το επιλεγμένο ραντεβού;'))
-              run(()=>api.book(row.id,reply.tech_id,f.elements.namedItem('at').value),'Η ανάθεση ολοκληρώθηκε.');
+              run(()=>api.book(row.id,reply.tech_id,at.value),'Η ανάθεση ολοκληρώθηκε.');
           };
           el.append(f);
         }
@@ -143,7 +142,9 @@ export function mountNetwork({show,cta,screen,requester,connection}){
       else {
         const f=document.createElement('form');
         f.innerHTML='<div class="field"><label>Ψευδώνυμο τεχνικού<input name="alias" minlength="2" maxlength="40" required autocomplete="off"></label></div><button class="primary" type="submit">Είμαι διαθέσιμος</button>';
-        f.onsubmit=e=>{ e.preventDefault(); run(()=>api.reply(row.id,f.elements.alias.value),'Η διαθεσιμότητα καταχωρίστηκε.'); };
+        const name=f.elements.namedItem('alias');
+        name.value=alias;
+        f.onsubmit=e=>{ e.preventDefault(); run(async()=>{ await api.reply(row.id,name.value); alias=name.value.trim(); },'Η διαθεσιμότητα καταχωρίστηκε.'); };
         el.append(f);
       }
       for(const b of el.querySelectorAll('button')){

@@ -76,6 +76,14 @@ try {
       }
       await post('#requesterHome');
       await p.tap('#requesterHome article button');
+      // Ραντεβού στο παρελθόν: το λέει το πεδίο, πριν ρωτήσει «σίγουρα;».
+      await p.fill('#requesterHome [name=at]','2020-05-01T14:30');
+      let asked=0; const count=d=>{ asked++; void d.dismiss(); };
+      p.on('dialog',count);
+      await p.click('#requesterHome article form button');
+      assert.equal(await p.locator('#requesterHome [name=at]:invalid').count(),1);
+      assert.equal(asked,0);
+      p.off('dialog',count);
       await p.fill('#requesterHome [name=at]','2099-05-01T14:30');
       p.once('dialog',d=>d.accept());
       await p.click('#requesterHome article form button');
@@ -97,6 +105,10 @@ try {
       await p.locator('#techNetwork [name=alias]').first().fill('Δοκιμή');
       await p.getByText('Είμαι διαθέσιμος').first().click();
       await p.getByText('Δήλωσες διαθεσιμότητα.').waitFor();
+      assert.equal(await p.locator('#techNetwork [name=alias]').first().inputValue(),'Δοκιμή');      // το ψευδώνυμο γράφεται μία φορά
+      await p.emulateMedia({colorScheme:'dark'});
+      assert.equal(await p.locator('#techNetwork [name=alias]').first().evaluate(e=>getComputedStyle(e).colorScheme),'dark');
+      await p.emulateMedia({colorScheme:'light'});
       await p.tap('#navBack');
       await p.tap('#s-start .role-change');
       await p.tap('#roleTech');

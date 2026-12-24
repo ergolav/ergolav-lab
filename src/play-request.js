@@ -67,6 +67,17 @@ export function syncQuote(quotes, store = tab){
 /** Πλευρά του πελάτη. */
 export function acceptQuote(store = tab){ const d = readRequest(store); return !!d?.quote && patch({quote: {...d.quote, status: 'won'}}, store); }
 
+/** «μόλις τώρα», «πριν 12 λεπτά», «πριν 3 ώρες», «πριν 2 μέρες». */
+export function ago(at, now = Date.now()){
+  const m = Math.floor((now - Date.parse(at)) / 60e3), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  return !(m >= 1) ? 'μόλις τώρα' : m < 60 ? `πριν ${m} ${m === 1 ? 'λεπτό' : 'λεπτά'}` : h < 24 ? `πριν ${h} ${h === 1 ? 'ώρα' : 'ώρες'}` : `πριν ${d} ${d === 1 ? 'μέρα' : 'μέρες'}`;
+}
+/** Η τιμή είναι ελεύθερο κείμενο: «70», «70€» και «60–80 ευρώ» δείχνουν το ίδιο, και λέξεις («Δωρεάν») μένουν χωρίς €. */
+export function priceText(v){
+  const t = String(v || '').replace(/\s*(?:€|ευρ[ώω]|euros?|eur)\s*$/iu, '').trim();
+  return /\d$/.test(t) ? t + ' €' : t;
+}
+
 // ══ Σύνδεση με τη βάση (REQUESTS_ENABLED, migration 20261223000000_job_requests) ══
 // Ό,τι ήρθε από τη βάση μένει στη μνήμη της σελίδας, ποτέ στη συσκευή. Ποιος βλέπει τι το αποφασίζει η βάση (RLS).
 export const JOB_MSG = {

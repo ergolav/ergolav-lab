@@ -3,7 +3,7 @@
 // του καλωσορίσματος στην καρτέλα (sessionStorage).
 import { mountFind } from './play-find.js';
 import { mountJobsNear } from './play-jobs.js';
-import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, sameQuote, leaveForGoogle, leftForGoogle, dropUnclaimed, readDraft } from './play-request.js';
+import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, sameQuote, leaveForGoogle, leftForGoogle, dropUnclaimed, readDraft, ago } from './play-request.js';
 export { ownTab, dropUnowned, dropUnclaimed, createLive, readDraft as claimDraft } from './play-request.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
@@ -42,7 +42,7 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
     ${option('playTech', 'Είμαι τεχνικός', 'Φτιάξε προσφορές και οργάνωσε τους πελάτες σου.', helmet)}
     ${option('playFind', 'Ψάχνω τεχνικό', 'Βρες τεχνικό για το σπίτι, την πολυκατοικία ή το έργο σου.', house)}`);
   // Όποιος αφήσει τη σύνδεση και διαλέξει ξανά ρόλο: το αίτημά του μένει στη φόρμα, όχι στην καρτέλα για τον επόμενο.
-  const choose = () => { if(live) dropUnclaimed(); show('s-roles', 'Επιλογή'); cta(null); roles.querySelector('h1').focus({preventScroll: true}); };
+  const choose = () => { if(live) dropUnclaimed(); show('s-roles', 'Επιλογή'); cta(null); roles.querySelector('h1').focus({preventScroll: true}); void live?.refresh(); };
   roles.querySelector('#playTech').onclick = () => {
     if(live) dropUnclaimed();
     if(seen()) return begin();
@@ -63,6 +63,14 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
   // Μετά τη σύνδεση με Google γυρίζει εδώ, με το αίτημα συμπληρωμένο.
   if(live) $('lgGoogle').addEventListener('click', () => leaveForGoogle(), true);
   const find = mountFind(wait, {eur, live, login, seeTech: () => roles.querySelector('#playTech').click()});
+  if(live){
+    // Απάντηση ή προσφορά που περιμένει τον πελάτη φαίνεται ήδη στην επιλογή ρόλου.
+    const card = roles.querySelector('#playFind'), text = card.querySelector('.role-copy span'), usual = text.textContent;
+    const news = () => { const n = find.news(); card.classList.toggle('hot', !!n); text.textContent = n || usual; };
+    onRequest(news); news();
+    // «πριν 5 λεπτά»: μετράει όσο η σελίδα μένει ανοιχτή, χωρίς να ξαναζωγραφίζεται τίποτα άλλο.
+    setInterval(() => { if(!document.hidden) for(const e of document.querySelectorAll('.screen.on [data-ago]')) if(e.textContent !== ago(e.dataset.ago)) e.textContent = ago(e.dataset.ago); }, 20000);
+  }
 
   return {
     pending: () => !seen(),
@@ -108,7 +116,7 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
   // Τα αιτήματα από το «Ψάχνω τεχνικό», στην αρχική του τεχνικού.
   // Με τη βάση: ποια προσφορά γράφεται για ποιο αίτημα. Μόνο κωδικοί, ανά λογαριασμό, στη συσκευή.
   const links = live && quoteLinks(live);
-  const jobs = mountJobsNear(screen('s-ads', ''), {eur, live, saved: id => quotes().some(q => q.id === id), trade: () => profile()?.trade || '', name: () => profile()?.name || '',
+  const jobs = mountJobsNear(screen('s-ads', ''), {eur, live, saved: id => quotes().some(q => q.id === id), told: id => links.told(id), tell: id => links.tell(id), trade: () => profile()?.trade || '', name: () => profile()?.name || '',
     seeClient: () => document.getElementById('playFind').click(),
     quote: (a, c) => {
       home();
@@ -131,7 +139,7 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
     let built = null;      // γράφτηκε χωρίς σήμα: δένεται με το αίτημα μόλις φορτωθεί
     onRequest(() => { if(built) links.bind(built); links.won(quotes, accept); send.paint(); refresh(); });
     links.won(quotes, accept);
-    return {quoted: q => { built = q; links.bind(q); send.show(q); }, shown: q => send.show(q), refresh,
+    return {quoted: q => { built = q; links.bind(q); send.show(q); }, shown: q => send.show(q), refresh(){ refresh(); void live.refresh(); },
       /** Αποδεκτή προσφορά: δεν ξαναγράφεται από πάνω. Η επόμενη παίρνει δικό της αριθμό. */
       closed: id => !!id && links.isWon(id), adsBack(){ if(!jobs.back()) home(); }};
   }
@@ -170,6 +178,9 @@ export function quoteLinks(live, store = () => localStorage){
     /** Τι ακριβώς στάλθηκε: αν ο τεχνικός την αλλάξει μετά και ο πελάτης αποδεχτεί την παλιά, ισχύει η παλιά. */
     sent(q){ const v = mine(); v.sent[q.id] = [{title: q.title, vatRate: q.vatRate, sum: q.sum, rows: q.rows}, ...(v.sent[q.id] || [])].slice(0, 5); save(v); },
     isWon: id => mine().won.includes(id),
+    /** Αποδοχές που είδε ήδη στις «Δουλειές κοντά σου»: μόνο οι κωδικοί των αιτημάτων. */
+    told: id => (mine().told || []).includes(id),
+    tell(id){ const v = mine(); if(live.user() && !v.told?.includes(id)) save({...v, told: [id, ...(v.told || [])].slice(0, 50)}); },
     /** Αποδοχή πελάτη → won, ΜΙΑ φορά: αν ο τεχνικός αλλάξει μετά την κατάσταση, μένει όπως την έβαλε. */
     won(quotes, accept){
       if(!live.user()) return;

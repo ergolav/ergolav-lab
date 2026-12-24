@@ -95,7 +95,7 @@ const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all(
   PLAY ? null : import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),      // «Εργασίες και εισπράξεις»: όχι στη νέα έκδοση
   PILOT ? import('./pilot-sends.js' + new URL(import.meta.url).search) : null
 ]) : [];
-const FLAGS = PILOT ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
+const FLAGS = PILOT && !PLAY ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
 // Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
 const DEMO_MODE = FLAGS.DEMO_MODE !== false;
 // Υπογραφή πελάτη (src/config.js, src/signature.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
@@ -1323,7 +1323,7 @@ $('histNew').onclick = () => fresh();
 syncHistoryButton();
 
 // ─── Χάρτης και τοποθεσίες (MAP_ENABLED): με το flag κλειστό ΤΙΠΟΤΑ από εδώ δεν τρέχει ───
-// Αναζήτηση διεύθυνσης ΜΟΝΟ μέσω της Edge Function «geocode» (χρειάζεται σύνδεση)· ο χάρτης (Leaflet + tiles) φορτώνεται
+// Αναζήτηση διεύθυνσης ΜΟΝΟ μέσω της Edge Function «geocode» (χρειάζεται σύνδεση)· ο χάρτης φορτώνεται
 // μόνο όταν ανοίξει (import του src/map-ui.js). Χωρίς σήμα: λίστα και πλοήγηση κανονικά, χωρίς χάρτη, χωρίς σφάλμα.
 var locationsUi = null, geocoder = null;      // var: η show()/clientsUi μπορεί να τα ζητήσουν πριν από αυτή τη γραμμή
 if(MAP_ENABLED){
@@ -1340,6 +1340,7 @@ if(MAP_ENABLED){
     deps: {getLocation, locationsOf: id => listLocations(id)}, city: () => reference(), shop: () => getWorkArea().shop, hasCity,
     askCity, mapUi: () => import('./map-ui.js'), navigate: loc => locationsUi.navigate(loc),
     fix: (loc, then) => openMapFix(loc, {onSaved: then}), online,
+    openBase: then => openBase({shop: getWorkArea().shop, city: reference(), save: s => { setShop(s); then(!!s); }}),
     openClient: (id, back, q) => id ? clientsUi.openCard(id, back) : q && openSaved(q.id ?? q.no)});
   $('mapOpenRow').hidden = false;
   $('mapOpen').onclick = () => mapSection.open();
@@ -1378,9 +1379,18 @@ function openProfileArea(){
   $('pfCity').value = a.city?.name ?? '';
   $('pfShop').value = a.shop ? [a.shop.address, a.shop.area].filter(Boolean).join(', ') : '';
   $('pfCitySug').hidden = true; $('pfShopSug').hidden = true;
-  $('pfShopHint').textContent = 'Άφησέ το κενό αν δουλεύεις χωρίς μαγαζί.';
+  syncBaseHint();
+}
+function syncBaseHint(){
+  $('pfShopHint').textContent = pfShop && !$('pfShop').value ? 'Η βάση σου είναι σημειωμένη στον χάρτη. Τη βλέπεις μόνο εσύ.' : 'Άφησέ το κενό αν δουλεύεις χωρίς μαγαζί.';
+  $('pfBaseMap').textContent = pfShop ? 'Άλλαξέ τη στον χάρτη' : 'Βάλε τη στον χάρτη';
 }
 if(MAP_ENABLED){
+  $('pfBaseMap').onclick = () => openBase({shop: pfShop, city: cityById(pfCity) ?? reference(), save: s => {
+    pfShop = s; shopTa?.cancel(); $('pfShopSug').hidden = true;
+    $('pfShop').value = s ? [s.address, s.area].filter(Boolean).join(', ') : '';
+    syncBaseHint();
+  }});
   const citySug = () => {
     const list = findCities($('pfCity').value);
     $('pfCitySug').hidden = !list.length;
@@ -1429,6 +1439,19 @@ async function openMapFix(loc, {onSaved} = {}){
         if(result) locationsUi.choose(loc.id, result); else locationsUi.setPosition(loc.id, {lat, lng});
         onSaved?.();
       },
+    });
+  } catch { $('mapFix').hidden = true; document.documentElement.classList.remove('fix-open'); alertNoMap(); }
+}
+/** «Πού είναι η βάση σου;»: από τον Χάρτη ή από τα «Τα στοιχεία σου». save(shop) ή save(null) όταν τη βγάζει. */
+async function openBase({shop, city, save}){
+  const map = await import('./map-ui.js').catch(() => null);
+  if(!map || !online()) return void alertNoMap();
+  try {
+    await map.openFix($('mapFix'), {
+      title: 'Πού είναι η βάση σου;', text: shop ? [shop.address, shop.area].filter(Boolean).join(', ') : '',
+      loc: shop ? {geo_status: 'confirmed', lat: shop.lat, lng: shop.lng} : null, city, base: {kind: shop?.kind}, onNone: shop ? () => save(null) : null,
+      typeahead: opts => geocoder ? typeahead({geocoder, bias: () => city, ...opts}) : {input(){ opts.onError?.('signed_out'); }, cancel(){}},
+      onSave: ({lat, lng, result, kind}) => save({address: result ? [result.street, result.housenumber].filter(Boolean).join(' ') || result.label : '', area: result?.area ?? '', lat, lng, kind}),
     });
   } catch { $('mapFix').hidden = true; document.documentElement.classList.remove('fix-open'); alertNoMap(); }
 }
@@ -1853,6 +1876,7 @@ function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
   if(signPad && !$('signPad').hidden) return signPad.close();     // ανοιχτό πεδίο υπογραφής: κλείνει, τίποτα άλλο
+  if(MAP_ENABLED && !$('goAsk').hidden){ $('goAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }

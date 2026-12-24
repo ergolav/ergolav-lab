@@ -14,6 +14,7 @@ const connect = csp => csp.match(/connect-src ([^;]+)/)[1].trim().split(/\s+/);
 
 const AI = /anthropic|openai|generativelanguage|aiplatform|gemini|mistral|cohere|groq|together|deepseek|perplexity|huggingface|replicate|x\.ai\b/i;
 const ALLOWED = new Set(["'self'", CONFIG.SUPABASE_URL, 'https://challenges.cloudflare.com',
+  'https://tiles.openfreemap.org',      // στοιχεία χάρτη (src/map-ui.js, TILES): μόνο λήψη πλακιδίων, μόνο με MAP_ENABLED
   ...(CONFIG.REWRITE_URL ? [new URL(CONFIG.REWRITE_URL).origin] : []),
   ...(CONFIG.SENTRY_DSN ? [`https://${new URL(CONFIG.SENTRY_DSN).hostname}`] : [])]);
 

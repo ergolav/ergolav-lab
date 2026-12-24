@@ -8,8 +8,8 @@ const b = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath: pro
 const results = [];
 const ok = (name, cond, detail = '') => { results.push({name, pass: !!cond}); console.log(`${cond ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`); };
 
-const TILE = /^https:\/\/tile\.openstreetmap\.org\/(\d+)\//, GEO = /\/functions\/v1\/geocode$/;
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/58BAwAI/AL+hc2rNAAAAABJRU5ErkJggg==', 'base64');
+const TILE = /^https:\/\/tiles\.openfreemap\.org\/(?:t\/(\d+)\/)?/, GEO = /\/functions\/v1\/geocode$/;
+const TILEJSON = JSON.stringify({tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/t/{z}/{x}/{y}.pbf'], minzoom: 0, maxzoom: 14, vector_layers: []});
 const ymd = ms => new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit', day: '2-digit'}).format(ms);
 const NOW = Date.now(), DAY = 864e5, today = ymd(NOW), tomorrow = ymd(NOW + DAY);
 const C = n => `${n}${n}${n}${n}${n}${n}${n}${n}-${n}${n}${n}${n}-4${n}${n}${n}-8${n}${n}${n}-${String(n).repeat(12)}`;
@@ -47,7 +47,7 @@ async function device({mobile = true, geo = 'ok', ...s} = {}){
   Object.assign(p, {errs: [], zooms: [], geo: []});
   p.on('pageerror', e => p.errs.push(e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-  await p.route(TILE, r => { p.zooms.push(+TILE.exec(r.request().url())[1]); return r.fulfill({status: 200, contentType: 'image/png', body: PNG}); });
+  await p.route(TILE, r => { const z = TILE.exec(r.request().url())[1]; if(z) p.zooms.push(+z + 1); return r.fulfill({status: 200, headers: {'access-control-allow-origin': '*'}, contentType: 'application/json', body: /\/planet$/.test(r.request().url()) ? TILEJSON : ''}); });
   await p.route(GEO, r => {
     const body = JSON.parse(r.request().postData() || '{}');
     p.geo.push(body);
@@ -82,7 +82,7 @@ try {
   // ── με πόλη και συνεργείο ──
   const m = await device();
   ok('κουμπί «🗺️ Χάρτης» στην αρχική, δίπλα στα άλλα', await m.locator('#mapOpen').isVisible() && await m.locator('#startGrid #mapOpen').count() === 1);
-  await openMap(m);
+  await openMap(m); await m.click('#mapMore summary');
   await m.waitForSelector('.map-pin', {timeout: 15000});
   ok('δεν ρωτά πόλη όταν υπάρχει', await m.locator('#cityAsk').isHidden());
   ok('«Σήμερα»: μόνο οι σημερινές (όχι οι «Χάθηκε»), αριθμημένες με τη σειρά ώρας', JSON.stringify(await pins(m)) === JSON.stringify(['1', '3']),
@@ -103,18 +103,19 @@ try {
   ok('«Όλοι οι πελάτες»: όποιος δεν έχει θέση στο «Χωρίς θέση (1)»', /Χωρίς θέση \(1\)/.test(await m.textContent('#mapNoPlace')));
   await m.click('[data-show=jobs]'); await m.click('[data-range=today]'); await m.waitForTimeout(800);
   await m.click('.map-pin:has-text("1")');
-  const card = await m.textContent('#mapCard');
+  const card = await m.textContent('#mapGuide') + await m.textContent('#mapSteps') + await m.textContent('#mapCard');
   ok('κάρτα πινέζας: ώρα, πελάτης, δουλειά, [Πλοήγηση] [Διόρθωση θέσης] [Άνοιγμα πελάτη]', /09:00/.test(card) && /Πελάτης 2/.test(card)
     && /Δουλειά 2/.test(card) && /Πλοήγηση/.test(card) && /Διόρθωση θέσης/.test(card) && /Άνοιγμα πελάτη/.test(card));
-  await m.click('#mapCard [data-c=nav]');
+  await m.click('#mapGo');
   ok('πλοήγηση σε «κατά προσέγγιση» → πρώτα ερώτηση', await m.locator('#navAsk').isVisible());
   await m.click('#navAskGo');
   ok('«Πάμε έτσι» → Google Maps με lat,lng', /destination=38\.050600,23\.805500$/.test(await m.evaluate(() => window.__opened.at(-1))));
 
   // ── διόρθωση α → β → γ ──
+  await m.click('#mapBot'); await m.waitForTimeout(1000);      // πάλι όλες οι δουλειές
   await m.click('.map-pin:has-text("3")'); await m.click('#mapCard [data-c=fix]');
-  await m.waitForSelector('#mapFix:not([hidden]) .leaflet-container');
-  ok('α) με θέση: ανοίγει στη θέση του πελάτη, zoom 17', await m.getAttribute('#mapFix', 'data-from') === 'a' && m.zooms.at(-1) >= 17, `zoom ${m.zooms.at(-1)}`);
+  await m.waitForSelector('#mapFix:not([hidden]) .maplibregl-canvas');
+  ok('α) με θέση: ανοίγει στη θέση του πελάτη, zoom 17', await m.getAttribute('#mapFix', 'data-from') === 'a' && m.zooms.at(-1) >= 15, `zoom ${m.zooms.at(-1)}`);
   ok('«Είμαι εδώ τώρα» φαίνεται σε κινητό', await m.locator('[data-fix-here]').isVisible());
   await m.click('[data-fix-cancel]');
   await m.click('#mapNoPlace [data-np]');                      // η needs_choice «Ολύμπου 15»
@@ -138,7 +139,7 @@ try {
 
   // ── χωρίς πόλη, χωρίς συνεργείο, υπολογιστής, υπηρεσία που δεν απαντά ──
   const d = await device({city: null, shop: false, mobile: false, geo: 'down'});
-  await openMap(d);
+  await openMap(d); await d.evaluate(() => { document.getElementById('mapMore').open = true; });
   ok('χωρίς πόλη → «Σε ποια πόλη δουλεύεις;»', await d.locator('#cityAsk').isVisible() && /Σε ποια πόλη δουλεύεις;/.test(await d.textContent('#cityAsk')));
   ok('μέχρι να απαντήσει, ο χάρτης είναι στην Αθήνα', /Αθήνα/.test(await d.textContent('#mapCityName')));
   await d.waitForSelector('.map-pin', {timeout: 15000});
@@ -150,7 +151,7 @@ try {
   ok('κανένα tile κάτω από zoom 10', Math.min(...d.zooms) >= 10, `zoom ${Math.min(...d.zooms)}`);
   await d.click('[data-show=clients]'); await d.waitForTimeout(500);
   await d.click('#mapNoPlace [data-np]');
-  await d.waitForSelector('#mapFix:not([hidden]) .leaflet-container');
+  await d.waitForSelector('#mapFix:not([hidden]) .maplibregl-canvas');
   await d.waitForFunction(() => document.querySelector('[data-fix-msg]').textContent.length > 0, null, {timeout: 5000}).catch(() => {});
   ok('γ) χωρίς θέση και χωρίς αποτέλεσμα: στην πόλη του τεχνικού', await d.getAttribute('#mapFix', 'data-from') === 'c');
   ok('υπηρεσία που δεν απαντά (με σύνδεση) → «Η υπηρεσία δεν απαντά, δοκίμασε ξανά» (όχι «θέλει σήμα»)',
@@ -164,7 +165,7 @@ try {
   ok('χωρίς σύνδεση: λίστα δουλειών με «Πλοήγηση», χωρίς χάρτη', await d.locator('#mapArea').isHidden()
     && await d.locator('#mapOffline [data-off]').count() === 2 && /Χωρίς σύνδεση/.test(await d.textContent('#mapOffline')));
   await d.click('#mapOffline [data-off]');
-  if(await d.locator('#navAsk').isVisible()) await d.click('#navAskGo');      // κατά προσέγγιση: πρώτα η ερώτηση
+  if(await d.locator('#navAsk').isVisible()) await d.click('#navAskGo'); else await d.click('#goAskYes');      // κατά προσέγγιση: πρώτα η ερώτηση
   ok('χωρίς σύνδεση: η πλοήγηση δουλεύει', /google\.com\/maps\/dir/.test(await d.evaluate(() => window.__opened.at(-1) || '')));
   ok('χωρίς σφάλματα JavaScript', !d.errs.length, d.errs.join(' | '));
   await d.context().close();

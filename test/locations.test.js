@@ -48,12 +48,12 @@ test('MAP_ENABLED=false: ΚΑΝΕΝΑ αίτημα σε tiles ή στη function
   // Ο χάρτης μόνο με δυναμικό import, μόνο μέσα από κώδικα που τρέχει με το flag.
   assert.doesNotMatch(app, /^import .*map-ui\.js/m);
   const imports = [...app.matchAll(/import\('\.\/map-ui\.js'\)/g)];
-  assert.equal(imports.length, 3, 'διόρθωση, χάρτης ημέρας, ενότητα «Χάρτης»');
+  assert.equal(imports.length, 4, 'διόρθωση, βάση, χάρτης ημέρας, ενότητα «Χάρτης»');
   // Η ενότητα «Χάρτης» στήνεται ΜΟΝΟ μέσα στο if(MAP_ENABLED){…}, και δεν φέρνει μόνη της τη βιβλιοθήκη.
   const mapBlock = app.slice(app.indexOf('if(MAP_ENABLED){\n  geocoder = createGeocoder('), app.indexOf('var mapSection;'));
   assert.match(mapBlock, /mapSection = mountMapSection\(/);
   assert.match(mapBlock, /mapUi: \(\) => import\('\.\/map-ui\.js'\)/);
-  assert.doesNotMatch(read('src/map-section.js'), /leaflet|tile\.openstreetmap|^import .*map-ui/m);
+  assert.doesNotMatch(read('src/map-section.js'), /maplibre|openfreemap|^import .*map-ui/m);
   assert.match(read('index.html'), /id="mapOpenRow" hidden/);
   // Ο geocoder φτιάχνεται ΜΟΝΟ μέσα στο if(MAP_ENABLED){…}· οι υπόλοιπες χρήσεις του περνούν από αυτόν ή από το MAP_ENABLED.
   const block = app.slice(app.indexOf('if(MAP_ENABLED){\n  geocoder = createGeocoder('), app.indexOf('const noSearch'));
@@ -63,28 +63,28 @@ test('MAP_ENABLED=false: ΚΑΝΕΝΑ αίτημα σε tiles ή στη function
   assert.match(app, /\.\.\.\(MAP_ENABLED && \{onCard: id => locationsUi\?\.render\(id\)/);
   // Κανένα URL tiles ή function έξω από τα δικά τους αρχεία.
   for(const f of ['src/app.js', 'src/locations.js', 'src/locations-ui.js', 'src/day-map.js', 'src/calendar-ui.js', 'src/clients-ui.js'])
-    assert.doesNotMatch(read(f), /tile\.openstreetmap|functions\/v1\/geocode|geoapify/i, f);
+    assert.doesNotMatch(read(f), /openfreemap|functions\/v1\/geocode|geoapify/i, f);
   // Το precache δεν έχει τίποτα από τον χάρτη.
   const sw = read('sw.js');
-  for(const f of ['vendor/leaflet-1.9.4/leaflet.js', 'vendor/leaflet-1.9.4/leaflet.css', 'src/map-ui.js']) assert.ok(!sw.includes(`'${f}'`), f);
-  // Η μόνη νέα εξάρτηση: Leaflet στο vendor/, με την άδειά του, χωρίς CDN.
-  assert.match(read('vendor/leaflet-1.9.4/LICENSE'), /BSD 2-Clause License/);
-  assert.match(read('src/map-ui.js'), /js: 'vendor\/leaflet-1\.9\.4\/leaflet\.js', css: 'vendor\/leaflet-1\.9\.4\/leaflet\.css'/);
+  for(const f of ['maplibre-gl-csp.js', 'maplibre-gl-csp-worker.js', 'maplibre-gl.css'].map(f => 'vendor/maplibre-gl-5.7.3/' + f).concat('src/map-ui.js', 'src/map-style.js')) assert.ok(!sw.includes(`'${f}'`), f);
+  // Η μόνη εξάρτηση: MapLibre στο vendor/, με την άδειά του, χωρίς CDN, με worker από δικό μας αρχείο.
+  assert.match(read('vendor/maplibre-gl-5.7.3/LICENSE'), /MapLibre contributors/);
+  for(const f of ['maplibre-gl-csp.js', 'maplibre-gl-csp-worker.js', 'maplibre-gl.css']) assert.ok(read('src/map-ui.js').includes(`'vendor/maplibre-gl-5.7.3/${f}'`), f);
+  assert.match(read('index.html'), /worker-src 'self';/);
   assert.doesNotMatch(read('src/map-ui.js'), /unpkg|jsdelivr|cdnjs/);
 });
 
-test('tiles: ΜΙΑ σταθερά, attribution «© OpenStreetMap contributors» πάντα ορατό, μόνο το ακριβές host στο CSP', () => {
+test('πάροχος χάρτη: ΜΙΑ σταθερά, attribution με OpenStreetMap πάντα ορατό, μόνο το ακριβές host στο CSP', () => {
   const m = read('src/map-ui.js');
-  assert.match(m, /url: 'https:\/\/tile\.openstreetmap\.org\/\{z\}\/\{x\}\/\{y\}\.png'/);
-  assert.match(m, /attribution: '© <a href="https:\/\/www\.openstreetmap\.org\/copyright"[^']*>OpenStreetMap<\/a> contributors'/);
-  assert.match(m, /referrerPolicy: 'strict-origin-when-cross-origin'/);
-  assert.equal([...m.matchAll(/openstreetmap\.org\/\{z\}/g)].length, 1, 'η διεύθυνση των tiles σε ένα σημείο');
+  assert.equal([...m.matchAll(/https:\/\/tiles\.openfreemap\.org/g)].length, 2, 'στοιχεία και γράμματα, σε ένα σημείο');
+  assert.match(m, /© <a href="https:\/\/www\.openstreetmap\.org\/copyright"[^']*>OpenStreetMap<\/a>'/);
+  assert.match(m, /attributionControl: \{compact: false\}/);
+  assert.doesNotMatch(read('src/map-style.js'), /https?:/, 'το σχέδιο δεν έχει διευθύνσεις');
   const html = read('index.html'), h = read('_headers');
-  assert.match(html, /img-src 'self' data: blob: https:\/\/tile\.openstreetmap\.org; /);
-  assert.equal([...h.matchAll(/img-src 'self' data: blob: https:\/\/tile\.openstreetmap\.org; /g)].length, 2);
-  assert.doesNotMatch(html + h, /\*\.openstreetmap|img-src[^;]*\*/);
-  // Το geocoding περνά από το Supabase (ήδη στο connect-src)· τίποτα νέο εκεί.
-  assert.match(html, /connect-src 'self' https:\/\/myyecdraxrkkwojppglb\.supabase\.co https:\/\/challenges\.cloudflare\.com;/);
+  assert.match(html, /img-src 'self' data: blob:; /);
+  assert.match(html, /connect-src 'self' https:\/\/myyecdraxrkkwojppglb\.supabase\.co https:\/\/challenges\.cloudflare\.com https:\/\/tiles\.openfreemap\.org;/);
+  assert.equal([...h.matchAll(/connect-src 'self' https:\/\/tiles\.openfreemap\.org; img-src 'self' data: blob:; /g)].length, 2);
+  assert.doesNotMatch(html + h, /tile\.openstreetmap|\*\.openfreemap|img-src[^;]*\*/);
 });
 
 test('2+ αποτελέσματα → needs_choice ΧΩΡΙΣ πινέζα · 1 → auto · 0 → none · μόνο περιοχή → needs_choice', () => {

@@ -27,7 +27,6 @@ test('κανένας χάρτης κάτω από zoom 10 ή σε όλη την 
   const o = MU.mapOptions();
   assert.equal(o.minZoom, 10);
   assert.deepEqual(o.maxBounds, [[34.6, 19.2], [41.9, 29.9]]);
-  assert.equal(o.maxBoundsViscosity, 1);
   for(const c of CI.CITIES){
     assert.ok(c.zoom >= 10 && c.zoom <= 14, c.name);
     assert.ok(c.lat > 34.6 && c.lat < 41.9 && c.lng > 19.2 && c.lng < 29.9, c.name);
@@ -36,15 +35,15 @@ test('κανένας χάρτης κάτω από zoom 10 ή σε όλη την 
   // Καμία παλιά προβολή «όλη η Ελλάδα» (zoom 7) πουθενά.
   const ui = read('src/map-ui.js');
   assert.doesNotMatch(ui, /zoom: 7|GREECE = \{/);
-  assert.match(ui, /setView\(\[lat, lng\], Math\.max\(MIN_ZOOM, zoom\)\)/);
-  // Με πινέζες: πλησιάζει ώστε να χωράνε, αλλά ποτέ πιο μακριά από την πόλη.
-  assert.deepEqual(D.viewFor(ATH, [], () => 15), {lat: ATH.lat, lng: ATH.lng, zoom: 11});
-  const near = [{lat: 38.02, lng: 23.79}, {lat: 38.03, lng: 23.80}];
-  const v = D.viewFor(ATH, near, () => 14);
-  assert.ok(Math.abs(v.lat - 38.025) < 1e-9 && Math.abs(v.lng - 23.795) < 1e-9 && v.zoom === 14, JSON.stringify(v));
-  assert.deepEqual(D.viewFor(ATH, near, () => 8), {lat: ATH.lat, lng: ATH.lng, zoom: 11}, 'δεν χωράνε στην πόλη: μένει στην πόλη');
-  assert.equal(D.viewFor(ATH, near, () => 19).zoom, 17);
-  assert.equal(D.viewFor({lat: 38, lng: 23, zoom: 6}, [], () => 0).zoom, 10, 'ποτέ κάτω από 10');
+  assert.match(ui, /zoom: gl\(Math\.max\(MIN_ZOOM, zoom\)\)/);
+  // Ανοίγει όσο πιο κοντά χωράνε ΟΛΕΣ οι πινέζες· χωρίς πινέζες, ή αν θα φαινόταν η μισή Ελλάδα, στην πόλη (null).
+  assert.equal(D.openZoom(0, 15), null);
+  assert.equal(D.openZoom(2, 14), 14);
+  assert.equal(D.openZoom(2, 10.4), 10.4, 'πιο μακριά από την πόλη, αν έτσι χωράνε όλες');
+  assert.equal(D.openZoom(2, 8), null);
+  assert.equal(D.openZoom(3, 19), 17); assert.equal(D.openZoom(1, 19), 15);
+  // Η βάση μπαίνει στην εικόνα μόνο αν δεν απομακρύνει τον χάρτη από τις δουλειές.
+  assert.equal(D.keepBase(13, 12.6), true); assert.equal(D.keepBase(13, 11), false); assert.equal(D.keepBase(9.2, 8.8), false);
 });
 
 test('πόλη και συνεργείο: πόλη υποχρεωτική (στο προφίλ), χωρίς πόλη → Αθήνα και ερώτηση· συνεργείο μόνο σημάδι', () => {
@@ -55,6 +54,8 @@ test('πόλη και συνεργείο: πόλη υποχρεωτική (στ�
   assert.equal(W.reference().name, 'Θεσσαλονίκη');
   assert.equal(W.setShop({address: 'Τσιμισκή 10', area: 'Κέντρο', lat: 40.633, lng: 22.944}), true);
   assert.deepEqual(W.getWorkArea().shop, {address: 'Τσιμισκή 10', area: 'Κέντρο', lat: 40.633, lng: 22.944});
+  assert.equal(W.setShop({address: '', area: '', lat: 40.6, lng: 22.9, kind: 'home', x: 1}), true);
+  assert.deepEqual(W.getWorkArea().shop, {address: '', area: '', lat: 40.6, lng: 22.9, kind: 'home'}, 'βάση από τον χάρτη, χωρίς διεύθυνση');
   assert.equal(W.setShop({address: 'Παρίσι', lat: 48.85, lng: 2.35}), false, 'μόνο Ελλάδα');
   assert.equal(W.setShop(null), true);
   assert.equal(W.getWorkArea().shop, null);
@@ -70,8 +71,8 @@ test('πόλη και συνεργείο: πόλη υποχρεωτική (στ�
   assert.match(html, /Άφησέ το κενό αν δουλεύεις χωρίς μαγαζί\./);
   // Το σημάδι του συνεργείου μόνο αν υπάρχει· δεν μετράει στις πινέζες, δεν αλλάζει το κέντρο.
   const ui = read('src/map-ui.js');
-  assert.match(ui, /if\(shop\) L\.marker\(\[shop\.lat, shop\.lng\], \{icon: shopIcon\(L\)/);
-  assert.match(ui, /const pts = \[\.\.\.pins, \.\.\.dots\]\.map/, 'το κέντρο/zoom από τις πινέζες, όχι από το συνεργείο');
+  assert.match(ui, /if\(shop\)\{\s*const name = shop\.kind === 'home'/);
+  assert.match(ui, /pts = \[\.\.\.pins, \.\.\.dots\]\.map/, 'το zoom από τις πινέζες, όχι από τη βάση');
 });
 
 test('πόλεις: αναζήτηση χωρίς τόνους/κεφαλαία, και με άλλη ονομασία', () => {
@@ -212,7 +213,7 @@ test('ενότητα «Χάρτης»: κουμπί στην αρχική (μό�
   const html = read('index.html'), sec = read('src/map-section.js');
   assert.match(html, /<div class="alt" id="mapOpenRow" hidden><button class="ghost" id="mapOpen" type="button">🗺️ Χάρτης<\/button><\/div>/);
   assert.ok(html.indexOf('id="mapOpenRow"') > html.indexOf('id="startGrid"') && html.indexOf('id="mapOpenRow"') < html.indexOf('id="productCatalogRow"'));
-  for(const t of ['>Σήμερα<', '>Αύριο<', '>Αυτή την εβδομάδα<', '>Επιλογή ημέρας<', '>Δουλειές<', '>Όλοι οι πελάτες<']) assert.ok(html.includes(t), t);
+  for(const t of ['>Σήμερα<', '>Αύριο<', '>Εβδομάδα<', '>Μέρα<', 'aria-label="Επιλογή ημέρας"', '>Δουλειές<', '>Όλοι οι πελάτες<']) assert.ok(html.includes(t), t);
   for(const t of ['🧭 Πλοήγηση', 'Διόρθωση θέσης', 'Άνοιγμα πελάτη', 'Χωρίς θέση (${noPlace.length})']) assert.ok(sec.includes(t), t);
   assert.match(sec, /Χωρίς σύνδεση: ο χάρτης θέλει ίντερνετ\. Η πλοήγηση δουλεύει κανονικά\./);
   assert.match(html, /\.demo-basic #mapOpenRow,\.demo-basic #s-map,\.demo-basic #cityAsk,\.demo-basic #pfAreaWrap,/);

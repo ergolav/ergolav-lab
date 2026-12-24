@@ -584,6 +584,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .go-ask>div{width:min(360px,100%);padding:20px;border-radius:18px;background:var(--paper);box-shadow:0 12px 40px rgba(0,0,0,.35)}
 .go-ask b{font-size:19px;line-height:1.3}
 .go-ask p{margin:6px 0 14px;color:var(--dim)}.go-ask strong{color:var(--ink);overflow-wrap:anywhere}
+.go-ask>div{max-height:100%;overflow:auto}.go-ask ol{margin:-6px 0 14px;padding-left:24px;line-height:1.45;overflow-wrap:anywhere}
 .go-ask .ghost{width:100%;min-height:48px;margin-top:8px}
 .loc{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px;background:var(--paper)}
 .loc-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
@@ -679,6 +680,18 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .row-go{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:var(--pen);color:var(--paper)}
 .row-add{flex:none;max-width:46%;min-height:48px;padding:4px 12px;border-radius:12px;background:var(--pen-soft);color:var(--pen);font-weight:700;font-size:15px;line-height:1.2}
 .map-list .on .row-add{background:var(--paper)}
+.map-line{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;margin-top:10px;padding:6px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font-size:17px;line-height:1.3;font-weight:700}
+.map-line.warn{justify-content:space-between;background:var(--warn-soft);border-color:transparent;font-size:16px;font-weight:600;text-align:left}
+.map-sheet p.plan-who{margin:0 0 10px;font-size:17px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.plan-days{flex-wrap:wrap;margin:0;padding:0;overflow:visible}
+.plan-days button,.plan-days .map-pick{flex:1 1 22%;min-width:0;padding:4px 2px}
+.plan-time{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;margin-top:12px;padding:4px 14px;border-radius:14px;border:1px solid var(--line);background:var(--paper);font-size:17px;font-weight:600}
+.plan-time small{font-size:15px;font-weight:400;color:var(--dim)}
+.plan-time input{min-height:48px;min-width:110px;font:inherit;font-size:20px;background:none;border:0;color:var(--ink);text-align:right}
+.map-sheet p.plan-err{color:var(--err)}
+:root[data-theme="dark"] .plan-time input{color-scheme:dark}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .plan-time input{color-scheme:dark}}
+#mapPlanSave:disabled{opacity:.45}#mapPlanSkip{width:100%;min-height:48px;margin-top:4px}
 .map-bot{display:flex;align-items:center;gap:10px;margin:14px 0 4px}
 .map-bot>svg{flex:none;width:40px;height:43px}
 .map-bot p{flex:1;margin:0;font-size:16px;line-height:1.35}
@@ -1441,7 +1454,18 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
       <div class="job-cards" id="mapCards"></div>
       <div class="job-dots" id="mapDots" aria-hidden="true"></div>
       <ol class="map-list" id="mapList"></ol>
+      <button type="button" class="map-line" id="mapDayGo" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg><span></span></button>
+      <button type="button" class="map-line warn" id="mapNoDay" hidden><span></span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       <div class="map-bot" id="mapBotRow"><svg viewBox="0 0 64 68" aria-hidden="true"><rect x="4" y="34" width="8" height="15" rx="4" fill="#16307F"/><rect x="52" y="34" width="8" height="15" rx="4" fill="#16307F"/><rect x="9" y="22" width="46" height="40" rx="15" fill="#2F52C8"/><path d="M9 45v2a15 15 0 0 0 15 15h16a15 15 0 0 0 15-15v-2a15 15 0 0 1-15 12H24A15 15 0 0 1 9 45z" fill="#16307F"/><rect x="15" y="30" width="34" height="25" rx="10" fill="#F4F7FF"/><g fill="#1A1D21"><ellipse cx="25" cy="40" rx="3" ry="4"/><ellipse cx="39" cy="40" rx="3" ry="4"/></g><path d="M26 47.5h12c-1 3.5-3.5 4.8-6 4.8s-5-1.3-6-4.8z" fill="#1A1D21"/><path d="M11 24C11 11 20 4 32 4s21 7 21 20z" fill="#F5B02E"/><path d="M40 5.5C48 8 53 14.5 53 24h-8C45 15 43 9 40 5.5z" fill="#DB8F12"/><rect x="28" y="2" width="8" height="19" rx="4" fill="#FFD06B"/><rect x="5" y="21" width="54" height="7" rx="3.5" fill="#F5B02E"/><rect x="5" y="25" width="54" height="3" rx="1.5" fill="#DB8F12"/></svg><p id="mapSay"></p><button type="button" class="map-ib" id="mapHear" aria-label="Άκουσε τη μέρα" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4zM16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button></div>
+      <dialog class="map-sheet" id="mapPlan" aria-labelledby="mapPlanTitle"><div>
+        <div class="sheet-top"><b id="mapPlanTitle">Πότε θα γίνει;</b><button type="button" class="map-ib" data-close aria-label="Κλείσιμο"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <p class="plan-who" id="mapPlanWho" role="status"></p>
+        <div class="map-days plan-days" id="mapPlanDays" role="group" aria-label="Μέρα"></div>
+        <label class="plan-time"><span>Ώρα <small>(αν την ξέρεις)</small></span><input type="time" id="mapPlanTime"></label>
+        <p class="plan-err" id="mapPlanErr" role="alert" hidden></p>
+        <button type="button" class="job-go" id="mapPlanSave" disabled>Αποθήκευση</button>
+        <button type="button" class="linkbtn" id="mapPlanSkip" hidden>Άσ' τη για μετά</button>
+      </div></dialog>
       <dialog class="map-sheet" id="mapSheet" aria-labelledby="mapSheetTitle"><div>
         <div class="sheet-top"><b id="mapSheetTitle">Ρυθμίσεις χάρτη</b><button type="button" class="map-ib" data-close aria-label="Κλείσιμο"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <p>Χρώματα</p><div class="seg" id="mapLook" role="group" aria-label="Χρώματα χάρτη"><button type="button" data-look="blue" aria-pressed="false">Μπλε</button><button type="button" data-look="warm" aria-pressed="false">Ζεστό</button><button type="button" data-look="night" aria-pressed="false">Νύχτα</button></div>
@@ -1633,7 +1657,7 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
   </div>
   <!-- Πριν ανοίξει το Google Maps (src/locations-ui.js) -->
   <dialog class="go-ask" id="goAsk" role="alertdialog" aria-labelledby="goAskText" aria-describedby="goAskWhere">
-    <div><b id="goAskText">Σίγουρα θες να πας στο Google Maps;</b><p>Θα σταλεί μόνο: <strong id="goAskWhere"></strong></p><p id="goAskApprox" hidden>Η θέση είναι κατά προσέγγιση. <button type="button" class="linkbtn" id="goAskFix">Διόρθωσέ τη πρώτα</button></p>
+    <div><b id="goAskText">Σίγουρα θες να πας στο Google Maps;</b><p><span id="goAskLead">Θα σταλεί μόνο:</span> <strong id="goAskWhere"></strong></p><ol id="goAskStops" hidden></ol><p id="goAskNote" hidden></p><p id="goAskApprox" hidden>Η θέση είναι κατά προσέγγιση. <button type="button" class="linkbtn" id="goAskFix">Διόρθωσέ τη πρώτα</button></p>
       <button type="button" class="primary" id="goAskYes">Ναι, πάμε</button><button type="button" class="ghost" id="goAskNo">Όχι, μένω εδώ</button></div>
   </dialog>
   <div class="sign-pad" id="signPad" role="dialog" aria-modal="true" aria-labelledby="signText" hidden>

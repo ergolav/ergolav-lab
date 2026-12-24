@@ -1339,7 +1339,8 @@ if(MAP_ENABLED){
     onChange: () => { quoteSync?.changed(); if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false}); }});
   mapSection = mountMapSection({show, cta, quotes: () => listQuotes(), clients: () => listClients(),
     deps: {getLocation, locationsOf: id => listLocations(id), getClient}, city: () => reference(), shop: () => getWorkArea().shop,
-    askCity, mapUi: () => loadMap(), navigate: i => i.loc ? locationsUi.navigate(i.loc) : locationsUi.navigateText(i.address),
+    askCity, mapUi: () => loadMap(), navigate: i => i.loc ? locationsUi.navigate(i.loc) : locationsUi.navigateText(i.address), navigateDay: r => locationsUi.navigateDay(r),
+    schedule: (id, patch) => { const ok = !!updateQuote(id, patch); if(ok){ syncHistoryButton(); quoteSync?.changed(); } return ok; },
     fix: (loc, then) => openMapFix(loc, {onSaved: then}), online, onNet,
     openBase: then => openBase({shop: getWorkArea().shop, city: reference(), save: s => { const ok = setShop(s); if(!ok) alert('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); then(ok && !!s); }}),
     openClient: (id, back, q) => id ? clientsUi.openCard(id, back) : q && openSaved(q.id ?? q.no)});

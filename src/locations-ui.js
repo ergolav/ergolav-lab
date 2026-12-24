@@ -4,7 +4,7 @@
 import { listLocations, getLocation, saveLocation, deleteLocation, choose, setPosition, applyAuto, needsMoveQuestion,
   placeText, searchText, biasOf, navAction, LABELS, LIMITS } from './locations.js';
 import { typeahead, CREDIT_HTML, messageFor } from './geocode.js';
-import { navUrlText } from './nav.js';
+import { navUrlText, navUrlStops, STOPS_MOBILE, STOPS_OTHER } from './nav.js';
 import { norm } from './clients.js';
 import { esc } from './html.js';
 
@@ -69,9 +69,11 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
   $('locAdd').onclick = () => edit(null);
 
   /** Πριν φύγει από το ergolav: «Σίγουρα θες να πας στο Google Maps;», με ό,τι ακριβώς θα σταλεί. */
-  function askGo(url, what, fixIt = null){
+  function askGo(url, what, fixIt = null, stops = null, note = ''){
     const box = $('goAsk'), close = () => { if(box.open) box.close(); };
     $('goAskWhere').textContent = what;
+    $('goAskStops').innerHTML = (stops ?? []).map(s => `<li>${esc(s)}</li>`).join(''); $('goAskStops').hidden = !stops;
+    $('goAskLead').textContent = stops ? 'Θα σταλούν μόνο:' : 'Θα σταλεί μόνο:'; $('goAskNote').textContent = note; $('goAskNote').hidden = !note;
     $('goAskApprox').hidden = !fixIt;
     $('goAskFix').onclick = () => { close(); fixIt?.(); };
     $('goAskYes').onclick = () => { close(); openUrl(url); };
@@ -88,6 +90,14 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
   }
   /** Δουλειά χωρίς καρτέλα πελάτη, με γραμμένη διεύθυνση. */
   const navigateText = address => { const url = navUrlText(address); if(url) askGo(url, address); };
+  /** Όλη η μέρα: λέει πόσες διευθύνσεις φεύγουν, ποιες, και ό,τι δεν χώρεσε. */
+  function navigateDay({stops, missing}, touch = !!globalThis.matchMedia?.('(any-pointer: coarse)').matches){
+    const r = navUrlStops(stops.map(s => s.to), touch ? STOPS_MOBILE : STOPS_OTHER);
+    if(!r) return;
+    const more = stops.length - r.n, notes = [more && `Το Google Maps παίρνει έως ${r.n} στάσεις${touch ? ' στο κινητό' : ''}. ${more === 1 ? 'Μένει έξω η τελευταία.' : `Μένουν έξω οι ${more} τελευταίες.`}`,
+      missing && (missing === 1 ? 'Μία δουλειά δεν έχει διεύθυνση και μένει έξω.' : `${missing} δουλειές δεν έχουν διεύθυνση και μένουν έξω.`)].filter(Boolean).join(' ');
+    askGo(r.url, `${r.n} διευθύνσεις, με αυτή τη σειρά`, null, stops.slice(0, r.n).map(s => s.show), notes);
+  }
   function openFix(l){
     return fix(l, {onSaved: () => { render(l.client_id); onChange(); }});
   }
@@ -160,7 +170,7 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
   };
 
   return {
-    render, navigate, navigateText, openFix, autoLocate,
+    render, navigate, navigateText, navigateDay, openFix, autoLocate,
     /**
      * Αποθήκευση προσφοράς: η τοποθεσία της. Ίδιο κείμενο με υπάρχουσα του πελάτη → αυτή· νέο κείμενο → νέα τοποθεσία
      * (και αυτόματη αναζήτηση στο παρασκήνιο)· χωρίς κείμενο → η πρώτη του πελάτη. null αν δεν υπάρχει καμία.

@@ -187,8 +187,9 @@ export async function areaMap(el, {city, pins = [], dots = [], shop = null, smal
   map.on('zoomend', draw); map.on('move', edges);
   for(const e of ['dragstart', 'zoomstart']) map.on(e, o => { if(o.originalEvent) setAway(true); });
   map.on('resize', () => { if(alive && !away){ overview(0); draw(); } });
-  onNoMap(map, () => { if(alive) onFail(); });
-  return {map, overview, pick, showBase, setFull,
+  let failed = false;
+  onNoMap(map, () => { failed = true; if(alive) onFail(); });
+  return {map, overview, pick, showBase, setFull, get failed(){ return failed; },
     /** Άλλη μέρα ή άλλη βάση, στον ίδιο χάρτη: ξανά από ψηλά. */
     update(next){ ({pins = [], dots = [], shop = null} = next); picked = null; overview(0); drawBase(); draw(); edges(); },
     /** Κοντά σε μία δουλειά: μόνο με πάτημα του τεχνικού. */
@@ -198,7 +199,12 @@ export async function areaMap(el, {city, pins = [], dots = [], shop = null, smal
     destroy(){ if(!alive) return; alive = false; map.remove(); edge.remove(); }};
 }
 /** Ο χάρτης της μέρας στο Ημερολόγιο (ίδιοι κανόνες). */
-export const dayMap = (el, pins, {onPick, city, shop = null}) => areaMap(el, {city, pins, shop, onPick, small: true});
+export async function dayMap(el, pins, {onPick, city, shop = null}){
+  const all = button('map-all', 'Όλες', 'Όλες οι δουλειές στον χάρτη', () => h.overview());
+  all.hidden = true; el.append(all);
+  const h = await areaMap(el, {city, pins, shop, onPick, small: true, over: () => [all], onAway: away => { all.hidden = !away; }});
+  return h;
+}
 
 /** Κύκλος ακρίβειας γύρω από μια θέση, σε μέτρα. */
 function circle({lat, lng}, radius){

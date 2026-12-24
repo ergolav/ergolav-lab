@@ -70,22 +70,21 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
 
   /** Πριν φύγει από το ergolav: «Σίγουρα θες να πας στο Google Maps;», με ό,τι ακριβώς θα σταλεί. */
   function askGo(url, what, fixIt = null){
-    const box = $('goAsk'), close = () => { box.hidden = true; };
+    const box = $('goAsk'), close = () => { if(box.open) box.close(); };
     $('goAskWhere').textContent = what;
     $('goAskApprox').hidden = !fixIt;
     $('goAskFix').onclick = () => { close(); fixIt?.(); };
     $('goAskYes').onclick = () => { close(); openUrl(url); };
     $('goAskNo').onclick = close;
     box.onclick = e => { if(e.target === box) close(); };
-    box.onkeydown = e => { if(e.key === 'Escape') close(); };
-    box.hidden = false;
+    box.showModal();
     $('goAskYes').focus();
   }
   // ── Πλοήγηση: με τη θέση, αλλιώς με το κείμενο της διεύθυνσης· πάντα μετά από «Ναι». Χωρίς τίποτα: διόρθωση στον χάρτη ──
   function navigate(l){
     const a = navAction(l);
     if(a.kind === 'fix') return openFix(l);
-    askGo(a.url, a.kind === 'text' ? placeText(l) : `το σημείο στον χάρτη${placeText(l) ? ` (${placeText(l)})` : ''}`, a.kind === 'approx' ? () => openFix(l) : null);
+    askGo(a.url, a.kind === 'text' ? a.text : `το σημείο στον χάρτη${placeText(l) ? ` (${placeText(l)})` : ''}`, a.kind === 'approx' ? () => openFix(l) : null);
   }
   /** Δουλειά χωρίς καρτέλα πελάτη, με γραμμένη διεύθυνση. */
   const navigateText = address => { const url = navUrlText(address); if(url) askGo(url, address); };

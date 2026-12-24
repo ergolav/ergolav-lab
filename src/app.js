@@ -1340,7 +1340,7 @@ if(MAP_ENABLED){
   mapSection = mountMapSection({show, cta, quotes: () => listQuotes(), clients: () => listClients(),
     deps: {getLocation, locationsOf: id => listLocations(id), getClient}, city: () => reference(), shop: () => getWorkArea().shop,
     askCity, mapUi: () => loadMap(), navigate: i => i.loc ? locationsUi.navigate(i.loc) : locationsUi.navigateText(i.address),
-    fix: (loc, then) => openMapFix(loc, {onSaved: then}), online,
+    fix: (loc, then) => openMapFix(loc, {onSaved: then}), online, onNet,
     openBase: then => openBase({shop: getWorkArea().shop, city: reference(), save: s => { const ok = setShop(s); if(!ok) alert('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); then(ok && !!s); }}),
     openClient: (id, back, q) => id ? clientsUi.openCard(id, back) : q && openSaved(q.id ?? q.no)});
   $('mapOpenRow').hidden = false;
@@ -1882,7 +1882,7 @@ function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
   if(signPad && !$('signPad').hidden) return signPad.close();     // ανοιχτό πεδίο υπογραφής: κλείνει, τίποτα άλλο
-  if(MAP_ENABLED && !$('goAsk').hidden){ $('goAsk').hidden = true; return; }
+  if(MAP_ENABLED && $('goAsk').open) return $('goAsk').close();
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
   if(playHome && cur === 's-ads') return playHome.adsBack();

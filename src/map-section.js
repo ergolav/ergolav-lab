@@ -2,15 +2,16 @@
 // πλοήγηση. Χωρίς σύνδεση: η ίδια οθόνη χωρίς τον χάρτη. Ο χάρτης φορτώνεται μόνο όταν ανοίξει η οθόνη (mapUi: import του
 // src/map-ui.js). Οι κανόνες (μέρες, σειρά, ποια είναι η επόμενη) είναι καθαρές συναρτήσεις στο src/day-jobs.js.
 import { today as athensToday, longDate } from './dates.js';
-import { PIN, placeText } from './locations.js';
+import { PIN } from './locations.js';
 import { dayTabs, dayItems, dayName, nextJob, nextBusyDay, mapLabel, isDate } from './day-jobs.js';
 import { daySentence, dayAloud } from './day-guide.js';
+import { mapText, telOf } from './places.js';
 import { esc } from './html.js';
 
 /** Όλοι οι πελάτες → κουκίδες (χωρίς αριθμό), μία ανά τοποθεσία με θέση. */
 export function clientDots(clients, locationsOf){
   return clients.flatMap(c => locationsOf(c.id).filter(l => PIN.has(l.geo_status)).map(loc => ({loc, client_id: c.id, name: c.name, phone: c.phone || '',
-    area: loc.area, address: loc.address_text ? placeText(loc) : '', pinned: true, faint: loc.geo_status === 'auto', notes: loc.access_notes || '', title: '', time: ''})));
+    area: loc.area, address: mapText(loc.address_text, loc.area), pinned: true, faint: loc.geo_status === 'auto', notes: loc.access_notes || '', title: '', time: ''})));
 }
 
 const $ = id => document.getElementById(id);
@@ -21,15 +22,14 @@ const ICON = {
   door: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M15 12v.5"/>',
 };
 const icon = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
-const tel = p => p.replace(/[^\d+]/g, '');
 
 /**
  * quotes()/clients(): της εφαρμογής. deps: {getLocation, locationsOf, getClient}. city(): η πόλη αναφοράς. shop(): η βάση ή null.
  * askCity(onDone): αλλαγή πόλης. mapUi(): import του src/map-ui.js. navigate(item): ερώτηση και Google Maps. fix(loc, onSaved),
- * openClient(id, back, quote), openBase(onSaved): της εφαρμογής. online(): σύνδεση. now(): ώρα (για τα τεστ).
+ * openClient(id, back, quote), openBase(onSaved): της εφαρμογής. online(), onNet(f): σύνδεση και αλλαγή της. now(): ώρα (για τα τεστ).
  */
 export function mountMapSection({show, cta, quotes, clients, deps, city, shop, askCity, mapUi, navigate, fix, openClient, openBase,
-  online = () => navigator.onLine, now = Date.now}){
+  online = () => navigator.onLine, onNet = () => {}, now = Date.now}){
   let day = null, items = [], sel = null, next = null, past = false, everyone = false, handle = null, gen = 0, view = null, full = false, lastToday = null;
   const on = () => $('s-map').classList.contains('on');
   const isToday = () => day === athensToday(now());
@@ -48,19 +48,28 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
     <p class="job-when">${i.time ? `<b>${esc(i.time)}</b>` : ''}<strong>${esc(i.area || i.address || (i.time ? 'Χωρίς διεύθυνση' : 'Χωρίς ώρα και διεύθυνση'))}</strong></p>
     <p class="job-who"><b>${esc(i.name)}</b>${i.title ? ` · ${esc(i.title)}` : ''}</p></div>
     ${i.notes ? `<p class="job-note">${icon('door')}<span>${esc(i.notes)}</span></p>` : ''}
-    ${main(i)}${i.phone && tel(i.phone) ? `<a class="job-call" href="tel:${esc(tel(i.phone))}">${icon('call')}Κλήση</a>` : ''}
-    ${i.faint ? '<p class="job-about">Θέση κατά προσέγγιση</p>' : ''}<div class="job-more">${i.loc && (i.pinned || i.address) ? `<button type="button" class="linkbtn" data-act="fix">${i.pinned ? 'Διόρθωση θέσης' : 'Δείξε στον χάρτη'}</button>` : ''}${i.client_id ? '<button type="button" class="linkbtn" data-act="client">Καρτέλα πελάτη</button>' : ''}</div></article>`;
-  const place = i => { if(i.loc) fix(i.loc, render); else openClient(i.client_id, open, i.q); };
+    ${main(i)}${telOf(i.phone) ? `<a class="job-call" href="tel:${esc(telOf(i.phone))}">${icon('call')}Κλήση</a>` : ''}
+    ${i.faint ? '<p class="job-about">Θέση κατά προσέγγιση</p>' : ''}<div class="job-more">${i.loc && (i.pinned || i.address) ? `<button type="button" class="linkbtn" data-act="fix">${i.pinned ? 'Διόρθωση θέσης' : 'Δείξε στον χάρτη'}</button>` : ''}${i.client_id ? '<button type="button" class="linkbtn" data-act="client">Καρτέλα πελάτη</button>' : ''}<button type="button" class="linkbtn job-all" data-act="more" aria-expanded="false" hidden>Όλη η σημείωση</button></div></article>`;
+  const client = (...a) => { setFull(false); openClient(...a); };
+  const place = i => { if(i.loc) fix(i.loc, render); else client(i.client_id, open, i.q); };
   function act(name, i){
     if(!i) return;
     if(name === 'nav') navigate(i);
     else if(name === 'place') place(i);
     else if(name === 'fix') fix(i.loc, render);
-    else if(name === 'client') openClient(i.client_id, open);
+    else if(name === 'client') client(i.client_id, open);
+    else if(name === 'more') more(i);
     else if(name === 'focus') select(i, {near: true});
   }
+  /** Μεγάλη σημείωση: δύο γραμμές, ώστε η «Πλοήγηση» να μένει στην οθόνη, και ολόκληρη με πάτημα. */
+  function more(i){
+    const el = $('mapCards').children[everyone ? 0 : items.indexOf(i)], open = el.classList.toggle('open'), b = el.querySelector('.job-all');
+    b.textContent = open ? 'Λιγότερα' : 'Όλη η σημείωση'; b.setAttribute('aria-expanded', String(open)); fit();
+  }
+  function clip(){ for(const el of $('mapCards').children){ const n = el.querySelector('.job-note span'); if(n && !el.classList.contains('open')) el.querySelector('.job-all').hidden = n.scrollHeight <= n.clientHeight + 2; } }
   /** Το ύψος ακολουθεί την κάρτα που φαίνεται (χωρίς τηλέφωνο είναι πιο χαμηλή), μαλακά, χωρίς να πηδάει η σελίδα. */
   function fit(){
+    clip();
     const el = $('mapCards').children[everyone ? 0 : items.indexOf(sel)];
     if(el && el.offsetHeight) $('mapCards').style.height = el.offsetHeight + 'px';
   }
@@ -86,7 +95,7 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
   $('mapCards').addEventListener('scroll', () => {
     clearTimeout($('mapCards')._t);
     $('mapCards')._t = setTimeout(() => {
-      const i = items[Math.round($('mapCards').scrollLeft / $('mapCards').clientWidth)];
+      const c = $('mapCards'), off = [...c.children].map(e => Math.abs(e.offsetLeft - c.children[0].offsetLeft - c.scrollLeft)), i = items[off.indexOf(Math.min(...off))];
       if(i && i !== sel) select(i, {scroll: false});
     }, 120);
   }, {passive: true});
@@ -99,10 +108,11 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
 
   // ── Μέρες ──
   function drawDays(){
-    const tabs = dayTabs(quotes(), now()), other = !tabs.some(t => t.day === day);
+    const had = $('mapDays').contains(document.activeElement), tabs = dayTabs(quotes(), now()), other = !tabs.some(t => t.day === day);
     $('mapDays').innerHTML = tabs.map(t => `<button type="button" data-day="${t.day}" aria-pressed="${t.day === day}" aria-label="${esc(`${t.name}, ${t.n === 1 ? '1 δουλειά' : `${t.n} δουλειές`}`)}"><b>${esc(t.name)}</b><small>${t.n}</small></button>`).join('')
       + `<label class="map-pick${other ? ' on' : ''}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 2.500v4M16 2.500v4"/></svg>${other ? `<b>${esc(dayName(day, now()))}</b>` : ''}<input type="date" id="mapDay" aria-label="Άλλη μέρα" value="${day}"></label>`;
     const cur = $('mapDays').querySelector('[aria-pressed="true"],.map-pick.on');
+    if(had) (cur?.matches('button') ? cur : $('mapDay')).focus({preventScroll: true});      // η γραμμή ξαναγράφεται: η εστίαση μένει στη μέρα
     if(cur) $('mapDays').scrollLeft = Math.max(0, cur.offsetLeft - $('mapDays').offsetLeft - 20 - ($('mapDays').clientWidth - cur.offsetWidth) * (cur.offsetLeft > $('mapDays').clientWidth / 2 ? .5 : 1));
   }
   const goDay = d => { day = d; everyone = false; render(); };
@@ -129,14 +139,14 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
     items = everyone ? clientDots(clients(), deps.locationsOf) : dayItems(quotes(), day, deps);
     ({item: next, past} = everyone ? {item: null, past: false} : nextJob(items, day, now()));
     drawDays();
-    const pins = items.filter(i => i.pinned), net = online(), busy = !items.length && !everyone ? nextBusyDay(quotes(), day) : null;
+    const pins = items.filter(i => i.pinned), net = online(), busy = !items.length && !everyone ? nextBusyDay(quotes(), day) : null, written = items.length > 0 && items.every(i => i.address);
     $('mapLabel').textContent = everyone ? `${items.length === 1 ? '1 πελάτης' : `${items.length} πελάτες`} στον χάρτη` : mapLabel(items, day, now());
     $('mapEveryone').hidden = !everyone;
     $('mapStage').hidden = !net || !pins.length;
     $('mapStrip').hidden = net && !!pins.length || !items.length;
-    $('mapStripText').textContent = net ? items.length === 1 ? 'Βάλε διεύθυνση για να δεις τη δουλειά στον χάρτη.' : 'Βάλε διεύθυνση για να δεις τις δουλειές στον χάρτη.' : 'Ο χάρτης θέλει ίντερνετ. Όλα τα άλλα δουλεύουν.';
-    $('mapStripGo').hidden = !net;
-    $('mapFail').hidden = true;
+    $('mapStripText').textContent = net ? `${written ? 'Δείξε το σημείο' : 'Βάλε διεύθυνση'} για να δεις ${items.length === 1 ? 'τη δουλειά' : 'τις δουλειές'} στον χάρτη.` : 'Ο χάρτης θέλει ίντερνετ. Όλα τα άλλα δουλεύουν.';
+    $('mapStripGo').hidden = !net; $('mapStripGo').textContent = written ? 'Δείξε' : 'Βάλε';
+    $('mapFail').hidden = $('mapStage').hidden || !handle?.failed;
     $('mapEmpty').hidden = !!items.length;
     $('mapEmptyText').textContent = everyone ? 'Κανένας πελάτης δεν έχει θέση στον χάρτη ακόμα.' : daySentence([], when());
     $('mapNextDay').hidden = !busy; $('mapNextDay').onclick = () => goDay(busy);
@@ -157,11 +167,11 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
       const m = await mapUi();
       if(my !== gen) return;
       $('mapArea').innerHTML = ''; view = m.readView();
-      const h = await m.areaMap($('mapArea'), {...data, small: !full, labelBottom: () => $('mapLabel').offsetTop + $('mapLabel').offsetHeight,
-        over: () => [$('mapLabel'), $('mapFull')], onPick: pick, onShop: base, onAway: away => { $('mapAll').hidden = !away; }, onFail: () => { $('mapFail').hidden = false; }});
+      const h = await m.areaMap($('mapArea'), {...data, small: true, labelBottom: () => $('mapLabel').offsetTop + $('mapLabel').offsetHeight,
+        over: () => [$('mapLabel'), $('mapFull')], onPick: pick, onShop: base, onAway: away => { $('mapAll').hidden = !away; }, onFail: () => { $('mapFail').hidden = $('mapStage').hidden; }});
       if(my !== gen) return h.destroy();
-      handle = h; $('mapAll').hidden = true; select(sel);
-    } catch { if(my === gen){ $('mapStage').hidden = true; $('mapFail').hidden = false; } }
+      handle = h; $('mapAll').hidden = true; if(full){ h.setFull(true); h.overview(0); } select(sel);
+    } catch { if(my === gen){ setFull(false); $('mapStage').hidden = true; $('mapFail').hidden = false; } }
   }
 
   /** Πάτημα στον χάρτη. Πολλές στο ίδιο ακριβώς σημείο: κάθε πάτημα πάει στην επόμενή τους. */
@@ -207,6 +217,9 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
   $('mapShowAll').onclick = () => { everyone = !everyone; sheet.close(); render(); };
   $('mapEveryone').onclick = () => { everyone = false; render(); };
 
+  // Γύρισε ή έφυγε το σήμα με την οθόνη ανοιχτή.
+  onNet(() => { if(on() && online() === $('mapStage').hidden && items.some(i => i.pinned)) render(); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && full && on() && !document.querySelector('dialog[open]')) setFull(false); });
   // Ξανάνοιξε το κινητό: άλλαξε η μέρα ή η επόμενη δουλειά όσο ήταν κλειστό.
   document.addEventListener('visibilitychange', () => {
     if(document.hidden || !on()) return;

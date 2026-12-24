@@ -578,8 +578,9 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .crosshair::after{top:21px;left:0;height:2px;width:44px}
 .map-fix-msg{font-size:14px;min-height:1.3em;color:var(--ink)}
 .nav-ask{position:fixed;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));z-index:1210;box-shadow:0 8px 30px rgba(0,0,0,.2)}
-.nav-ask[hidden],.go-ask[hidden]{display:none}
-.go-ask{position:fixed;inset:0;z-index:1210;display:grid;place-items:center;padding:16px;background:rgba(10,12,16,.5)}
+.nav-ask[hidden]{display:none}
+.go-ask{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:16px;background:rgba(10,12,16,.5);color:var(--ink)}
+.go-ask[open]{display:grid;place-items:center}
 .go-ask>div{width:min(360px,100%);padding:20px;border-radius:18px;background:var(--paper);box-shadow:0 12px 40px rgba(0,0,0,.35)}
 .go-ask b{font-size:19px;line-height:1.3}
 .go-ask p{margin:6px 0 14px;color:var(--dim)}.go-ask strong{color:var(--ink);overflow-wrap:anywhere}
@@ -613,14 +614,14 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .map-pick{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
 .map-pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .map-pick:focus-within{outline:3px solid var(--pen);outline-offset:-2px}
-.map-stage{position:relative;margin-top:8px;height:clamp(200px,min(40vh,100vh - 400px),460px)}
-@supports(height:1dvh){.map-stage{height:clamp(200px,min(40dvh,100dvh - 400px),460px)}}
-@media(max-width:340px){.map-stage:not(.full){height:clamp(168px,calc(100vh - 398px),300px)}.map-label{top:6px!important;font-size:14px!important;padding:4px 10px!important}}
+.map-stage{position:relative;margin-top:8px;height:clamp(200px,min(40vh,100vh - 412px),460px)}
+@supports(height:1dvh){.map-stage{height:clamp(200px,min(40dvh,100dvh - 412px),460px)}}
+@media(max-width:340px){.map-stage:not(.full){height:clamp(168px,calc(100vh - 410px),290px)}.map-label{top:6px!important;font-size:14px!important;padding:4px 10px!important}}
 @media(prefers-reduced-motion:reduce){.job-cards{transition:none!important}}
 .area-map{position:absolute;inset:0;isolation:isolate;z-index:0;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:var(--paper)}
 .map-label{position:absolute;z-index:1;left:10px;top:10px;max-width:calc(100% - 20px);margin:0;padding:6px 12px;border-radius:12px;background:var(--paper);color:var(--ink);font-size:15px;line-height:1.3;font-weight:700;box-shadow:0 1px 6px rgba(0,0,0,.25);pointer-events:none}
 #mapFull{position:absolute;z-index:2;right:10px;bottom:30px;border:0;box-shadow:0 1px 6px rgba(0,0,0,.25)}
-#mapAll{position:absolute;z-index:2;left:10px;bottom:30px;min-height:48px;padding:0 18px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:16px;font-weight:700;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+#mapAll,.map-all{position:absolute;z-index:2;left:10px;bottom:30px;min-height:48px;padding:0 18px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:16px;font-weight:700;box-shadow:0 1px 6px rgba(0,0,0,.35)}
 .x-shut,.full .x-open{display:none}.full .x-shut{display:inline}
 .map-full,.map-full body{overflow:hidden}
 .map-stage.full{position:fixed;inset:0;z-index:1100;height:auto;margin:0;display:flex;flex-direction:column;background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
@@ -648,13 +649,14 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .job-tap{cursor:pointer}
 .job-top{display:flex;justify-content:space-between;gap:10px;font-size:15px;font-weight:700;color:var(--pen)}
 .job-top small{flex:none;font-size:15px;font-weight:600;color:var(--dim)}
-.job-when{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px}
+.job-when{display:flex;align-items:center;flex-wrap:wrap;gap:0 12px}
 .job-when b{font-size:38px;line-height:1.12;font-weight:800;font-variant-numeric:tabular-nums}
-.job-when strong{font-size:22px;line-height:1.25;font-weight:700;overflow-wrap:anywhere}
+.job-when strong{flex:1 1 min-content;font-size:22px;line-height:1.15;font-weight:700;overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .job-who{font-size:17px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .job-note{display:flex;gap:8px;margin-top:4px!important;font-size:16px;line-height:1.35;font-weight:600}
 .job-note .ico{width:20px;height:20px;margin-top:1px;color:var(--dim)}
-.job-note span{min-width:0;overflow-wrap:anywhere;white-space:pre-line}
+.job-note span{min-width:0;overflow-wrap:anywhere;white-space:pre-line;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.job.open .job-note span{display:block}
 .job-go,.job-call{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border-radius:14px;font-weight:700;text-decoration:none}
 .job-go{min-height:56px;margin-top:8px;padding:6px 12px;background:var(--pen);color:var(--paper);font-size:20px;line-height:1.2}
 .job-call{min-height:48px;margin-top:8px;border:1.5px solid var(--line);color:var(--ink);font-size:17px}
@@ -1630,10 +1632,10 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
     <div class="sug-act"><button type="button" id="caLater">Αργότερα</button></div>
   </div>
   <!-- Πριν ανοίξει το Google Maps (src/locations-ui.js) -->
-  <div class="go-ask" id="goAsk" role="alertdialog" aria-modal="true" aria-labelledby="goAskText" aria-describedby="goAskWhere" hidden>
+  <dialog class="go-ask" id="goAsk" role="alertdialog" aria-labelledby="goAskText" aria-describedby="goAskWhere">
     <div><b id="goAskText">Σίγουρα θες να πας στο Google Maps;</b><p>Θα σταλεί μόνο: <strong id="goAskWhere"></strong></p><p id="goAskApprox" hidden>Η θέση είναι κατά προσέγγιση. <button type="button" class="linkbtn" id="goAskFix">Διόρθωσέ τη πρώτα</button></p>
       <button type="button" class="primary" id="goAskYes">Ναι, πάμε</button><button type="button" class="ghost" id="goAskNo">Όχι, μένω εδώ</button></div>
-  </div>
+  </dialog>
   <div class="sign-pad" id="signPad" role="dialog" aria-modal="true" aria-labelledby="signText" hidden>
     <p class="sign-text" id="signText"></p>
     <div class="field"><label for="signName">Ονοματεπώνυμο πελάτη</label><input id="signName" autocomplete="off" maxlength="120"></div>

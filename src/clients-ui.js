@@ -1,6 +1,7 @@
 // Καρτέλα πελάτη (CLIENTS_ENABLED, μόνο Pro/Max): προτάσεις στο «Πελάτης», τηλέφωνο και διεύθυνση, λίστα πελατών,
 // καρτέλα (στοιχεία που διορθώνονται + οι προσφορές του). Οι δουλειές της ημέρας φαίνονται μόνο στο Ημερολόγιο.
 // Με το flag κλειστό το mountClients ΔΕΝ καλείται: τίποτα δεν φαίνεται, τίποτα δεν αποθηκεύεται.
+import { telOf } from './places.js';
 import { listClients, getClient, saveClient, deleteClient, suggest, clientField, commitClient, quotesOf, placeOf, matches, LIMITS } from './clients.js';
 import { navUrlText } from './nav.js';
 import { splitClient } from './calendar.js';
@@ -111,7 +112,7 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
   function renderCard(c){
     $('cTitle').textContent = c.name;
     $('cCall').hidden = !c.phone;
-    $('cCall').href = c.phone ? `tel:${c.phone.replace(/[^\d+]/g, '')}` : '#';
+    $('cCall').href = c.phone ? `tel:${telOf(c.phone)}` : '#';
     $('cNav').innerHTML = navHtml(placeOf(c));
     const list = quotesOf(c.id, quotes());
     $('cQuotes').innerHTML = list.length ? list.map(q => `<button type="button" class="q-open" data-open="${esc(q.id || '')}">

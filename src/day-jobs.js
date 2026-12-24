@@ -3,6 +3,7 @@ import { today as athensToday, addDays, weekday, isDate, TZ } from './dates.js';
 import { byDay, splitClient } from './calendar.js';
 import { PIN } from './locations.js';
 import { locationOf } from './day-map.js';
+import { mapText } from './places.js';
 
 const SHORT = ['Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ', 'Κυρ'];
 const GRACE = 60;      // λεπτά μετά την ώρα της που μια δουλειά μετράει ακόμα ως «επόμενη»
@@ -26,14 +27,14 @@ export function nextBusyDay(quotes, day){
 
 /**
  * Οι δουλειές της μέρας, όλες μαζί και με τη σειρά της ώρας: κι όσες δεν έχουν θέση ή διεύθυνση.
- * address: το κείμενο που καταλαβαίνει ένας χάρτης (οδός, αριθμός, περιοχή) ή ''. area: μόνο για την οθόνη.
+ * address: ό,τι μπορεί να φύγει στην πλοήγηση (src/places.js), ή ''. area: μόνο για την οθόνη, όπως γράφτηκε.
  */
 export function dayItems(quotes, day, {getLocation, locationsOf, getClient = () => null}){
   return (byDay(real(quotes), day, day).get(day) ?? []).map((q, i) => {
     const loc = locationOf(q, {getLocation, locationsOf}), {name, area} = splitClient(q.client || ''), c = q.client_id ? getClient(q.client_id) : null;
     const street = loc ? loc.address_text : (q.client_address || c?.address || ''), where = loc?.area || c?.area || area;
     return {n: i + 1, q, day, loc, client_id: q.client_id ?? loc?.client_id ?? null, name: name || 'Χωρίς όνομα πελάτη', title: String(q.title || '').trim(),
-      time: q.scheduled_time && q.scheduled_date === day ? q.scheduled_time : '', area: where, address: street ? [street, where].filter(Boolean).join(', ') : '',
+      time: q.scheduled_time && q.scheduled_date === day ? q.scheduled_time : '', area: where, address: mapText(street, where),
       pinned: !!loc && PIN.has(loc.geo_status), faint: loc?.geo_status === 'auto', phone: String(q.client_phone || c?.phone || '').trim(), notes: loc?.access_notes || ''};
   });
 }

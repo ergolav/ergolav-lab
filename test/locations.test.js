@@ -40,7 +40,8 @@ test('flag: MAP_ENABLED κλειστό, ανοιχτό μόνο στο MAX_FLAGS
   const html = read('index.html');
   const hidden = [...html.matchAll(/([^{}]*\.demo-basic[^{}]+)\{\s*display:\s*none\s*!important\s*\}/g)].flatMap(m => m[1].split(',').map(x => x.trim()));
   for(const sel of ['#cLocs', '#mapFix', '#goAsk', '#s-map', '.day-view']) assert.ok(hidden.includes(`.demo-basic ${sel}`), sel);
-  for(const id of ['cLocs', 'mapFix', 'goAsk']) assert.match(html, new RegExp(`id="${id}"[^>]*hidden`), id);
+  for(const id of ['cLocs', 'mapFix']) assert.match(html, new RegExp(`id="${id}"[^>]*hidden`), id);
+  assert.match(html, /<dialog class="go-ask" id="goAsk"/);
 });
 
 test('MAP_ENABLED=false: ΚΑΝΕΝΑ αίτημα σε tiles ή στη function geocoding (ούτε η βιβλιοθήκη, ούτε στο precache)', () => {
@@ -127,7 +128,7 @@ test('η αλλαγή θέσης ΔΕΝ αλλάζει ποτέ το κείμε�
 
 test('πλοήγηση: με πινέζα lat,lng, χωρίς πινέζα το κείμενο, χωρίς τίποτα διόρθωση· πάντα μετά από «Ναι»', () => {
   const l = newLoc();
-  assert.deepEqual(L.navAction(l), {kind: 'text', url: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent('Αγ. Παρασκευής 12, Χαλάνδρι')}, 'χωρίς πινέζα: το κείμενο οδός, αριθμός, περιοχή');
+  assert.deepEqual(L.navAction(l), {kind: 'text', url: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent('Αγ. Παρασκευής 12, Χαλάνδρι'), text: 'Αγ. Παρασκευής 12, Χαλάνδρι'}, 'χωρίς πινέζα: το κείμενο οδός, αριθμός, περιοχή');
   const secret = L.saveLocation({client_id: C1, label: 'Μυστικό', address_text: 'Ερμού 5', area: 'Αθήνα', access_notes: 'κουδούνι 3', geo_status: 'none'}, NOW);
   assert.equal(decodeURIComponent(L.navAction(secret).url.split('destination=')[1]), 'Ερμού 5, Αθήνα', 'ποτέ ετικέτα ή σημειώσεις');
   assert.deepEqual(L.navAction(L.saveLocation({client_id: C1, address_text: '', area: 'Αθήνα', geo_status: 'none'}, NOW)), {kind: 'fix', url: null}, 'μόνο περιοχή: δεν στέλνουμε κάπου στο περίπου');

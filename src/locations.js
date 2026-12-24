@@ -11,6 +11,7 @@
 import { UUID, newId } from './history.js';
 import { sha256 } from './sha256.js';
 import { navUrlAt, navUrlText } from './nav.js';
+import { mapText } from './places.js';
 
 export const STORE = 'ergolav.locations';
 export const DELETED = 'ergolav.locations.deleted';   // [{id, at, uid}]
@@ -152,7 +153,7 @@ export function biasOf(list = listLocations()){
  */
 export function navAction(l){
   if(!l) return {kind: 'fix', url: null};
-  if(!PIN.has(l.geo_status)) return l.address_text ? {kind: 'text', url: navUrlText(placeText(l))} : {kind: 'fix', url: null};
+  if(!PIN.has(l.geo_status)) { const text = mapText(l.address_text, l.area); return text ? {kind: 'text', url: navUrlText(text), text} : {kind: 'fix', url: null}; }
   return {kind: l.geo_status === 'confirmed' ? 'go' : 'approx', url: navUrlAt(l.lat, l.lng)};
 }
 

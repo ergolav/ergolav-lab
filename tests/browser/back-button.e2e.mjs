@@ -1,5 +1,6 @@
 // «Πίσω» πάνω αριστερά: σε κάθε οθόνη εκτός από την αρχική, μία οθόνη πίσω — χωρίς να χαθεί τίποτα.
 // Εκτέλεση: npm start &  και  PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/browser/back-button.e2e.mjs
+// PHONE_BACK=1 → τα ίδια ακριβώς με το «πίσω» του κινητού (ιστορικό του browser) αντί για το κουμπί ‹ (src/phone-back.js).
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const BASE = process.env.APP_URL || 'http://127.0.0.1:8087/';
 const b = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {});
@@ -14,7 +15,7 @@ await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
 await p.addInitScript(() => { window.SpeechRecognition = window.webkitSpeechRecognition = undefined; });
 const screen = () => p.evaluate(() => document.querySelector('.screen.on')?.id);
 const backShown = () => p.isVisible('#navBack');
-const back = async () => { await p.click('#navBack'); await p.waitForTimeout(150); };
+const back = async () => { if(process.env.PHONE_BACK) await p.goBack(); else await p.click('#navBack'); await p.waitForTimeout(process.env.PHONE_BACK ? 250 : 150); };
 const type = t => p.evaluate(t => { const el = document.getElementById('transcript'); el.textContent = t; el.dispatchEvent(new Event('input', {bubbles: true})); }, t);
 const qtyOf = name => p.locator('#lines .ln').filter({has: p.locator('.ln-name', {hasText: name})}).locator('[data-a="qty-edit"]').textContent();
 const pdfReady = () => p.waitForFunction(() => /^Στείλε/.test(document.getElementById('ctaBtn').textContent), null, {timeout: 60000});
@@ -102,15 +103,17 @@ try {
 
   // ── Ημερολόγιο / Προσφορές
   await p.goto(BASE); await p.waitForSelector('#s-start.on');
-  await p.click('#historyOpen'); await p.waitForSelector('#s-history.on');
-  await back();
-  ok('Ημερολόγιο → «Πίσω» → αρχική, με τα δύο κουμπιά', await screen() === 's-start' && await p.isVisible('#quotesOpen') && !(await backShown()));
-  await p.click('#quotesOpen'); await p.waitForSelector('#s-history.on');
-  await p.locator('#calList .q-open').first().click(); await p.waitForSelector('#s-pdf.on');
-  await back();
-  ok('PDF από τις Προσφορές → «Πίσω» → οι Προσφορές (λίστα)', await screen() === 's-history' && await p.isVisible('#calList') && await p.textContent('#calH1') === 'Προσφορές');
-  await back();
-  ok('Προσφορές → «Πίσω» → αρχική', await screen() === 's-start');
+  if(await p.isVisible('#quotesOpen')){      // στη δημόσια έκδοση (DEMO_MODE) δεν φαίνονται στην αρχική: τα δοκιμάζει το tests/phone-back.mjs στο /max/
+    await p.click('#historyOpen'); await p.waitForSelector('#s-history.on');
+    await back();
+    ok('Ημερολόγιο → «Πίσω» → αρχική, με τα δύο κουμπιά', await screen() === 's-start' && await p.isVisible('#quotesOpen') && !(await backShown()));
+    await p.click('#quotesOpen'); await p.waitForSelector('#s-history.on');
+    await p.locator('#calList .q-open').first().click(); await p.waitForSelector('#s-pdf.on');
+    await back();
+    ok('PDF από τις Προσφορές → «Πίσω» → οι Προσφορές (λίστα)', await screen() === 's-history' && await p.isVisible('#calList') && await p.textContent('#calH1') === 'Προσφορές');
+    await back();
+    ok('Προσφορές → «Πίσω» → αρχική', await screen() === 's-start');
+  }
 
   // ── Κείμενο με «OK» στην ερώτηση → αρχική
   await p.click('#mic'); await p.waitForSelector('#s-listen.on'); await type('δύο λεκάνες');
@@ -119,7 +122,7 @@ try {
 
   // ── Στενή οθόνη
   await p.setViewportSize({width: 320, height: 700});
-  await p.click('#historyOpen'); await p.waitForSelector('#s-history.on');
+  await p.click('#mic'); await p.waitForSelector('#s-listen.on');
   ok('320px: «Πίσω», λογότυπο και τίτλος χωράνε, χωρίς οριζόντια κύλιση', await backShown() && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   ok('χωρίς σφάλματα JavaScript', errs.length === 0, errs.join(' | '));
 } finally {

@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos,daily → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily,back → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
@@ -99,6 +99,8 @@ async function phone(who, width, {profile, photos = true} = {}){
   const p = await ctx.newPage();
   Object.assign(p, {who, net: 'ok', errors: [], sent: [], w: width});
   p.setDefaultTimeout(8000);
+  // Λίγο μετά από κάθε αλλαγή οθόνης κινείται και το ιστορικό (src/phone-back.js), και αυτό ακυρώνει ένα goto που μόλις ξεκίνησε.
+  const goto = p.goto.bind(p); p.goto = url => goto(url).catch(e => { if(!/ERR_ABORTED/.test(e.message)) throw e; return goto(url); });
   p.on('pageerror', e => p.errors.push(e.message));
   const cors = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'};
   await ctx.route('**/*', async route => {
@@ -650,7 +652,63 @@ async function daily(w){
   console.log('daily', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos, daily}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+/** Το «πίσω» του κινητού (Android, σύρσιμο στο iPhone, βελάκι του browser): ένα βήμα πίσω, χωρίς να χάνεται τίποτα. Από την πρώτη οθόνη βγαίνει κανονικά. */
+async function back(w){
+  db.reset();
+  const at = p => p.evaluate(() => [document.querySelector('.screen.on')?.id, document.querySelector('.screen.on h1')?.textContent, document.querySelector('dialog[open],.sheet.on')?.className ?? ''].join('|')).catch(() => 'έξω');
+  const press = async p => { await p.goBack().catch(() => {}); await p.waitForTimeout(200); return p.url().startsWith(ORIGIN) ? at(p) : 'έξω'; };
+  const same = (got, want, msg) => assert.equal(got, want, msg + ' ' + w), done = async p => { assert.deepEqual(p.errors.filter(e => !/localStorage.*denied/.test(e)), []); await p.context().close(); };      // το «denied» είναι της κενής σελίδας πριν από την εφαρμογή
+  const ROLES = 's-roles|Τι θες να κάνεις;|', F = ['Τι τεχνικό ψάχνεις;', 'Τι πρέπει να γίνει;', 'Πού και πότε;', 'Πώς τον θέλεις;', 'Πώς σε βρίσκει;', 'Έλεγξε το αίτημα'].map(t => 's-wait|' + t + '|');
+  await Promise.all([
+    // Η φόρμα, βήμα βήμα: πίσω περνά από τα ίδια βήματα με ό,τι γράφτηκε στη θέση του, μετά η επιλογή, και μετά βγαίνει.
+    (async () => {
+      const c = await phone(null, w); same(await at(c), ROLES, 'αρχή'); await role(c, '#playFind'); await form(c); same(await at(c), F[5], 'σύνοψη');
+      for(const [i, field, text] of [[4, '#fd-phone', '6900000001'], [3], [2, '#fd-area', 'Παγκράτι'], [1, '#fd-text', '<img src=x onerror=alert(1)> Στάζει'], [0]]){
+        same(await press(c), F[i], 'πίσω στο βήμα ' + i); if(field) same(await c.inputValue(field), text, 'χάθηκε ό,τι έγραψε');
+      }
+      same(await press(c), ROLES, 'πίσω στην επιλογή'); same(await press(c), 'έξω', 'από την πρώτη οθόνη βγαίνει'); await done(c);
+    })(),
+    // Μικτά: το ‹ της εφαρμογής και μετά το κινητό, ξανά μπροστά, το «μπροστά» του browser, και δύο γρήγορα πατήματα.
+    (async () => {
+      const c = await phone(null, w); await role(c, '#playFind'); await form(c); await c.click('#navBack'); await c.click('#navBack'); same(await at(c), F[3], 'δύο ‹');
+      same(await press(c), F[2], 'μετά από δύο ‹'); await next(c); await next(c); await next(c); same(await at(c), F[5], 'ξανά μπροστά'); assert.match(await c.innerText('.fd-sum'), SECRET);
+      same(await press(c), F[4], 'από τη σύνοψη'); await c.goForward().catch(() => {}); await c.waitForTimeout(200); same(await at(c), F[4], 'το «μπροστά» δεν αλλάζει οθόνη'); same(await press(c), F[3], 'μετά το «μπροστά»');
+      await next(c); await next(c); await c.evaluate(() => { history.back(); setTimeout(() => history.back(), 60); }); await c.waitForTimeout(500); same(await at(c), F[3], 'δύο γρήγορα');
+      // Από τη σύνδεση γυρίζει στην επιλογή, όπως το ‹, και η φόρμα περιμένει συμπληρωμένη. Το ίδιο μετά τους Όρους και το Απόρρητο.
+      await next(c); await next(c); await next(c); await c.waitForSelector('#s-login.on'); const login = await at(c);
+      for(const n of [0, 1]){ await c.locator('#s-login p.legal:visible a').nth(n).click(); await c.waitForTimeout(400); same(await press(c), login, 'από τους Όρους και το Απόρρητο'); }
+      same(await press(c), ROLES, 'από τη σύνδεση'); await c.click('#playFind'); assert.match(await c.innerText('#s-wait'), SECRET, 'χάθηκε η φόρμα'); await done(c);
+    })(),
+    // Google: γυρίζει με το αίτημα συμπληρωμένο, και το «πίσω» πάει στο προηγούμενο βήμα. Μετά την αποστολή, στην επιλογή.
+    (async () => {
+      const g = await phone(null, w); await role(g, '#playFind'); await form(g); await next(g); await g.waitForSelector('#s-login.on'); await g.click('#lgGoogle'); await g.waitForSelector('.fd-sum'); await g.waitForTimeout(300);
+      await g.click('.fd-sum', {position: {x: 4, y: 4}}); same(await press(g), F[4], 'μετά το Google'); same(await g.inputValue('#fd-phone'), '6900000001', 'μετά το Google');
+      await next(g); await next(g); await g.waitForSelector('.fd-track'); same(await press(g), ROLES, 'από το σταλμένο αίτημα');
+      // Τεχνικός: η φωτογραφία κλείνει μόνη της, μετά το αίτημα, η λίστα, η αρχική. Η απάντηση που γράφει μένει.
+      const jpg = await g.evaluate(() => { const k = document.createElement('canvas'); k.width = k.height = 400; const x = k.getContext('2d'); for(let i = 0; i < 400; i++){ x.fillStyle = `hsl(${i} 60% 50%)`; x.fillRect(i, 0, 1, 400); } return k.toDataURL('image/jpeg', .9).split(',')[1]; });
+      db.call(USERS.client.id, 'job_photo_add', {p_request: db.call(USERS.client.id, 'job_sync', {}).mine[0].id, p_n: 1, p_image: jpg}); await done(g);
+      const t = await tech('tech', w, 'Τεχνικός Ένα'); await role(t, '#playTech'); await t.waitForSelector('#s-start.on'); const home = await at(t);
+      await t.click('#adsOpen'); await t.waitForSelector('#s-ads [data-open]'); const list = await at(t);
+      await t.click('#s-ads [data-open]'); await t.waitForFunction(() => document.querySelector('.pj-photos img')?.naturalWidth > 100); const ad = await at(t); assert.equal(new Set([home, list, ad]).size, 3);
+      await t.fill('#pjNote', 'Έχω υλικά'); await t.click('[data-photo="1"]'); await t.waitForSelector('dialog.pj-view[open]');
+      same(await press(t), ad, 'η φωτογραφία κλείνει'); same(await t.inputValue('#pjNote'), 'Έχω υλικά', 'η απάντηση μένει'); same(await press(t), list, 'από το αίτημα στη λίστα'); same(await press(t), home, 'από τη λίστα στην αρχική'); await done(t);
+    })(),
+    // Προσφορά: «Άκυρο» στην ερώτηση κρατά το κείμενο, όσες φορές κι αν πατηθεί. Η αποστολή κλείνει πρώτη. Μετά το ξαναφόρτωμα, επιλογή και έξω.
+    (async () => {
+      const t = await tech('other', w, 'Τεχνικός Δύο'); await t.evaluate(() => Object.defineProperty(navigator, 'canShare', {configurable: true, value: () => false})); let asked = 0, yes = false; t.on('dialog', d => { asked++; void (yes ? d.accept() : d.dismiss()); });
+      await role(t, '#playTech'); await t.waitForSelector('#s-start.on'); await t.fill('#client', 'Νίκος Δοκιμαστικός'); await t.click('#mic'); await t.waitForFunction(() => document.querySelector('#transcript').textContent.includes('μπαταρία'));
+      for(const n of [1, 2, 3, 4]){ assert.match(await press(t), /^s-listen/, 'έφυγε από το κείμενο'); same(asked, n, 'δεν ρώτησε'); assert.match(await t.innerText('#transcript'), /μπαταρία/); }
+      const text = await at(t); await t.click('#ctaBtn'); await t.waitForSelector('#s-lines.on'); const lines = await at(t);
+      await t.click('#ctaBtn'); await t.waitForSelector('#s-pdf.on'); await t.waitForFunction(() => /^Στείλε/.test(document.querySelector('#ctaBtn').textContent), null, {timeout: 30000}); const pdf = await at(t); await t.waitForTimeout(800);      // αγνοεί πάτημα < 0,7″ μετά την προεπισκόπηση
+      await t.click('#ctaBtn'); await t.waitForSelector('#sheet.on'); same(await press(t), pdf, 'η αποστολή κλείνει'); same(await press(t), lines, 'από το PDF στον έλεγχο'); same(await press(t), text, 'από τον έλεγχο στο κείμενο');
+      yes = true; await t.evaluate(() => { window.old = true; }); await press(t); await t.waitForFunction(() => !window.old && document.querySelector('#s-start.on')); await t.waitForTimeout(400);
+      same(await press(t), ROLES, 'από την αρχική στην επιλογή ρόλου'); same(await press(t), 'έξω', 'και μετά βγαίνει'); await done(t);
+    })()
+  ]);
+  console.log('back', w, 'OK');
+}
+
+const parts = {journey, accounts, edges, photos, daily, back}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); }

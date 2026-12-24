@@ -86,6 +86,8 @@ export function searchable(text){
 }
 /** Γράφτηκε κάτι μετά την οδό που δεν το στέλνουμε (άγνωστη περιοχή, όροφος…): ό,τι βρεθεί χωρίς αυτό δεν είναι σίγουρο. */
 export const leftOut = text => { const {rest, number} = readRoad(String(text ?? '').replace(/[ \t]+/g, ' ').trim()); return rest.split(SEP).some(x => /\p{L}{2}/u.test(x) && !knownArea(x.trim(), !!number)); };
+/** «Κέντρο» υπάρχει σε κάθε πόλη: τότε κρατάμε την πόλη. */
+export const areaOf = r => r.city && r.city !== r.area && (/^κ[εέ]ντρο$/i.test(r.area || '') || !knownArea(r.area) && knownArea(r.city)) ? r.city : r.area || '';
 /** Ο αριθμός σπιτιού που έγραψε («Ολύμπου 15Α, Κυψέλη» → «15Α»), ή ''. */
 export const houseNumber = street => readRoad(String(street ?? '').replace(/[ \t]+/g, ' ').trim()).number ?? '';
 /** Ένας αριθμός για κλήση: ο πρώτος, αν έχουν γραφτεί δύο. '' αν δεν υπάρχει. */

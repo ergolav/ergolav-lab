@@ -106,11 +106,13 @@ test('ίδια οδός σε άλλη περιοχή: χωριστά· «Κέν�
 });
 
 test('πάροχος που αργεί ή απαντά χαλασμένα: σταματά, και δεν γράφεται «δεν βρέθηκε» στην cache', async () => {
-  const orig = console.error, keep = setInterval(() => {}, 20); console.error = () => {};
+  const orig = console.error, keep = setInterval(() => {}, 20); const said = []; console.error = (...x) => said.push(x.join(' '));
   try {
     const {deps, log} = fakes(), t0 = Date.now();
     const slow = await g.handle(req({q: 'Ερμού 5'}), {...deps, timeoutMs: 40, fetch: (u, {signal}) => new Promise((ok, no) => signal.addEventListener('abort', () => no(signal.reason)))});
-    assert.equal(slow.status, 502); assert.ok(Date.now() - t0 < 2000);
+    assert.equal(slow.status, 502); assert.deepEqual(said.splice(0), ['geocode: provider_timeout']);
+    await g.handle(req({q: 'Ερμού 5'}), {...deps, timeoutMs: 40, fetch: async (u, {signal}) => ({ok: true, json: () => new Promise((ok, no) => signal.addEventListener('abort', () => no(signal.reason)))})}); assert.deepEqual(said.splice(0), ['geocode: provider_timeout'], 'κόλλησε στη μέση');
+    await g.handle(req({q: 'Ερμού 5'}), {...deps, fetch: async u => { throw new TypeError('error sending request for url (' + u + ')'); }}); assert.deepEqual(said.splice(0), ['geocode: provider_down']); assert.ok(Date.now() - t0 < 2000);
     for(const body of ['όχι json', '{}', '{"results": "x"}']) assert.equal((await g.handle(req({q: 'Ερμού 5'}), {...deps, fetch: async () => new Response(body)})).status, 502, body);
     assert.equal(log.upserts.length, 0);
     const empty = fakes({provider: () => []}); await g.handle(req({q: 'Ερμού 5'}), empty.deps); assert.equal(Date.parse(empty.log.upserts[0][1].expires_at) - Date.UTC(2026, 11, 19, 10), 86400e3, '«δεν βρέθηκε»: μία μέρα');
@@ -127,7 +129,7 @@ test('συντομογραφίες, τόνοι, κέντρο προτίμηση�
   assert.equal(a.expand('Αγ. Δημητρίου 5'), 'Αγίου Δημητρίου 5');
   assert.equal(a.expand('Αγ. Αναργύρων 3'), 'Αγίων Αναργύρων 3');
   assert.equal(a.expand('Πλ. Συντάγματος'), 'Πλατεία Συντάγματος');
-  for(const [x, y] of [['Αγ. Παρασκευή', 'Αγία Παρασκευή'], ['Αγ. Βαρβάρα', 'Αγία Βαρβάρα'], ['Αγ. Δημήτριος', 'Άγιος Δημήτριος'], ['Αγ. Ανάργυροι', 'Άγιοι Ανάργυροι'], ['Αγ. Ιωάννης Ρέντης', 'Άγιος Ιωάννης Ρέντης'], ['Αγ. Ιωάννου 3', 'Αγίου Ιωάννου 3'], ['Αγ. Βαρβάρας 3', 'Αγίας Βαρβάρας 3'], ['Αγ.Παρασκευής 12', 'Αγίας Παρασκευής 12'], ['Λ.Κηφισίας 20', 'Λεωφόρος Κηφισίας 20'], ['Ερμού 5, Αγ.Παρασκευή', 'Ερμού 5, Αγία Παρασκευή']]) assert.equal(a.expand(x), y);
+  for(const [x, y] of [['Αγ. Παρασκευή', 'Αγία Παρασκευή'], ['Αγ. Βαρβάρα', 'Αγία Βαρβάρα'], ['Αγ. Δημήτριος', 'Άγιος Δημήτριος'], ['Αγ. Ανάργυροι', 'Άγιοι Ανάργυροι'], ['Αγ. Ιωάννης Ρέντης', 'Άγιος Ιωάννης Ρέντης'], ['Αγ. Ιωάννου 3', 'Αγίου Ιωάννου 3'], ['Αγ. Βαρβάρας 3', 'Αγίας Βαρβάρας 3'], ['Αγ. Ανδρέα 10, Πάτρα', 'Αγίου Ανδρέα 10, Πάτρα'], ['Αγ. Λουκά 3', 'Αγίου Λουκά 3'], ['Αγ. Ιωάννη Θεολόγου', 'Αγίου Ιωάννη Θεολόγου'], ['Αγ. Σάββα', 'Αγίου Σάββα'], ['Αγ. Σπυρίδωνος 4', 'Αγίου Σπυρίδωνος 4'], ['Αγ. Παντελεήμονος', 'Αγίου Παντελεήμονος'], ['Αγ. Παντελεήμων', 'Άγιος Παντελεήμων'], ['Αγ. Τριάδος 7', 'Αγίας Τριάδος 7'], ['Αγ. Τριάδα', 'Αγία Τριάδα'], ['Αγ. Μαρίνα', 'Αγία Μαρίνα'], ['Αγ. Πάντων', 'Αγίων Πάντων'], ['Αγ.Παρασκευής 12', 'Αγίας Παρασκευής 12'], ['Λ.Κηφισίας 20', 'Λεωφόρος Κηφισίας 20'], ['Ερμού 5, Αγ.Παρασκευή', 'Ερμού 5, Αγία Παρασκευή']]) assert.equal(a.expand(x), y);
   assert.equal(a.fold('ΧΑΛΆΝΔΡΙ'), a.fold('χαλανδρι'));
   assert.deepEqual(a.cleanBias({lat: 38.04123, lng: 23.79987}), {lat: 38.04, lng: 23.8});
   assert.equal(a.cleanBias({lat: 48.85, lng: 2.35}), null, 'Παρίσι');

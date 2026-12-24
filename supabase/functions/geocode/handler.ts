@@ -54,9 +54,11 @@ export function providerUrl(text: string, bias: Bias | null, apiKey: string): st
 async function search(text: string, bias: Bias | null, deps: Deps): Promise<{ results: Result[]; approx: boolean }> {
   const list = variants(text), signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
   for (let i = 0; i < list.length; i++) {
-    const res = await deps.fetch(providerUrl(list[i], bias, deps.apiKey), { signal, headers: { Accept: 'application/json', 'User-Agent': USER_AGENT } });
+    // Δικοί μας κωδικοί: το μήνυμα του δικτύου μπορεί να γράφει όλο το URL.
+    const failed = () => { throw new Error(signal.aborted ? 'provider_timeout' : 'provider_down'); };
+    const res: Response = await deps.fetch(providerUrl(list[i], bias, deps.apiKey), { signal, headers: { Accept: 'application/json', 'User-Agent': USER_AGENT } }).catch(failed);
     if (!res.ok) throw new Error(`provider_${res.status}`);
-    const body = await res.json().catch(() => null);
+    const body = await res.json().catch(() => signal.aborted ? failed() : null);
     if (!Array.isArray(body?.results)) throw new Error('provider_bad');      // χαλασμένη απάντηση: όχι «δεν βρέθηκε», και όχι στην cache
     const rows = body.results;
     const results = dedupe(rows.map((r: Record<string, unknown>) => fromProvider(r)), LIMIT);

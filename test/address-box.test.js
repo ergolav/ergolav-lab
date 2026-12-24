@@ -31,6 +31,12 @@ test('άγνωστη περιοχή που δεν στάλθηκε: το απο�
 test('«Κέντρο» κρατά το όνομα της πόλης', () => {
   assert.equal(B.areaOf(R({area: 'Κέντρο', city: 'Θεσσαλονίκη'})), 'Θεσσαλονίκη'); assert.equal(B.areaOf(R({area: 'Κυψέλη', city: 'Αθήνα'})), 'Κυψέλη'); assert.equal(B.areaOf(R({area: 'Άγνωστη Συνοικία', city: 'Λάρισα'})), 'Λάρισα'); assert.equal(B.areaOf(R({area: 'Κέντρο'})), 'Κέντρο');
 });
+test('η πόλη μένει και από «Διόρθωση θέσης» και από την αυτόματη αναζήτηση', async () => {
+  const L = await import('../src/locations.js'), r = R({street: 'Ερμού', housenumber: '5', area: 'Κέντρο', city: 'Θεσσαλονίκη'});
+  const l = L.saveLocation({client_id: '11111111-1111-4111-8111-111111111111', address_text: 'Ερμού 5', area: 'Θεσσαλονίκη', geo_status: 'none'}); assert.equal(L.choose(l.id, r).area, 'Θεσσαλονίκη');
+  const m = L.saveLocation({client_id: '11111111-1111-4111-8111-111111111111', address_text: 'Ερμού 5', geo_status: 'none'}); assert.equal(L.applyAuto(m.id, [r]).area, 'Θεσσαλονίκη');
+  const only = B.fromPick(R({street: '', area: 'Κέντρο', city: 'Πάτρα'}), 'Πάτρα'); assert.deepEqual([only.address_text, only.area], ['', 'Πάτρα']);
+});
 test('αυτόματη θέση μόνο αν βρέθηκε οδός', async () => {
   const L = await import('../src/locations.js'), l = L.saveLocation({client_id: '11111111-1111-4111-8111-111111111111', address_text: 'Αγίας Παρασκευής 999', geo_status: 'none'});
   assert.deepEqual([L.applyAuto(l.id, [R({street: '', area: 'Χαλάνδρι'})]).geo_status, L.getLocation(l.id).lat], ['needs_choice', null]);

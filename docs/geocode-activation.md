@@ -240,6 +240,7 @@ import { adminKey } from './delete-account-handler.ts';
 | `geocode: provider_401` ή `provider_403` | Λάθος ή περιορισμένο κλειδί Geoapify. Ξανά το βήμα 12 ή 30. |
 | `geocode: provider_429` | Πολλές αναζητήσεις για το δωρεάν πλάνο. |
 | `geocode: provider_bad` | Το Geoapify έστειλε χαλασμένη απάντηση. Δοκίμασε αργότερα. |
+| `geocode: provider_timeout` ή `provider_down` | Το Geoapify άργησε ή δεν απάντησε. Δοκίμασε αργότερα. |
 | `geocode: provider_5…` | Πρόβλημα στο Geoapify. Δοκίμασε αργότερα. |
 
 **Αν θέλεις να το κλείσεις:** Edge Functions → Secrets του prod → σβήσε το `GEOAPIFY_API_KEY`. Δεν βγαίνουν προτάσεις, ο χάρτης και όλα τα άλλα δουλεύουν. Τις migrations μην τις αναιρέσεις μόνος σου, γιατί σβήνουν δεδομένα.

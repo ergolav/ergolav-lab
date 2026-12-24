@@ -2,7 +2,8 @@
 // καρτέλα πελάτη. Οι προτάσεις βοηθούν, δεν μπλοκάρουν ποτέ: χωρίς υπηρεσία, χωρίς σήμα ή χωρίς αποτελέσματα απλώς δεν φαίνονται,
 // και το κείμενο μένει όπως γράφτηκε. Στην αναζήτηση φεύγει ΜΟΝΟ το κείμενο της διεύθυνσης (src/geocode.js).
 import { typeahead, CREDIT_HTML } from './geocode.js';
-import { houseNumber, knownArea } from './places.js';
+import { houseNumber, knownArea, areaOf } from './places.js';
+export { areaOf };
 import { esc } from './html.js';
 
 const PAUSE = 10 * 60e3;
@@ -25,13 +26,11 @@ export function pickStatus(r, typed = ''){
   if(!r.street) return 'none';
   return !r.approx && r.housenumber && (!n || same(n, r.housenumber)) ? 'confirmed' : 'auto';
 }
-/** «Κέντρο» υπάρχει σε κάθε πόλη: τότε κρατάμε την πόλη. */
-export const areaOf = r => r.city && r.city !== r.area && (/^κ[εέ]ντρο$/i.test(r.area || '') || !knownArea(r.area) && knownArea(r.city)) ? r.city : r.area || '';
 /** Μια πρόταση → ό,τι αποθηκεύεται για τη διεύθυνση. */
 export function fromPick(r, typed = ''){
   const geo_status = pickStatus(r, typed), text = splitAddress(typed).address_text, low = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   // Έγραφε την ίδια την περιοχή («Χαλάν»): δεν είναι οδός.
-  const own = r.area && low(r.area).startsWith(low(text)) ? '' : text;
+  const own = [r.area, areaOf(r)].some(x => x && low(x).startsWith(low(text))) ? '' : text;
   return {address_text: streetOf(r, typed) || own, area: areaOf(r), postal_code: r.postal_code || '',
     ...(geo_status === 'none' ? {geo_status, lat: null, lng: null} : {geo_status, lat: r.lat, lng: r.lng})};
 }

@@ -30,7 +30,7 @@ const icon = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO
  */
 export function mountMapSection({show, cta, quotes, clients, deps, city, shop, askCity, mapUi, navigate, fix, openClient, openBase,
   online = () => navigator.onLine, onNet = () => {}, now = Date.now}){
-  let day = null, items = [], sel = null, next = null, past = false, everyone = false, handle = null, gen = 0, view = null, full = false, lastToday = null, aim = null;
+  let day = null, items = [], sel = null, next = null, past = false, everyone = false, handle = null, gen = 0, view = null, full = false, lastToday = null, aim = null, turning = 0;
   const on = () => $('s-map').classList.contains('on');
   const isToday = () => day === athensToday(now());
   const when = () => { const n = dayName(day, now()); return n === 'Σήμερα' || n === 'Αύριο' ? n : longDate(day, now()); };
@@ -75,13 +75,21 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
   }
   const watch = globalThis.ResizeObserver ? new ResizeObserver(fit) : null;      // γράμματα που φορτώνουν ή μεγαλώνουν, περιστροφή
   const watchCards = () => { watch?.disconnect(); for(const c of $('mapCards').children) watch?.observe(c); };
+  /** Γυρίζει την κάρτα στη δουλειά που διαλέχτηκε. Αν κάτι κόψει το μαλακό γύρισμα στη μέση, τελειώνει μονομιάς. */
+  const leftOf = i => { const c = $('mapCards'), el = c.children[items.indexOf(i)]; return el ? el.offsetLeft - c.children[0].offsetLeft : 0; };
+  function turn(i, soft){
+    aim = i; clearTimeout(turning);
+    const left = leftOf(i), calm = !soft || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('mapCards').scrollTo({left, behavior: calm ? 'auto' : 'smooth'});
+    turning = setTimeout(() => { if(aim === i && Math.abs($('mapCards').scrollLeft - leftOf(i)) > 2) $('mapCards').scrollTo({left: leftOf(i), behavior: 'auto'}); aim = null; }, calm ? 60 : 650);
+  }
   /** Διαλέγει δουλειά. near: πάτημα του τεχνικού → ο χάρτης πάει κοντά. Αλλιώς μόνο τονίζει την πινέζα. */
   function select(i, {near = false, scroll = true} = {}){
     sel = i;
     $('mapList').querySelectorAll('li').forEach((li, k) => { li.classList.toggle('on', items[k] === i); li.querySelector('[data-row]').setAttribute('aria-current', String(items[k] === i)); });
     $('mapDots').querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', items[k] === i));
     const el = $('mapCards').children[items.indexOf(i)];
-    if(scroll && el){ aim = i; $('mapCards').scrollTo({left: el.offsetLeft - $('mapCards').offsetLeft, behavior: near && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto'}); }
+    if(scroll && el) turn(i, near);
     fit(); bar();
     if(near && i?.pinned && handle) handle.focus(i); else handle?.pick(i?.pinned ? i : null);
   }
@@ -98,7 +106,7 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
     $('mapCards')._t = setTimeout(() => {
       if(everyone || !items.length) return;
       const c = $('mapCards'), off = [...c.children].map(e => Math.abs(e.offsetLeft - c.children[0].offsetLeft - c.scrollLeft)), i = items[off.indexOf(Math.min(...off))];
-      if(aim){ if(i === aim) aim = null; return; }      // γυρίζει μόνη της προς τη δουλειά που πατήθηκε: οι ενδιάμεσες δεν μετράνε
+      if(aim) return;      // γυρίζει μόνη της προς τη δουλειά που πατήθηκε: οι ενδιάμεσες δεν μετράνε
       if(i && i !== sel) select(i, {scroll: false});
     }, 120);
   }, {passive: true});

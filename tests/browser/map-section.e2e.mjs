@@ -79,46 +79,18 @@ const openMap = async p => { await p.click('#mapOpen'); await p.waitForSelector(
 const pins = p => p.$$eval('.map-pin', e => e.map(x => x.textContent.trim()).sort());
 
 try {
-  // ── με πόλη και συνεργείο ──
+  // Η οθόνη του Χάρτη ελέγχεται στο tests/play-map.mjs. Εδώ: η διόρθωση θέσης και η αναζήτηση.
   const m = await device();
   ok('κουμπί «🗺️ Χάρτης» στην αρχική, δίπλα στα άλλα', await m.locator('#mapOpen').isVisible() && await m.locator('#startGrid #mapOpen').count() === 1);
-  await openMap(m); await m.click('#mapMore summary');
-  await m.waitForSelector('.map-pin', {timeout: 15000});
-  ok('δεν ρωτά πόλη όταν υπάρχει', await m.locator('#cityAsk').isHidden());
-  ok('«Σήμερα»: μόνο οι σημερινές (όχι οι «Χάθηκε»), αριθμημένες με τη σειρά ώρας', JSON.stringify(await pins(m)) === JSON.stringify(['1', '3']),
-    JSON.stringify(await pins(m)));
-  ok('«Σήμερα»: η δουλειά χωρίς θέση στο «Χωρίς θέση (1)»', /Χωρίς θέση \(1\)/.test(await m.textContent('#mapNoPlace')) && /2\./.test(await m.textContent('#mapNoPlace')));
-  ok('σημάδι συνεργείου (δεν μετράει στις πινέζες)', await m.locator('.map-shop').count() === 1 && (await pins(m)).length === 2);
-  ok('κανένα tile κάτω από zoom 10 (ποτέ όλη η Ελλάδα)', m.zooms.length > 0 && Math.min(...m.zooms) >= 10, `zoom ${Math.min(...m.zooms)}–${Math.max(...m.zooms)}`);
-  await m.click('[data-range=tomorrow]'); await m.waitForTimeout(800);
-  ok('«Αύριο»: μόνο η αυριανή', JSON.stringify(await pins(m)) === JSON.stringify(['1']) && /1 δουλειά/.test(await m.textContent('#mapSummary')));
-  await m.click('[data-range=week]'); await m.waitForTimeout(800);
-  ok('«Αυτή την εβδομάδα»: σήμερα και αύριο (αν είναι στην ίδια εβδομάδα), μία φορά η καθεμία',
-    /δουλει/.test(await m.textContent('#mapSummary')) && (await pins(m)).length >= 2);
-  await m.fill('#mapDay', tomorrow); await m.dispatchEvent('#mapDay', 'change'); await m.waitForTimeout(800);
-  ok('«Επιλογή ημέρας»: η μέρα που διάλεξε', JSON.stringify(await pins(m)) === JSON.stringify(['1']));
-  await m.click('[data-show=clients]'); await m.waitForTimeout(800);
-  ok('«Όλοι οι πελάτες»: κουκίδες χωρίς αριθμό (γεμάτη = επιβεβαιωμένη, αχνή = αυτόματη)', await m.locator('.map-dot').count() === 2
-    && await m.locator('.map-dot.faint').count() === 1 && await m.locator('.map-pin').count() === 0);
-  ok('«Όλοι οι πελάτες»: όποιος δεν έχει θέση στο «Χωρίς θέση (1)»', /Χωρίς θέση \(1\)/.test(await m.textContent('#mapNoPlace')));
-  await m.click('[data-show=jobs]'); await m.click('[data-range=today]'); await m.waitForTimeout(800);
-  await m.click('.map-pin:has-text("1")');
-  const card = await m.textContent('#mapGuide') + await m.textContent('#mapSteps') + await m.textContent('#mapCard');
-  ok('κάρτα πινέζας: ώρα, πελάτης, δουλειά, [Πλοήγηση] [Διόρθωση θέσης] [Άνοιγμα πελάτη]', /09:00/.test(card) && /Πελάτης 2/.test(card)
-    && /Δουλειά 2/.test(card) && /Πλοήγηση/.test(card) && /Διόρθωση θέσης/.test(card) && /Άνοιγμα πελάτη/.test(card));
-  await m.click('#mapGo');
-  ok('πλοήγηση σε «κατά προσέγγιση» → πρώτα ερώτηση', await m.locator('#navAsk').isVisible());
-  await m.click('#navAskGo');
-  ok('«Πάμε έτσι» → Google Maps με lat,lng', /destination=38\.050600,23\.805500$/.test(await m.evaluate(() => window.__opened.at(-1))));
+  await openMap(m); await m.waitForSelector('.map-pin', {timeout: 15000});
 
   // ── διόρθωση α → β → γ ──
-  await m.click('#mapBot'); await m.waitForTimeout(1000);      // πάλι όλες οι δουλειές
-  await m.click('.map-pin:has-text("3")'); await m.click('#mapCard [data-c=fix]');
+  await m.locator('.map-row').nth(2).click(); await m.waitForTimeout(1000); await m.locator('.job').nth(2).locator('[data-act=fix]').click();
   await m.waitForSelector('#mapFix:not([hidden]) .maplibregl-canvas');
   ok('α) με θέση: ανοίγει στη θέση του πελάτη, zoom 17', await m.getAttribute('#mapFix', 'data-from') === 'a' && m.zooms.at(-1) >= 15, `zoom ${m.zooms.at(-1)}`);
   ok('«Είμαι εδώ τώρα» φαίνεται σε κινητό', await m.locator('[data-fix-here]').isVisible());
   await m.click('[data-fix-cancel]');
-  await m.click('#mapNoPlace [data-np]');                      // η needs_choice «Ολύμπου 15»
+  await m.locator('.map-row').nth(1).click(); await m.waitForTimeout(700); await m.locator('.job').nth(1).locator('[data-act=fix]').click();      // η needs_choice «Ολύμπου 15»
   await m.waitForSelector('#mapFix:not([hidden]) [data-fix-results] .sug');
   await m.waitForTimeout(300);
   const labels = await m.$$eval('[data-fix-results] .sug', e => e.map(x => x.textContent));
@@ -139,18 +111,14 @@ try {
 
   // ── χωρίς πόλη, χωρίς συνεργείο, υπολογιστής, υπηρεσία που δεν απαντά ──
   const d = await device({city: null, shop: false, mobile: false, geo: 'down'});
-  await openMap(d); await d.evaluate(() => { document.getElementById('mapMore').open = true; });
-  ok('χωρίς πόλη → «Σε ποια πόλη δουλεύεις;»', await d.locator('#cityAsk').isVisible() && /Σε ποια πόλη δουλεύεις;/.test(await d.textContent('#cityAsk')));
-  ok('μέχρι να απαντήσει, ο χάρτης είναι στην Αθήνα', /Αθήνα/.test(await d.textContent('#mapCityName')));
-  await d.waitForSelector('.map-pin', {timeout: 15000});
-  ok('χωρίς συνεργείο: κανένα σημάδι', await d.locator('.map-shop').count() === 0);
-  await d.fill('#caInput', 'θεσσαλ');
-  await d.click('#caList [data-city=thessaloniki]');
-  await d.waitForTimeout(800);
-  ok('διάλεξε πόλη → ο χάρτης πάει εκεί', await d.locator('#cityAsk').isHidden() && /Θεσσαλονίκη/.test(await d.textContent('#mapCityName')));
-  ok('κανένα tile κάτω από zoom 10', Math.min(...d.zooms) >= 10, `zoom ${Math.min(...d.zooms)}`);
-  await d.click('[data-show=clients]'); await d.waitForTimeout(500);
-  await d.click('#mapNoPlace [data-np]');
+  await openMap(d); await d.waitForSelector('.map-pin', {timeout: 15000});
+  ok('χωρίς πόλη και χωρίς βάση: ο Χάρτης ανοίγει και δεν ρωτά τίποτα', await d.locator('#cityAsk').isHidden() && await d.locator('.map-shop').count() === 0);
+  ok('κανένα πλακίδιο που να δείχνει τη μισή Ελλάδα', Math.min(...d.zooms) >= 8, `zoom ${Math.min(...d.zooms)}`);
+  await d.click('#mapGear'); await d.click('#mapCityChange');
+  ok('γρανάζι → «Σε ποια πόλη δουλεύεις;»', await d.locator('#cityAsk').isVisible() && /Σε ποια πόλη δουλεύεις;/.test(await d.textContent('#cityAsk')));
+  await d.fill('#caInput', 'θεσσαλ'); await d.click('#caList [data-city=thessaloniki]'); await d.waitForTimeout(500);
+  await d.click('#mapGear'); ok('διάλεξε πόλη → μένει', /Θεσσαλονίκη/.test(await d.textContent('#mapCityName'))); await d.click('#mapSheet [data-close]');
+  await d.locator('.map-row').nth(1).click(); await d.waitForTimeout(700); await d.locator('.job').nth(1).locator('[data-act=fix]').click();
   await d.waitForSelector('#mapFix:not([hidden]) .maplibregl-canvas');
   await d.waitForFunction(() => document.querySelector('[data-fix-msg]').textContent.length > 0, null, {timeout: 5000}).catch(() => {});
   ok('γ) χωρίς θέση και χωρίς αποτέλεσμα: στην πόλη του τεχνικού', await d.getAttribute('#mapFix', 'data-from') === 'c');
@@ -158,15 +126,6 @@ try {
     /Η υπηρεσία δεν απαντά, δοκίμασε ξανά/.test(await d.textContent('[data-fix-msg]')), await d.textContent('[data-fix-msg]'));
   ok('«Είμαι εδώ τώρα» ΔΕΝ φαίνεται σε υπολογιστή', await d.locator('[data-fix-here]').isHidden());
   await d.click('[data-fix-cancel]');
-  // χωρίς σύνδεση: λίστα με πλοήγηση, χωρίς χάρτη
-  await d.click('[data-show=jobs]');
-  await d.context().setOffline(true); await d.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await d.click('[data-range=today]'); await d.waitForTimeout(500);
-  ok('χωρίς σύνδεση: λίστα δουλειών με «Πλοήγηση», χωρίς χάρτη', await d.locator('#mapArea').isHidden()
-    && await d.locator('#mapOffline [data-off]').count() === 2 && /Χωρίς σύνδεση/.test(await d.textContent('#mapOffline')));
-  await d.click('#mapOffline [data-off]');
-  if(await d.locator('#navAsk').isVisible()) await d.click('#navAskGo'); else await d.click('#goAskYes');      // κατά προσέγγιση: πρώτα η ερώτηση
-  ok('χωρίς σύνδεση: η πλοήγηση δουλεύει', /google\.com\/maps\/dir/.test(await d.evaluate(() => window.__opened.at(-1) || '')));
   ok('χωρίς σφάλματα JavaScript', !d.errs.length, d.errs.join(' | '));
   await d.context().close();
 } finally {

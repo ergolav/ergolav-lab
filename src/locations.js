@@ -10,7 +10,8 @@
 // - Κάθε τοποθεσία ανήκει σε έναν λογαριασμό (uid): στην ίδια συσκευή ο καθένας βλέπει ΜΟΝΟ τις δικές του.
 import { UUID, newId } from './history.js';
 import { sha256 } from './sha256.js';
-import { navUrlAt } from './nav.js';
+import { navUrlAt, navUrlText } from './nav.js';
+import { mapText } from './places.js';
 
 export const STORE = 'ergolav.locations';
 export const DELETED = 'ergolav.locations.deleted';   // [{id, at, uid}]
@@ -146,9 +147,13 @@ export function biasOf(list = listLocations()){
   return {lat: Math.round(lat * 100) / 100, lng: Math.round(lng * 100) / 100};
 }
 
-/** Τι κάνει το κουμπί «Πλοήγηση»: 'go' (επιβεβαιωμένη), 'approx' (ρωτάμε πρώτα), 'fix' (χωρίς θέση: διόρθωση). */
+/**
+ * Τι κάνει το κουμπί «Πλοήγηση»: 'go' (επιβεβαιωμένη θέση), 'approx' (κατά προσέγγιση: το λέμε), 'text' (χωρίς θέση: το κείμενο
+ * οδός, αριθμός, περιοχή), 'fix' (ούτε θέση ούτε οδός). ΠΟΤΕ όνομα, τηλέφωνο, ετικέτα ή σημειώσεις στον σύνδεσμο.
+ */
 export function navAction(l){
-  if(!l || !PIN.has(l.geo_status)) return {kind: 'fix', url: null};
+  if(!l) return {kind: 'fix', url: null};
+  if(!PIN.has(l.geo_status)) { const text = mapText(l.address_text, l.area); return text ? {kind: 'text', url: navUrlText(text), text} : {kind: 'fix', url: null}; }
   return {kind: l.geo_status === 'confirmed' ? 'go' : 'approx', url: navUrlAt(l.lat, l.lng)};
 }
 
@@ -156,6 +161,11 @@ export function navAction(l){
 export function legacyLocationId(clientId){
   const h = sha256(`ergolav-location:${clientId}`);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+/** Τοποθεσία που γράφτηκε σε άλλον λογαριασμό από τον πελάτη της (παλιό λάθος, κοινή συσκευή): γυρίζει στον δικό του. */
+export function repairOwners(owners){
+  const list = stored(), wrong = l => owners.get(l.client_id) && owners.get(l.client_id) !== l.uid;
+  if(list.some(wrong)) write(list.map(l => wrong(l) ? {...l, uid: owners.get(l.client_id)} : l));
 }
 /** Για κάθε πελάτη με διεύθυνση και καμία τοποθεσία: μία, χωρίς θέση. Ξανατρέξιμο. Επιστρέφει πόσες έφτιαξε. */
 export function migrateLegacy(clients, now = Date.now()){

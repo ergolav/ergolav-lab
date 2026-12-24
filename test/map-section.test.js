@@ -10,7 +10,6 @@ beforeEach(() => {
   globalThis.localStorage = {getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = String(v); }, removeItem: k => { delete data[k]; },
     key: i => Object.keys(data)[i] ?? null, get length(){ return Object.keys(data).length; }};
 });
-const S = await import('../src/map-section.js');
 const D = await import('../src/day-map.js');
 const CI = await import('../src/cities.js');
 const W = await import('../src/work-area.js');
@@ -36,14 +35,20 @@ test('κανένας χάρτης κάτω από zoom 10 ή σε όλη την 
   const ui = read('src/map-ui.js');
   assert.doesNotMatch(ui, /zoom: 7|GREECE = \{/);
   assert.match(ui, /zoom: gl\(Math\.max\(MIN_ZOOM, zoom\)\)/);
-  // Ανοίγει όσο πιο κοντά χωράνε ΟΛΕΣ οι πινέζες· χωρίς πινέζες, ή αν θα φαινόταν η μισή Ελλάδα, στην πόλη (null).
-  assert.equal(D.openZoom(0, 15), null);
-  assert.equal(D.openZoom(2, 14), 14);
-  assert.equal(D.openZoom(2, 10.4), 10.4, 'πιο μακριά από την πόλη, αν έτσι χωράνε όλες');
-  assert.equal(D.openZoom(2, 8), null);
-  assert.equal(D.openZoom(3, 19), 17); assert.equal(D.openZoom(1, 19), 15);
-  // Η βάση μπαίνει στην εικόνα μόνο αν δεν απομακρύνει τον χάρτη από τις δουλειές.
-  assert.equal(D.keepBase(13, 12.6), true); assert.equal(D.keepBase(13, 11), false); assert.equal(D.keepBase(9.2, 8.8), false);
+  // Ο χάρτης της μέρας ανοίγει από ψηλά: τα χωράει όλα, ποτέ πιο κοντά από γειτονιά, ποτέ η μισή Ελλάδα (null).
+  assert.equal(D.openZoom(0, 15), null); assert.equal(D.openZoom(3, 12.3), 12.3); assert.equal(D.openZoom(2, 9), 9, 'Κηφισιά και Γλυφάδα μαζί');
+  assert.equal(D.openZoom(3, 19), 15); assert.equal(D.openZoom(1, 19), 14); assert.equal(D.openZoom(2, 7), null);
+  // Η βάση χωράει κι αυτή, εκτός αν μας ρίχνει κάτω από το ελάχιστο.
+  assert.equal(D.keepBase(11), true); assert.equal(D.keepBase(8.5), true); assert.equal(D.keepBase(8.4), false);
+  // Σκόρπιες δουλειές: το κέντρο που δείχνει τις περισσότερες. Ό,τι μένει έξω: σημάδι στην άκρη.
+  assert.equal(D.bestCenter([0, 10, 11, 12], (a, b) => Math.abs(a - b) <= 1), 11); assert.equal(D.bestCenter([], () => true), null);
+  const pad = {top: 10, bottom: 10, left: 10, right: 10};
+  assert.equal(D.edgePoint({x: 50, y: 50}, 100, 100, pad), null);
+  assert.deepEqual(D.edgePoint({x: 950, y: 50}, 100, 100, pad), {x: 90, y: 50}); assert.deepEqual(D.edgePoint({x: 50, y: -400}, 100, 100, pad), {x: 50, y: 10}); assert.deepEqual(D.edgePoint({x: -150, y: 250}, 100, 100, pad), {x: 10, y: 90});
+  // Πάνω από ετικέτα ή κουμπί: γλιστρά στην ίδια άκρη, στην πιο κοντινή ελεύθερη θέση.
+  const p26 = {top: 26, bottom: 42, left: 26, right: 26}, label = {left: 10, top: 10, right: 250, bottom: 42}, btn = {left: 290, top: 170, right: 340, bottom: 218};
+  assert.deepEqual(D.slide({x: 100, y: 26}, [label, btn], 350, 248, p26), {x: 26, y: 66}); assert.deepEqual(D.slide({x: 200, y: 26}, [label, btn], 350, 248, p26), {x: 274, y: 26});
+  assert.deepEqual(D.slide({x: 324, y: 200}, [label, btn], 350, 248, p26), {x: 324, y: 146}); assert.deepEqual(D.slide({x: 26, y: 120}, [label, btn], 350, 248, p26), {x: 26, y: 120});
 });
 
 test('πόλη και συνεργείο: πόλη υποχρεωτική (στο προφίλ), χωρίς πόλη → Αθήνα και ερώτηση· συνεργείο μόνο σημάδι', () => {
@@ -63,16 +68,15 @@ test('πόλη και συνεργείο: πόλη υποχρεωτική (στ�
   W.setViewer(() => 'B');
   assert.equal(W.hasCity(), false);
   W.setViewer(null);
-  // Η πόλη ζητιέται στο άνοιγμα του Χάρτη αν λείπει, και είναι υποχρεωτική στο προφίλ.
-  assert.match(read('src/map-section.js'), /if\(!hasCity\(\)\) askCity\(render\);/);
+  // Η πόλη είναι υποχρεωτική στο προφίλ· ο Χάρτης δεν ρωτά τίποτα όταν ανοίγει.
+  assert.doesNotMatch(read('src/map-section.js'), /hasCity/);
   assert.match(read('src/app.js'), /if\(MAP_ENABLED && !pfCity\)\{ \$\('pfError'\)\.hidden = false; \$\('pfError'\)\.textContent = 'Διάλεξε την πόλη όπου δουλεύεις\.'/);
   const html = read('index.html');
   assert.match(html, /<b>Σε ποια πόλη δουλεύεις;<\/b>/);
   assert.match(html, /Άφησέ το κενό αν δουλεύεις χωρίς μαγαζί\./);
   // Το σημάδι του συνεργείου μόνο αν υπάρχει· δεν μετράει στις πινέζες, δεν αλλάζει το κέντρο.
   const ui = read('src/map-ui.js');
-  assert.match(ui, /if\(shop\)\{\s*const name = shop\.kind === 'home'/);
-  assert.match(ui, /pts = \[\.\.\.pins, \.\.\.dots\]\.map/, 'το zoom από τις πινέζες, όχι από τη βάση');
+  assert.match(ui, /if\(shop\) home = new M\.Marker/);
 });
 
 test('πόλεις: αναζήτηση χωρίς τόνους/κεφαλαία, και με άλλη ονομασία', () => {
@@ -115,46 +119,6 @@ test('«Είμαι εδώ τώρα» ΜΟΝΟ σε κινητό: όχι σε υ�
   assert.equal(D.canLocateHere(env({touch: 5, coarse: true, fine: false})), true, 'κινητό');
   assert.equal(D.canLocateHere(env({touch: 5, coarse: true, fine: false, geo: false})), false);
   assert.match(read('src/map-ui.js'), /\$\('\[data-fix-here\]'\)\.hidden = !canLocateHere\(env\);/);
-});
-
-test('φίλτρα ημέρας σε ώρα Ελλάδας: Σήμερα, Αύριο, Αυτή την εβδομάδα (Δευ–Κυρ), Επιλογή ημέρας', () => {
-  // Σάββατο 19/12/2026 23:30 Ελλάδας = 21:30 UTC.
-  const NOW = Date.UTC(2026, 11, 19, 21, 30);
-  assert.deepEqual(S.rangeFor('today', NOW), {from: '2026-12-19', to: '2026-12-19'});
-  assert.deepEqual(S.rangeFor('tomorrow', NOW), {from: '2026-12-20', to: '2026-12-20'});
-  assert.deepEqual(S.rangeFor('week', NOW), {from: '2026-12-14', to: '2026-12-20'});
-  assert.deepEqual(S.rangeFor('day', NOW, '2027-01-05'), {from: '2027-01-05', to: '2027-01-05'});
-  assert.deepEqual(S.rangeFor('day', NOW, 'σκουπίδια'), {from: '2026-12-19', to: '2026-12-19'});
-  // 22:30 UTC της 19ης = 00:30 της 20ής στην Ελλάδα (ενώ σε UTC είναι ακόμα 19): «Σήμερα» = 20.
-  assert.deepEqual(S.rangeFor('today', Date.UTC(2026, 11, 19, 22, 30)), {from: '2026-12-20', to: '2026-12-20'});
-  const quotes = [
-    q(1, {scheduled_date: '2026-12-19', scheduled_time: '13:00'}),
-    q(2, {scheduled_date: '2026-12-19', scheduled_time: '08:30'}),
-    q(3, {scheduled_date: '2026-12-20', scheduled_time: '09:00'}),
-    q(4, {scheduled_date: '2026-12-19', status: 'lost'}),
-    q(5, {scheduled_date: '2026-12-17', duration_days: 3}),                    // 17, 18, 19
-    q(6, {scheduled_date: '2026-12-21'}),                                       // επόμενη εβδομάδα
-    q(7, {scheduled_date: null}),
-  ];
-  const nos = r => S.jobsIn(quotes, r).map(x => x.q.no);
-  assert.deepEqual(nos(S.rangeFor('today', NOW)), [2, 1, 5], 'με τη σειρά ώρας, οι πολυήμερες κι αυτές, όχι οι «Χάθηκε»');
-  assert.deepEqual(nos(S.rangeFor('tomorrow', NOW)), [3]);
-  assert.deepEqual(nos(S.rangeFor('week', NOW)), [5, 2, 1, 3], 'μία φορά η καθεμία, με σειρά μέρας');
-});
-
-test('πινέζες: δουλειές αριθμημένες 1, 2, 3 (χωρίς θέση → λίστα)· όλοι οι πελάτες: κουκίδες χωρίς αριθμό', () => {
-  const L = {l1: {id: 'l1', client_id: 'c1', geo_status: 'confirmed', lat: 38, lng: 23.8, address_text: 'Α 1', area: 'Χ'},
-    l2: {id: 'l2', client_id: 'c2', geo_status: 'auto', lat: 38.1, lng: 23.7, address_text: 'Β 2', area: ''},
-    l3: {id: 'l3', client_id: 'c3', geo_status: 'needs_choice', lat: null, lng: null, address_text: 'Ολύμπου 15', area: ''}};
-  const deps = {getLocation: id => L[id] ?? null, locationsOf: c => Object.values(L).filter(l => l.client_id === c)};
-  const jobs = [{q: q(1, {location_id: 'l1', scheduled_date: 'd', scheduled_time: '09:00'}), day: 'd'}, {q: q(2, {location_id: 'l3'}), day: 'd'},
-    {q: q(3, {client_id: 'c2'}), day: 'd'}, {q: q(4), day: 'd'}];
-  const p = S.jobsPlan(jobs, deps);
-  assert.deepEqual(p.pins.map(i => [i.n, i.q.no, i.faint, i.time]), [[1, 1, false, '09:00'], [3, 3, true, '']]);
-  assert.deepEqual(p.noPlace.map(i => i.n), [2, 4], '«Χωρίς θέση (2)»');
-  const c = S.clientsPlan([{id: 'c1', name: 'Α'}, {id: 'c2', name: 'Β'}, {id: 'c3', name: 'Γ'}, {id: 'c4', name: 'Δ', address: 'Οδός 1'}], deps.locationsOf);
-  assert.deepEqual(c.dots.map(d => [d.name, d.faint, 'n' in d]), [['Α', false, false], ['Β', true, false]]);
-  assert.deepEqual(c.noPlace.map(i => [i.name, i.loc?.id ?? null]), [['Γ', 'l3'], ['Δ', null]]);
 });
 
 test('αναζήτηση: η ΠΡΑΓΜΑΤΙΚΗ αιτία λάθους (όχι «θέλει σήμα» με σύνδεση)', async () => {
@@ -213,9 +177,12 @@ test('ενότητα «Χάρτης»: κουμπί στην αρχική (μό�
   const html = read('index.html'), sec = read('src/map-section.js');
   assert.match(html, /<div class="alt" id="mapOpenRow" hidden><button class="ghost" id="mapOpen" type="button">🗺️ Χάρτης<\/button><\/div>/);
   assert.ok(html.indexOf('id="mapOpenRow"') > html.indexOf('id="startGrid"') && html.indexOf('id="mapOpenRow"') < html.indexOf('id="productCatalogRow"'));
-  for(const t of ['>Σήμερα<', '>Αύριο<', '>Εβδομάδα<', '>Μέρα<', 'aria-label="Επιλογή ημέρας"', '>Δουλειές<', '>Όλοι οι πελάτες<']) assert.ok(html.includes(t), t);
-  for(const t of ['🧭 Πλοήγηση', 'Διόρθωση θέσης', 'Άνοιγμα πελάτη', 'Χωρίς θέση (${noPlace.length})']) assert.ok(sec.includes(t), t);
-  assert.match(sec, /Χωρίς σύνδεση: ο χάρτης θέλει ίντερνετ\. Η πλοήγηση δουλεύει κανονικά\./);
+  // Από πάνω προς τα κάτω: μέρες, χάρτης, κάρτα, λίστα, βοηθός. Τα υπόλοιπα στο γρανάζι.
+  const order = ['mapDays', 'mapStage', 'mapCards', 'mapList', 'mapBotRow', 'mapSheet'].map(id => html.indexOf(`id="${id}"`)); assert.deepEqual(order, [...order].sort((a, b) => a - b)); assert.ok(order[0] > 0);
+  for(const id of ['mapLook', 'mapLayers', 'mapBase', 'mapCityChange', 'mapShowAll']) assert.ok(html.indexOf(`id="${id}"`) > html.indexOf('id="mapSheet"'), id);
+  const part = html.slice(html.indexOf('id="s-map"'), html.indexOf('</section>', html.indexOf('id="s-map"')));
+  assert.doesNotMatch(part + sec, /\p{Extended_Pictographic}/u, 'SVG, όχι emoji'); assert.doesNotMatch(part + sec, /μάστορ/i);
+  assert.match(html, /Ο χάρτης δεν φόρτωσε τώρα\. Η λίστα και η πλοήγηση δουλεύουν\./); assert.match(sec, /Ο χάρτης θέλει ίντερνετ\. Όλα τα άλλα δουλεύουν\./);
   assert.match(html, /\.demo-basic #mapOpenRow,\.demo-basic #s-map,\.demo-basic #cityAsk,\.demo-basic #pfAreaWrap,/);
   // Χωρίς Waze και χωρίς «Σήμερα» στην αρχική.
   assert.doesNotMatch(html + sec + read('src/map-ui.js'), /waze|todayBox/i);

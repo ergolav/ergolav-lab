@@ -26,8 +26,8 @@ import { mountProductCatalog } from './product-catalog-ui.js';
 import { makeSignature, signatureState, acceptanceHtml, signedWhen } from './signature.js';
 import { mountSignaturePad } from './signature-ui.js';
 import { mountClients } from './clients-ui.js';
-import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients, listClients, saveClient } from './clients.js';
-import { setViewer as setLocationViewer, claimUnowned as claimLocations, wipeLocations, migrateLegacy, deleteLocationsOf, listLocations,
+import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients, listClients, clientOwners, saveClient } from './clients.js';
+import { setViewer as setLocationViewer, claimUnowned as claimLocations, wipeLocations, migrateLegacy, repairOwners, deleteLocationsOf, listLocations,
   getLocation, placeText } from './locations.js';
 import { syncLocations, pendingCount as locationsPending, forgetLocationSync } from './locations-sync.js';
 import { createGeocoder, typeahead } from './geocode.js';
@@ -36,7 +36,7 @@ import { recipient, recipientHtml, techContact, signsHtml, titleCase } from './p
 import { getStamp, setStamp, setViewer as setStampViewer, wipeStamp } from './stamp.js';
 import { suggest as suggestClients } from './clients.js';
 import { dayPlan } from './day-map.js';
-import { getWorkArea, reference, hasCity, setCity, setShop, setViewer as setAreaViewer, wipeWorkArea } from './work-area.js';
+import { getWorkArea, reference, setCity, setShop, setViewer as setAreaViewer, wipeWorkArea } from './work-area.js';
 import { findCities, cityById } from './cities.js';
 import { mountMapSection } from './map-section.js';
 import { messageFor, CREDIT_HTML } from './geocode.js';
@@ -1337,11 +1337,10 @@ if(MAP_ENABLED){
   }});
   locationsUi = mountLocations({geocoder, fix: openMapFix, getClient, saveClient, online, bias: () => reference(),
     onChange: () => { quoteSync?.changed(); if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false}); }});
-  migrateLegacy(listClients());                // οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση»
   mapSection = mountMapSection({show, cta, quotes: () => listQuotes(), clients: () => listClients(),
-    deps: {getLocation, locationsOf: id => listLocations(id)}, city: () => reference(), shop: () => getWorkArea().shop, hasCity,
-    askCity, mapUi: () => loadMap(), navigate: loc => locationsUi.navigate(loc),
-    fix: (loc, then) => openMapFix(loc, {onSaved: then}), online,
+    deps: {getLocation, locationsOf: id => listLocations(id), getClient}, city: () => reference(), shop: () => getWorkArea().shop,
+    askCity, mapUi: () => loadMap(), navigate: i => i.loc ? locationsUi.navigate(i.loc) : locationsUi.navigateText(i.address),
+    fix: (loc, then) => openMapFix(loc, {onSaved: then}), online, onNet,
     openBase: then => openBase({shop: getWorkArea().shop, city: reference(), save: s => { const ok = setShop(s); if(!ok) alert('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); then(ok && !!s); }}),
     openClient: (id, back, q) => id ? clientsUi.openCard(id, back) : q && openSaved(q.id ?? q.no)});
   $('mapOpenRow').hidden = false;
@@ -1728,9 +1727,11 @@ function viewerChanged(how = ''){
   liveViewer(how);
   sends?.reset();
   jobs?.reset();
+  if(MAP_ENABLED && document.querySelector('.screen.on')?.id === 's-map'){ mapSection?.leave(); queueMicrotask(() => mapSection?.open()); }      // άλλος λογαριασμός: τίποτα από τον προηγούμενο στην οθόνη
   if(!authUi?.enabled) return;
   const uid = authUi.userId?.() ?? storedSession()?.user?.id ?? null;
-  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); migrateLegacy(listClients()); } }
+  // Οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση», ΜΟΝΟ του συνδεδεμένου.
+  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); repairOwners(clientOwners()); migrateLegacy(listClients()); } }
   syncHistoryButton();
   clientsUi?.refresh();
 }
@@ -1740,7 +1741,7 @@ if(account.enabled){
   if(MAP_ENABLED || PILOT){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
   if(SIGNATURE_ENABLED) setStampViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   viewerChanged('boot');
-}
+} else if(MAP_ENABLED) migrateLegacy(listClients());      // χωρίς λογαριασμούς (τεστ)
 
 // ─── Συγχρονισμός προσφορών (Φάση 3, μόνο με QUOTES_SYNC_ENABLED· docs/sync.md) ───
 // Η οθόνη διαβάζει πάντα το localStorage· εδώ μόνο το παρασκήνιο: στο άνοιγμα, όταν γυρίσει το σήμα, όταν ο τεχνίτης
@@ -1881,8 +1882,7 @@ function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
   if(signPad && !$('signPad').hidden) return signPad.close();     // ανοιχτό πεδίο υπογραφής: κλείνει, τίποτα άλλο
-  if(MAP_ENABLED && !$('goAsk').hidden){ $('goAsk').hidden = true; return; }
-  if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
+  if(MAP_ENABLED && $('goAsk').open) return $('goAsk').close();
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
   if(playHome && cur === 's-ads') return playHome.adsBack();
@@ -1892,7 +1892,7 @@ async function goBack(){
   if(vision.network && cur === 's-network') return toStart();
   if(roles && cur === 's-requester') return roles.choose();
   if(jobs && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
-  if(cur === 's-map'){ mapSection?.leave(); return toStart(); }
+  if(cur === 's-map'){ if(mapSection?.back()) return; mapSection?.leave(); return toStart(); }
   if(play && authLocked && cur === 's-login' && !account.canBack(cur)) return play.choose();
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη

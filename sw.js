@@ -9,7 +9,7 @@
 // - Νέα έκδοση: περιμένει μέχρι να πατήσει ο τεχνίτης «Ανανέωση» (μήνυμα 'skipWaiting' από το src/offline.js).
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '28e8502c8f94';
+const VERSION = '4e2700908990';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/ergolav-logo.jpg',
@@ -47,6 +47,7 @@ const FILES = [
   'src/config.js',
   'src/dates.js',
   'src/day-guide.js',
+  'src/day-jobs.js',
   'src/day-map.js',
   'src/geocode.js',
   'src/history.js',
@@ -78,6 +79,7 @@ const FILES = [
   'src/pilot-jobs-ui.js',
   'src/pilot-jobs.js',
   'src/pilot-sends.js',
+  'src/places.js',
   'src/play-find.js',
   'src/play-jobs.js',
   'src/play-photos.js',

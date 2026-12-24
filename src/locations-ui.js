@@ -4,6 +4,7 @@
 import { listLocations, getLocation, saveLocation, deleteLocation, choose, setPosition, applyAuto, needsMoveQuestion,
   placeText, searchText, biasOf, navAction, LABELS, LIMITS } from './locations.js';
 import { typeahead, CREDIT_HTML, messageFor } from './geocode.js';
+import { navUrlText } from './nav.js';
 import { norm } from './clients.js';
 import { esc } from './html.js';
 
@@ -67,28 +68,26 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
   });
   $('locAdd').onclick = () => edit(null);
 
-  /** Πριν φύγει από το ergolav: «Σίγουρα θες να πας στο Google Maps;». */
-  function askGo(l, url){
-    const box = $('goAsk');
-    $('goAskWhere').textContent = [getClient(l.client_id)?.name, placeText(l)].filter(Boolean).join(', ');
-    $('goAskYes').onclick = () => { box.hidden = true; openUrl(url); };
-    $('goAskNo').onclick = () => { box.hidden = true; };
-    box.onclick = e => { if(e.target === box) box.hidden = true; };
-    box.onkeydown = e => { if(e.key === 'Escape') box.hidden = true; };
-    box.hidden = false;
+  /** Πριν φύγει από το ergolav: «Σίγουρα θες να πας στο Google Maps;», με ό,τι ακριβώς θα σταλεί. */
+  function askGo(url, what, fixIt = null){
+    const box = $('goAsk'), close = () => { if(box.open) box.close(); };
+    $('goAskWhere').textContent = what;
+    $('goAskApprox').hidden = !fixIt;
+    $('goAskFix').onclick = () => { close(); fixIt?.(); };
+    $('goAskYes').onclick = () => { close(); openUrl(url); };
+    $('goAskNo').onclick = close;
+    box.onclick = e => { if(e.target === box) close(); };
+    box.showModal();
     $('goAskYes').focus();
   }
-  // ── Πλοήγηση: 'go' → ερώτηση και άνοιγμα· 'approx' → ερώτηση· 'fix' → διόρθωση ──
+  // ── Πλοήγηση: με τη θέση, αλλιώς με το κείμενο της διεύθυνσης· πάντα μετά από «Ναι». Χωρίς τίποτα: διόρθωση στον χάρτη ──
   function navigate(l){
     const a = navAction(l);
-    if(a.kind === 'go') return askGo(l, a.url);
     if(a.kind === 'fix') return openFix(l);
-    const box = $('navAsk');
-    box.hidden = false;
-    $('navAskFix').onclick = () => { box.hidden = true; openFix(l); };
-    $('navAskGo').onclick = () => { box.hidden = true; openUrl(a.url); };
-    $('navAskGo').focus();
+    askGo(a.url, a.kind === 'text' ? a.text : `το σημείο στον χάρτη${placeText(l) ? ` (${placeText(l)})` : ''}`, a.kind === 'approx' ? () => openFix(l) : null);
   }
+  /** Δουλειά χωρίς καρτέλα πελάτη, με γραμμένη διεύθυνση. */
+  const navigateText = address => { const url = navUrlText(address); if(url) askGo(url, address); };
   function openFix(l){
     return fix(l, {onSaved: () => { render(l.client_id); onChange(); }});
   }
@@ -161,7 +160,7 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
   };
 
   return {
-    render, navigate, openFix, autoLocate,
+    render, navigate, navigateText, openFix, autoLocate,
     /**
      * Αποθήκευση προσφοράς: η τοποθεσία της. Ίδιο κείμενο με υπάρχουσα του πελάτη → αυτή· νέο κείμενο → νέα τοποθεσία
      * (και αυτόματη αναζήτηση στο παρασκήνιο)· χωρίς κείμενο → η πρώτη του πελάτη. null αν δεν υπάρχει καμία.

@@ -57,16 +57,46 @@ export const GPS_OK_METERS = 30;
 // ── Αφετηρία και zoom χαρτών (καθαρές συναρτήσεις· το src/map-ui.js μόνο τις εφαρμόζει) ──
 export const PIN_ZOOM = 17;                           // μία θέση πελάτη: επίπεδο δρόμου
 
+/** Ο χάρτης της μέρας ανοίγει ΑΠΟ ΨΗΛΑ: ποτέ πιο κοντά από μια γειτονιά, ποτέ πιο μακριά από έναν νομό. */
+export const OPEN_MAX = 15, OPEN_ONE = 14, OPEN_MIN = 8.5;
 /**
- * Το zoom που ανοίγει ένας χάρτης με count πινέζες. fitZoom: αυτό που τις χωράει ΟΛΕΣ, όσο πιο κοντά γίνεται. Ποτέ πιο κοντά
- * από δρόμο. null → η πόλη του τεχνικού: χωρίς πινέζες, ή αν για να χωρέσουν θα έπρεπε να φανεί η μισή Ελλάδα (< MIN_ZOOM).
+ * Το zoom που ανοίγει ο χάρτης με count σημεία. fitZoom: αυτό που τα χωράει ΟΛΑ. null: δεν υπάρχουν σημεία, ή είναι τόσο
+ * σκόρπια που θα έπρεπε να φανεί η μισή Ελλάδα.
  */
 export function openZoom(count, fitZoom){
-  const z = count ? Math.min(count === 1 ? PIN_ZOOM - 2 : PIN_ZOOM, fitZoom) : 0;
-  return z >= MIN_ZOOM ? z : null;
+  const z = count ? Math.min(count === 1 ? OPEN_ONE : OPEN_MAX, fitZoom) : 0;
+  return z >= OPEN_MIN ? z : null;
 }
-/** Η βάση μπαίνει στην αρχική εικόνα μόνο αν δεν απομακρύνει αισθητά τον χάρτη από τις δουλειές. */
-export const keepBase = (nearZoom, bothZoom) => bothZoom >= MIN_ZOOM - 1 && nearZoom - bothZoom < .7;
+/** Η βάση χωράει στην αρχική εικόνα μαζί με τις δουλειές, εκτός αν είναι τόσο μακριά που πέφτουμε κάτω από το ελάχιστο. */
+export const keepBase = bothZoom => bothZoom >= OPEN_MIN;
+/** Δεν χωράνε όλες: το κέντρο που δείχνει τις περισσότερες. inside(a, b): το b φαίνεται με κέντρο το a. Ισοπαλία: η πρώτη. */
+export function bestCenter(points, inside){
+  let best = points[0] ?? null, n = -1;
+  for(const p of points){ const k = points.filter(x => inside(p, x)).length; if(k > n){ n = k; best = p; } }
+  return best;
+}
+/**
+ * Σημάδι στην άκρη που πέφτει πάνω σε ετικέτα ή κουμπί: γλιστρά κατά μήκος της άκρης, στην πιο κοντινή ελεύθερη θέση.
+ * p: {x, y}, boxes: [{left, top, right, bottom}], r: μισό μέγεθος (μαζί με το βελάκι), pad: όρια.
+ */
+export function slide(p, boxes, w, h, pad, r = 24){
+  const hits = q => boxes.some(b => q.x + r > b.left && q.x - r < b.right && q.y + r > b.top && q.y - r < b.bottom);
+  if(!hits(p)) return p;
+  const side = p.x <= pad.left || p.x >= w - pad.right, tries = [];
+  for(const b of boxes){
+    for(const y of [b.top - r, b.bottom + r]) tries.push(side ? {x: p.x, y} : {x: p.x < w / 2 ? pad.left : w - pad.right, y});
+    if(!side) for(const x of [b.left - r, b.right + r]) tries.push({x, y: p.y});
+  }
+  const ok = tries.filter(q => q.x >= pad.left && q.x <= w - pad.right && q.y >= pad.top && q.y <= h - pad.bottom && !hits(q));
+  return ok.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] ?? p;
+}
+/** Σημείο έξω από την εικόνα → πού ακουμπά η ευθεία από το κέντρο στην άκρη (με περιθώριο). null: φαίνεται ήδη. */
+export function edgePoint({x, y}, w, h, pad){
+  if(x >= pad.left && x <= w - pad.right && y >= pad.top && y <= h - pad.bottom) return null;
+  const cx = w / 2, cy = h / 2, dx = x - cx, dy = y - cy;
+  const t = Math.min(dx > 0 ? (w - pad.right - cx) / dx : dx < 0 ? (pad.left - cx) / dx : Infinity, dy > 0 ? (h - pad.bottom - cy) / dy : dy < 0 ? (pad.top - cy) / dy : Infinity);
+  return {x: Math.round(cx + dx * t), y: Math.round(cy + dy * t)};
+}
 
 /**
  * «Διόρθωση θέσης»: α) η τρέχουσα θέση του πελάτη, zoom 17 · β) αλλιώς το πρώτο αποτέλεσμα της αναζήτησης της διεύθυνσής

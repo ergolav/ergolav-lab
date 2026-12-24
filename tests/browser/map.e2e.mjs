@@ -129,10 +129,9 @@ try {
   ok('true: «Πλοήγηση» → Google Maps με lat,lng', opened === 'https://www.google.com/maps/dir/?api=1&destination=38.021300,23.799800', opened);
   await on.click('.map-pin:has-text("2")');
   await on.click('[data-daycard] [data-nav]');
-  ok('true: θέση κατά προσέγγιση → πρώτα η ερώτηση «Διόρθωση / Πάμε έτσι»', await on.locator('#navAsk').isVisible()
-    && /κατά προσέγγιση/.test(await on.textContent('#navAsk')));
-  await on.click('#navAskGo');
-  ok('true: «Πάμε έτσι» → πλοήγηση στη θέση (lat,lng)', /destination=37\.865000,23\.754000$/.test(await on.evaluate(() => window.__opened.at(-1))));
+  ok('true: θέση κατά προσέγγιση → το λέει, με «Διόρθωσέ τη πρώτα»', await on.locator('#goAsk').isVisible() && await on.locator('#goAskApprox').isVisible() && await on.locator('#goAskFix').isVisible());
+  await on.click('#goAskYes');
+  ok('true: «Ναι, πάμε» → πλοήγηση στη θέση (lat,lng)', /destination=37\.865000,23\.754000$/.test(await on.evaluate(() => window.__opened.at(-1))));
 
   // ── διόρθωση με σταυρόνημα ──
   await on.click('.map-pin:has-text("1")');

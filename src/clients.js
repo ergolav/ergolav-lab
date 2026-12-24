@@ -55,6 +55,8 @@ function viewer(){
 const mine = uid => c => uid === undefined || c.uid === uid;
 
 /** Οι πελάτες που βλέπει ο συνδεδεμένος, αλφαβητικά. */
+/** Σε ποιον λογαριασμό ανήκει κάθε πελάτης της συσκευής: Map id → uid. Μόνο κωδικοί, για την επιδιόρθωση στο locations.js. */
+export const clientOwners = () => new Map(stored().map(c => [c.id, c.uid ?? null]));
 export const listClients = () => stored().filter(mine(viewer())).sort((a, b) => a.name.localeCompare(b.name, 'el'));
 export const getClient = id => typeof id === 'string' ? listClients().find(c => c.id === id) ?? null : null;
 

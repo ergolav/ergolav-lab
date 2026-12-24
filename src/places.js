@@ -15,30 +15,53 @@ const AREAS = `Αθήνα,Κέντρο,Σύνταγμα,Ομόνοια,Μονα�
 Μύκονος,Σαντορίνη,Φηρά,Νάξος,Πάρος,Παροικιά,Νάουσα,Σύρος,Ερμούπολη,Τήνος,Άνδρος,Μήλος,Σίφνος,Ίος,Κέα,Ρόδος,Κως,Κάλυμνος,Κάρπαθος,Σάμος,Χίος,Μυτιλήνη,Λέσβος,Λήμνος,Σκιάθος,Σκόπελος,Κέρκυρα,Λευκάδα,Ζάκυνθος,Κεφαλονιά,Ύδρα,Σπέτσες,Πόρος,
 Λουτράκι,Κιάτο,Ξυλόκαστρο,Πόρτο Χέλι,Κρανίδι,Ερμιόνη,Χαλκίδα,Ερέτρια,Κάρυστος,Λαμία,Λιβαδειά,Θήβα,Άμφισσα,Αράχωβα,Μεσολόγγι,Αγρίνιο,Ναύπακτος,Άρτα,Πρέβεζα,Ηγουμενίτσα,Τρίκαλα,Καρδίτσα,Κατερίνη,Βέροια,Έδεσσα,Γιαννιτσά,Κιλκίς,Σέρρες,Δράμα,Καβάλα,Ξάνθη,Κομοτηνή,Αλεξανδρούπολη,Ορεστιάδα,Φλώρινα,Καστοριά,Κοζάνη,Πτολεμαΐδα,Γρεβενά,Πολύγυρος,Νέα Μουδανιά,Σητεία,Μάλια,Χερσόνησος,Μοίρες,Αμαλιάδα,Κυπαρισσία,Γύθειο`.split(/[,\n]+/).filter(Boolean);
 // Είναι και μικρά ονόματα («Παπαδοπούλου, Δάφνη»): μετράνε ως περιοχή μόνο με ΤΚ.
-const ALSO_NAMES = new Set(['Βούλα', 'Δάφνη', 'Ανθούσα'].map(norm));
+const ALSO_NAMES = new Set(['Βούλα', 'Δάφνη', 'Ανθούσα', 'Σταμάτα', 'Φιλοθέη', 'Άνοιξη', 'Αρτέμιδα'].map(norm));
 const KNOWN = [...new Set([...AREAS, ...CITIES.flatMap(c => [c.name.replace(/\s*\(.*\)/, ''), ...c.aka])].map(norm))].map(p => p.split(' '));
 
 /** Γνωστή περιοχή, και με συντομογραφία («Ν. Σμύρνη», «Αγ. Παρασκευή») ή με ΤΚ στο τέλος («Χαλάνδρι 15232»). */
 export function knownArea(area){
-  const full = norm(area), w = full.replace(/ \d{3} ?\d{2}$/, '').split(' ');
+  const full = norm(area), w = full.replace(/^\d{3} ?\d{2} | \d{3} ?\d{2}$/, '').split(' ');
   if(ALSO_NAMES.has(full)) return false;
   return KNOWN.some(p => p.length === w.length && p.every((t, i) => w[i].endsWith('.') && w[i].length > 1 ? t.startsWith(w[i].slice(0, -1)) : t === w[i]));
 }
-// Τηλέφωνα, με ό,τι κι αν χωρίζει τα ψηφία τους: ελληνικά (69… και 2…, δέκα ψηφία) και ξένα με + ή 00.
-const PHONE = /(?<!\d)(?:(?:(?:\+|00)[^\p{L}\d]{0,2}30[^\p{L}\d]{0,3})?(?:6[^\p{L}\d]{0,2}9|2[^\p{L}\d]{0,2}\d)(?:[^\p{L}\d]{0,3}\d){8}|(?:\+|00)\d(?:[^\p{L}\d]{0,3}\d){7,14})(?!\d)/gu;
-// Οδός ως και τον αριθμό της («Μεσογείων 415», «25ης Μαρτίου 10Α», «Νίκης 5-7»). Ό,τι ακολουθεί (όροφος, κουδούνι, όνομα) μένει εδώ.
-const STREET = /^(.*?\p{L}[^\d,;|()/]*?[\s.])(\d{1,4}(?:\s?\p{L}(?!\p{L}))?(?:\s?[-–]\s?\d{1,3}(?!\d))?)(?!\d)/u;
-const SEP = /[,;|()/\n]+/;
+// Ό,τι κόβει τη διεύθυνση στα δύο: κόμμα, παρένθεση, κάθετος, παύλα με κενά…
+const SEP = /[,;|()/\n:+*_"«»[\]{}]+|\s[-–—]+\s/u;
+const ORDINAL = /^(?:ης|ησ|ας|ου|ος|οσ|η|ο)(?!\p{L})/iu;      // «28ης Οκτωβρίου», «3η Σεπτεμβρίου»: όνομα δρόμου, όχι αριθμός
+/**
+ * Οδός ως και τον αριθμό της: διαβάζει από αριστερά και σταματά στον πρώτο αριθμό που είναι αριθμός σπιτιού, ή στο πρώτο χώρισμα.
+ * Ό,τι ακολουθεί (όροφος, κουδούνι, όνομα, τηλέφωνο) δεν επιστρέφεται ποτέ. Αριθμός με πάνω από 4 ψηφία, ή που συνεχίζει σαν
+ * τηλέφωνο, δεν είναι αριθμός σπιτιού. → {road, rest}
+ */
+function readRoad(text){
+  const cut = text.search(SEP), head = cut < 0 ? text : text.slice(0, cut), runs = /\d+/g;
+  const house = (at, name) => {
+    const cluster = text.slice(at).match(/^\d+(?:[^\p{L}\d]{1,3}\d+)*/u)[0], one = /^(\d{1,4})(?!\d)(\s?[-–]\s?(\d{1,3})(?!\d))?/.exec(cluster);
+    if(!one || /^00/.test(cluster)) return {road: name, rest: ''};
+    // «241-43»: δεύτερος αριθμός μόνο αν είναι του ίδιου κτιρίου, όχι η αρχή τηλεφώνου.
+    if(one[2]){ const a = +one[1], b = +(one[3].length < one[1].length ? one[1].slice(0, -one[3].length) + one[3] : one[3]); if(b <= a || b - a > 60) one[0] = one[1]; }
+    const all = cluster.replace(/\D/g, ''), tail = all.slice(one[0].replace(/\D/g, '').length);
+    if(all.length >= 8 && all.length <= 10 && /^(?:69|2)/.test(all) && tail.length !== 5) return {road: name, rest: ''};
+    const letter = text.slice(at + one[0].length).match(/^\s?\p{L}(?!\p{L})/u)?.[0] ?? '';
+    return {road: `${name} ${one[0]}${letter}`, rest: text.slice(at + one[0].length + letter.length)};
+  };
+  for(let m; m = runs.exec(head);){
+    const before = head.slice(0, m.index), named = /\p{L}/u.test(before);
+    if(m[0].length <= 4 && ORDINAL.test(head.slice(m.index + m[0].length)) && /\p{L}{3}/u.test(head.slice(m.index + m[0].length + 2))) continue;
+    if(named) return house(m.index, before);
+    if(m[0].length > 4) return {road: '', rest: ''};
+  }
+  // «Νίκης, 5»: ο αριθμός μετά το πρώτο χώρισμα.
+  const next = cut < 0 ? null : /^[,\s]+(?=\d)/.exec(text.slice(cut));
+  return next && /\p{L}/u.test(head) ? house(cut + next[0].length, head) : {road: head, rest: cut < 0 ? '' : text.slice(cut)};
+}
 /**
  * «οδός αριθμός, περιοχή» για τον χάρτη, ή '' χωρίς οδό. ΤΟ ΜΟΝΟ κείμενο που φεύγει στην πλοήγηση, και αυτό που δείχνει η ερώτηση.
  * Η περιοχή: από το δικό της πεδίο ή γραμμένη μέσα στη διεύθυνση, μόνο αν τη γνωρίζουμε.
  */
 export function mapText(street, area = ''){
-  const all = String(street ?? '').replace(PHONE, ' | ').replace(/[ \t]+/g, ' ').trim(), m = STREET.exec(all);
-  const road = (m ? m[1] + m[2] : all.split(SEP).map(x => x.trim()).find(Boolean) ?? '').replace(/\s+/g, ' ').trim();
+  const {road: r, rest} = readRoad(String(street ?? '').replace(/[ \t]+/g, ' ').trim()), road = r.replace(/\s+/g, ' ').replace(/[\s.,–-]+$/, '').trim();
   if(!/\p{L}/u.test(road)) return '';
-  const rest = (m ? all.slice(m[0].length) : all).split(SEP).map(x => x.trim());
-  const a = [String(area ?? '').replace(/\s+/g, ' ').trim(), ...rest].find(x => x && x !== road && knownArea(x));
+  const a = [String(area ?? '').replace(/\s+/g, ' ').trim(), ...rest.split(SEP).map(x => x.trim())].find(x => x && knownArea(x));
   return a ? `${road}, ${a}` : road;
 }
 /** Ένας αριθμός για κλήση: ο πρώτος, αν έχουν γραφτεί δύο. '' αν δεν υπάρχει. */

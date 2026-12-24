@@ -47,12 +47,13 @@ test('MAP_ENABLED=false: ΚΑΝΕΝΑ αίτημα σε tiles ή στη function
   const app = read('src/app.js');
   // Ο χάρτης μόνο με δυναμικό import, μόνο μέσα από κώδικα που τρέχει με το flag.
   assert.doesNotMatch(app, /^import .*map-ui\.js/m);
-  const imports = [...app.matchAll(/import\('\.\/map-ui\.js'\)/g)];
-  assert.equal(imports.length, 4, 'διόρθωση, βάση, χάρτης ημέρας, ενότητα «Χάρτης»');
+  const imports = [...app.matchAll(/import\('\.\/map-ui\.js'/g)];
+  assert.equal(imports.length, 1, 'σε ένα σημείο, με την έκδοση της εφαρμογής');
+  assert.equal([...app.matchAll(/loadMap\(\)/g)].length, 4, 'διόρθωση, βάση, χάρτης ημέρας, ενότητα «Χάρτης»');
   // Η ενότητα «Χάρτης» στήνεται ΜΟΝΟ μέσα στο if(MAP_ENABLED){…}, και δεν φέρνει μόνη της τη βιβλιοθήκη.
   const mapBlock = app.slice(app.indexOf('if(MAP_ENABLED){\n  geocoder = createGeocoder('), app.indexOf('var mapSection;'));
   assert.match(mapBlock, /mapSection = mountMapSection\(/);
-  assert.match(mapBlock, /mapUi: \(\) => import\('\.\/map-ui\.js'\)/);
+  assert.match(mapBlock, /mapUi: \(\) => loadMap\(\)/);
   assert.doesNotMatch(read('src/map-section.js'), /maplibre|openfreemap|^import .*map-ui/m);
   assert.match(read('index.html'), /id="mapOpenRow" hidden/);
   // Ο geocoder φτιάχνεται ΜΟΝΟ μέσα στο if(MAP_ENABLED){…}· οι υπόλοιπες χρήσεις του περνούν από αυτόν ή από το MAP_ENABLED.
@@ -246,7 +247,7 @@ test('ομαδοποίηση πινεζών που πέφτουν η μία πά
 
 test('«Είμαι εδώ τώρα»: άδεια μόνο στο πάτημα, η θέση του τεχνικού ΔΕΝ αποθηκεύεται, άρνηση = τίποτα δεν χαλάει', () => {
   const m = read('src/map-ui.js');
-  const here = m.slice(m.indexOf("$('[data-fix-here]').onclick"), m.indexOf('const close = () =>'));
+  const here = m.slice(m.indexOf("$('[data-fix-here]').onclick"), m.indexOf("$('[data-fix-save]').onclick"));
   assert.match(here, /navigator\.geolocation\.getCurrentPosition\(/);
   assert.doesNotMatch(here, /onSave|setPosition|localStorage|choose\(/, 'η θέση του κινητού δεν πάει πουθενά');
   assert.match(here, /accuracy > GPS_OK_METERS/);

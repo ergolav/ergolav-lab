@@ -69,6 +69,12 @@ function baseMap(M, el, {lat, lng, zoom}, view = readView()){
   map.on('styleimagemissing', e => { if(view.on[e.id] !== undefined && !map.hasImage(e.id)) map.addImage(e.id, signImage(e.id, view.look), {pixelRatio: 2}); });
   return map;
 }
+/** Λάθος πριν φανεί έστω ένα κομμάτι: ο πάροχος δεν απαντά. Μετά, ένα κομμάτι που λείπει δεν είναι είδηση. */
+function onNoMap(map, fn){
+  let settled = false;
+  map.on('sourcedata', e => { if(e.sourceId === 'm' && e.tile) settled = true; });
+  map.on('error', e => { if(e.sourceId === 'm' && !settled){ settled = true; fn(); } });
+}
 const moveTo = (map, {lat, lng, zoom}) => map.jumpTo({center: [lng, lat], zoom: gl(Math.max(MIN_ZOOM, zoom))});
 function button(cls, html, label, onClick){
   const b = document.createElement('button');
@@ -119,10 +125,7 @@ export async function areaMap(el, {city, pins = [], dots = [], shop = null, onPi
   map.on('zoomend', draw);
   for(const e of ['dragstart', 'zoomstart']) map.on(e, o => { if(o.originalEvent) touched = true; });
   map.on('resize', () => { if(alive && !touched && !picked) overview(0); });
-  // Λάθος πριν φανεί έστω ένα κομμάτι: ο πάροχος δεν απαντά. Μετά, ένα κομμάτι που λείπει δεν είναι είδηση.
-  let settled = false;
-  map.on('sourcedata', e => { if(e.sourceId === 'm' && e.tile) settled = true; });
-  map.on('error', () => { if(alive && !settled){ settled = true; onFail(); } });
+  onNoMap(map, () => { if(alive) onFail(); });
   return {map, overview, pick,
     focus(item){ pick(item); map.easeTo({center: at(item.loc), zoom: Math.max(map.getZoom(), gl(PIN_ZOOM - 1)), duration: still() ? 0 : 900}); },
     /** Εκεί που μόλις έβαλε τη βάση του: να τη δει, ακόμα κι αν είναι μακριά από τις δουλειές. */
@@ -165,15 +168,31 @@ export async function openFix(root, {title, text, loc, city, typeahead, onSave, 
   $('[data-fix-here]').hidden = !canLocateHere(env);          // ΜΟΝΟ σε κινητό
   root.hidden = false;
   document.documentElement.classList.add('fix-open');
+  // Το «Άκυρο» δουλεύει από την πρώτη στιγμή, και όσο ακόμα κατεβαίνει ο χάρτης.
+  let alive = true, ta = null, map = null;
+  const save = $('[data-fix-save]');
+  save.disabled = true;
+  const close = () => {
+    if(!alive) return;
+    alive = false;
+    ta?.cancel(); map?.remove(); root.hidden = true;
+    document.documentElement.classList.remove('fix-open');
+    onClose?.();
+  };
+  $('[data-fix-cancel]').onclick = close;
   const M = await loadMapLibre();
+  if(!alive) return null;
+  save.disabled = false;
   const start = fixStart({loc, city});                          // α) η θέση του πελάτη, αλλιώς γ) η πόλη (μέχρι να έρθει το β)
   root.dataset.from = start.from;
-  const map = baseMap(M, $('[data-fix-map]'), start);
-  let picked = null, touched = false, firstDone = start.from === 'a', alive = true;
+  map = baseMap(M, $('[data-fix-map]'), start);
+  let picked = null, touched = false, firstDone = start.from === 'a';
   map.on('dragstart', () => { touched = true; });     // ο τεχνικός έσυρε τον χάρτη: δεν τον μετακινούμε πια εμείς
   const near = (a, b) => a && b && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lng - b.lng) < 1e-5;   // ±1 μ.
   const msg = t => { $('[data-fix-msg]').textContent = t; };
-  const ta = typeahead({
+  // Χωρίς χάρτη δεν αποθηκεύεται θέση στα τυφλά: μόνο από την αναζήτηση ή από το «Είμαι εδώ τώρα».
+  onNoMap(map, () => { if(alive && !picked){ save.disabled = true; msg('Ο χάρτης δεν φόρτωσε τώρα. Δοκίμασε ξανά σε λίγο.'); } });
+  ta = typeahead({
     onResults(list){
       // β) η πρώτη απάντηση για τη διεύθυνση του πελάτη: ο χάρτης πάει στο πρώτο αποτέλεσμα (όχι πινέζα, όχι επιλογή).
       if(!alive) return;
@@ -186,7 +205,7 @@ export async function openFix(root, {title, text, loc, city, typeahead, onSave, 
       $('[data-fix-results]').innerHTML = list.map((r, i) => `<button type="button" class="sug" data-r="${i}">${esc(r.label)}</button>`).join('') + (list.length ? CREDIT_HTML : '');
       if(list.length > 1) msg('Βρέθηκαν πολλές διευθύνσεις με αυτό το όνομα. Διάλεξε τη σωστή.');
       $('[data-fix-results]').querySelectorAll('[data-r]').forEach(btn => btn.onclick = () => {
-        picked = list[+btn.dataset.r];
+        picked = list[+btn.dataset.r]; save.disabled = false;
         moveTo(map, {...picked, zoom: PIN_ZOOM + 1});
         $('[data-fix-results]').innerHTML = '';
         msg(`Σύρε τον χάρτη αν χρειάζεται, ώστε ${aimName} να πέσει πάνω στην είσοδο, και πάτα «Αποθήκευση εδώ».`);
@@ -204,21 +223,13 @@ export async function openFix(root, {title, text, loc, city, typeahead, onSave, 
       const {latitude: lat, longitude: lng, accuracy} = pos.coords;
       map.getSource('acc')?.setData(circle({lat, lng}, accuracy));
       moveTo(map, {lat, lng, zoom: accuracy > 200 ? 16 : 18});
-      picked = null; touched = true;
+      picked = null; touched = true; save.disabled = false;
       msg(accuracy > GPS_OK_METERS
         ? `Ακρίβεια περίπου ±${Math.round(accuracy)} μ. Σύρε τον χάρτη ώστε ${aimName} να πέσει πάνω στην είσοδο και πάτα «Αποθήκευση εδώ».`
         : `Ακρίβεια περίπου ±${Math.round(accuracy)} μ. Αν ${aimName} είναι στην είσοδο, πάτα «Αποθήκευση εδώ».`);
     }, () => msg('Δεν δόθηκε άδεια τοποθεσίας. Σύρε τον χάρτη με το χέρι.'),
     {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
   };
-  const close = () => {
-    if(!alive) return;
-    alive = false;
-    ta.cancel(); map.remove(); root.hidden = true;
-    document.documentElement.classList.remove('fix-open');
-    onClose?.();
-  };
-  $('[data-fix-cancel]').onclick = close;
   $('[data-fix-save]').onclick = () => {
     const ctr = map.getCenter(), at = {lat: ctr.lat, lng: ctr.lng};
     onSave({...at, result: near(at, picked) ? picked : null, ...(base && {kind})});

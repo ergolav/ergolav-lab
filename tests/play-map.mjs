@@ -42,14 +42,14 @@ function remote(url){
   if(!fs.existsSync(f)) execFileSync('curl', ['-s', '--compressed', '-m', '20', '-o', f, url.href]);
   return {contentType: url.pathname === '/planet' ? 'application/json' : 'application/x-protobuf', body: fs.readFileSync(f)};
 }
-async function open(query, {seeds = seed(), width = 390, height = 800, colorScheme = 'light', down = false, noProfile = false} = {}){
+async function open(query, {seeds = seed(), width = 390, height = 800, colorScheme = 'light', down = false, noProfile = false, hold = 0} = {}){
   const ctx = await browser.newContext({viewport: {width, height}, hasTouch: true, serviceWorkers: 'block', colorScheme, deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR'});
   const p = await ctx.newPage();
   p.setDefaultTimeout(8000);
   Object.assign(p, {errors: [], hosts: new Set(), bodies: []});
   p.on('pageerror', e => p.errors.push(e.message));
   p.on('console', m => { if(/Content Security Policy/.test(m.text())) p.errors.push(m.text()); });
-  await ctx.route('**/*', route => {
+  await ctx.route('**/*', async route => {
     const r = route.request(), url = new URL(r.url());
     if(url.protocol !== 'http:' && url.protocol !== 'https:') return route.continue();
     if(url.origin !== ORIGIN) p.hosts.add(url.host), p.bodies.push(decodeURIComponent(url.href) + (r.postData() || ''));
@@ -57,6 +57,7 @@ async function open(query, {seeds = seed(), width = 390, height = 800, colorSche
     if(url.origin !== ORIGIN) return route.fulfill({status: 503, headers: {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'}, contentType: 'application/json', body: '{}'});
     const f = path.join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname);
     if(!f.startsWith(out + path.sep) || !fs.existsSync(f)) return route.fulfill({status: 404, body: ''});
+    if(hold && f.endsWith('maplibre-gl-csp.js')) await new Promise(ok => setTimeout(ok, hold));
     if(f.endsWith('config.js')) return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', `TEAM_EMAIL_HASHES = ['${hash}',`).replace('REQUESTS_ENABLED: true', 'REQUESTS_ENABLED: false')});
     return route.fulfill({contentType: TYPES[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f)});
   });
@@ -131,7 +132,11 @@ const cases = {
     const shop = await p.evaluate(uid => JSON.parse(localStorage['ergolav.workArea'])[uid].shop, uid);
     assert.equal(shop.kind, 'home'); assert.ok(Math.abs(shop.lat - 37.9755) < .2 && Math.abs(shop.lng - 23.7348) > .0005);
     await p.waitForFunction(() => /^Ωραία, το σημείωσα!/.test(document.getElementById('mapWords').innerText)); await p.waitForTimeout(900); assert.equal(await p.locator('.map-shop').getAttribute('aria-label'), 'Το σπίτι σου'); await shot(p, 'based');
-    // Από τα «Τα στοιχεία σου»: η ίδια βάση, και η αφαίρεση ισχύει μόνο με «Αποθήκευση».
+    // Η μύτη της πινέζας είναι ακριβώς στο σημείο: ξαναανοίγει και αποθηκεύεται χωρίς να κουνηθεί.
+    await p.click('.map-shop'); await p.waitForSelector('#mapFix .maplibregl-canvas'); await p.waitForTimeout(400);
+    const tip = await p.evaluate(() => { const a = document.querySelector('.fix-house .home-pin').getBoundingClientRect(), m = document.querySelector('[data-fix-map]').getBoundingClientRect(); return [a.left + a.width / 2 - m.left - m.width / 2, a.bottom + 4 - m.top - m.height / 2]; });
+    assert.ok(tip.every(d => Math.abs(d) < 1.5), tip.join()); await p.click('[data-kind=shop]'); await p.click('[data-fix-save]'); await p.waitForTimeout(900);
+    const again = await p.evaluate(uid => JSON.parse(localStorage['ergolav.workArea'])[uid].shop, uid); assert.deepEqual([again.lat, again.lng, again.kind], [shop.lat, shop.lng, undefined]);
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 360);
     await p.click('.map-shop'); await p.waitForSelector('[data-fix-none]:not([hidden])'); await p.click('[data-fix-none]'); await p.waitForTimeout(500);
     assert.equal(await p.locator('.map-shop').count(), 0); assert.equal(await p.evaluate(uid => JSON.parse(localStorage['ergolav.workArea'])[uid].shop, uid), null);
@@ -161,10 +166,18 @@ const cases = {
     const p = await open('?preview=play', {down: true, seeds: seed({city: null})});
     await start(p); await p.click('#mapOpen'); await p.waitForSelector('#cityAsk:not([hidden])'); await p.fill('#caInput', 'αθην'); await p.click('#caList [data-city=athens]');
     await p.waitForSelector('.map-pin'); await p.waitForSelector('#mapFail:not([hidden])'); await p.click('#mapNext'); assert.match(await words(p), /^09:30/);
+    // … και θέση στα τυφλά δεν αποθηκεύεται.
+    await p.click('#mapBase'); await p.waitForFunction(() => /δεν φόρτωσε/.test(document.querySelector('[data-fix-msg]').textContent)); assert.equal(await p.locator('[data-fix-save]').isDisabled(), true); await p.click('[data-fix-cancel]');
     // Χωρίς σήμα: λίστα με πλοήγηση, και ο βοηθός δουλεύει.
     await p.context().setOffline(true); await p.evaluate(() => window.dispatchEvent(new Event('offline'))); await p.click('[data-range=today]');
     await p.waitForSelector('#mapOffline [data-off]'); assert.equal(await p.locator('#mapArea').isHidden(), true); await p.click('#mapNext'); assert.match(await words(p), /^09:30/);
     assert.deepEqual(p.errors, []);
+  },
+  async slow(){
+    // Αργό πρώτο κατέβασμα: το «Άκυρο» δουλεύει αμέσως, και δεν ξαναανοίγει τίποτα όταν έρθει η βιβλιοθήκη.
+    const p = await open('?preview=play', {hold: 2500}); await start(p); await p.click('#mapOpen'); await p.waitForSelector('#s-map.on'); await p.click('#mapBase'); await p.waitForSelector('#mapFix:not([hidden])');
+    assert.equal(await p.locator('[data-fix-save]').isDisabled(), true); await p.click('[data-fix-cancel]'); assert.equal(await p.locator('#mapFix').isHidden(), true);
+    await p.waitForSelector('.map-pin'); assert.equal(await p.locator('#mapFix').isHidden(), true); assert.equal(await p.locator('.maplibregl-canvas').count(), 1); assert.deepEqual(p.errors, []);
   },
   async plain(){
     // Το απλό /max/ έχει τον ίδιο χάρτη· το ?pilot=1 όχι.

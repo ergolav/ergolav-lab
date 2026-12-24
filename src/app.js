@@ -157,6 +157,7 @@ function show(id, step){
   // Κρυφός κατάλογος: η οθόνη δεν ανοίγει από ΚΑΝΕΝΑΝ δρόμο (κουμπί, «Πίσω», επιστροφή μετά τη σύνδεση).
   if(id === 's-product-catalog' && !PRODUCT_CATALOG_ENABLED){ id = 's-start'; step = 'Νέα προσφορά'; }
   if(authLocked && !AUTH_OPEN.has(id)){ id = 's-login'; step = 'Σύνδεση'; }
+  if(MAP_ENABLED && id !== 's-map') window.speechSynthesis?.cancel();      // ο βοηθός του Χάρτη σταματά να μιλά σε κάθε άλλη οθόνη
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id===id));
   // Η «Αναίρεση» αφορά μόνο την οθόνη ελέγχου: σε άλλη οθόνη (π.χ. PDF που ήδη φτιάχτηκε) δεν μένει.
   if(id !== 's-lines') $('toast').hidden = true;
@@ -1325,6 +1326,7 @@ syncHistoryButton();
 // ─── Χάρτης και τοποθεσίες (MAP_ENABLED): με το flag κλειστό ΤΙΠΟΤΑ από εδώ δεν τρέχει ───
 // Αναζήτηση διεύθυνσης ΜΟΝΟ μέσω της Edge Function «geocode» (χρειάζεται σύνδεση)· ο χάρτης φορτώνεται
 // μόνο όταν ανοίξει (import του src/map-ui.js). Χωρίς σήμα: λίστα και πλοήγηση κανονικά, χωρίς χάρτη, χωρίς σφάλμα.
+const loadMap = () => import('./map-ui.js' + new URL(import.meta.url).search);      // ίδια έκδοση με την εφαρμογή (?v του Pages)
 var locationsUi = null, geocoder = null;      // var: η show()/clientsUi μπορεί να τα ζητήσουν πριν από αυτή τη γραμμή
 if(MAP_ENABLED){
   geocoder = createGeocoder({session: async () => {
@@ -1338,9 +1340,9 @@ if(MAP_ENABLED){
   migrateLegacy(listClients());                // οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση»
   mapSection = mountMapSection({show, cta, quotes: () => listQuotes(), clients: () => listClients(),
     deps: {getLocation, locationsOf: id => listLocations(id)}, city: () => reference(), shop: () => getWorkArea().shop, hasCity,
-    askCity, mapUi: () => import('./map-ui.js'), navigate: loc => locationsUi.navigate(loc),
+    askCity, mapUi: () => loadMap(), navigate: loc => locationsUi.navigate(loc),
     fix: (loc, then) => openMapFix(loc, {onSaved: then}), online,
-    openBase: then => openBase({shop: getWorkArea().shop, city: reference(), save: s => { setShop(s); then(!!s); }}),
+    openBase: then => openBase({shop: getWorkArea().shop, city: reference(), save: s => { const ok = setShop(s); if(!ok) alert('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); then(ok && !!s); }}),
     openClient: (id, back, q) => id ? clientsUi.openCard(id, back) : q && openSaved(q.id ?? q.no)});
   $('mapOpenRow').hidden = false;
   $('mapOpen').onclick = () => mapSection.open();
@@ -1427,7 +1429,7 @@ if(MAP_ENABLED){
 const noSearch = {input(){}, cancel(){}};
 async function openMapFix(loc, {onSaved} = {}){
   if(!loc) return;
-  const map = await import('./map-ui.js').catch(() => null);
+  const map = await loadMap().catch(() => null);
   if(!map || !online()) return void alertNoMap();
   const c = getClient(loc.client_id);
   try {
@@ -1444,22 +1446,25 @@ async function openMapFix(loc, {onSaved} = {}){
 }
 /** «Πού είναι η βάση σου;»: από τον Χάρτη ή από τα «Τα στοιχεία σου». save(shop) ή save(null) όταν τη βγάζει. */
 async function openBase({shop, city, save}){
-  const map = await import('./map-ui.js').catch(() => null);
+  const map = await loadMap().catch(() => null);
   if(!map || !online()) return void alertNoMap();
   try {
     await map.openFix($('mapFix'), {
       title: 'Πού είναι η βάση σου;', text: shop ? [shop.address, shop.area].filter(Boolean).join(', ') : '',
       loc: shop ? {geo_status: 'confirmed', lat: shop.lat, lng: shop.lng} : null, city, base: {kind: shop?.kind}, onNone: shop ? () => save(null) : null,
       typeahead: opts => geocoder ? typeahead({geocoder, bias: () => city, ...opts}) : {input(){ opts.onError?.('signed_out'); }, cancel(){}},
-      onSave: ({lat, lng, result, kind}) => save({address: result ? [result.street, result.housenumber].filter(Boolean).join(' ') || result.label : '', area: result?.area ?? '', lat, lng, kind}),
+      // Άλλαξε μόνο το «Συνεργείο / Σπίτι»: το ίδιο σημείο κρατά και τη διεύθυνσή του.
+      onSave: ({lat, lng, result, kind}) => save(!result && shop && Math.abs(lat - shop.lat) < 2e-5 && Math.abs(lng - shop.lng) < 2e-5 ? {...shop, kind}
+        : {address: result ? [result.street, result.housenumber].filter(Boolean).join(' ') || result.label : '', area: result?.area ?? '', lat, lng, kind}),
     });
   } catch { $('mapFix').hidden = true; document.documentElement.classList.remove('fix-open'); alertNoMap(); }
 }
 function alertNoMap(){ alert('Ο χάρτης θέλει σήμα. Η λίστα και η πλοήγηση δουλεύουν κανονικά.'); }
 
 // Χάρτης ημέρας στο Ημερολόγιο: πινέζες με τη σειρά της ώρας, κάρτα στο πάτημα, και από κάτω όσες θέλουν διόρθωση.
-let dayMapHandle = null;
+let dayMapHandle = null, dayMapGen = 0;
 function renderDayMap(el, jobs, day){
+  const gen = ++dayMapGen;
   dayMapHandle?.destroy(); dayMapHandle = null;
   const plan = dayPlan(jobs, day, {getLocation, locationsOf: id => listLocations(id)});
   const row = i => `<div class="day-item"><span><b>${i.n}.</b> ${i.time ? `${esc(i.time)} · ` : ''}${esc(i.name)}<small class="hint" style="display:block">${esc(i.place || 'Χωρίς διεύθυνση')}</small></span>
@@ -1491,7 +1496,7 @@ function renderDayMap(el, jobs, day){
   const box = el.querySelector('[data-daymap]');
   if(!box) return;
   if(!online()){ box.outerHTML = '<p class="privacy">Ο χάρτης θέλει σήμα· η λίστα και η πλοήγηση δουλεύουν κανονικά.</p>'; return; }
-  import('./map-ui.js').then(m => m.dayMap(box, plan.pins, {onPick: showCard, city: reference(), shop: getWorkArea().shop})).then(h => { dayMapHandle = h; })
+  loadMap().then(m => m.dayMap(box, plan.pins, {onPick: showCard, city: reference(), shop: getWorkArea().shop})).then(h => { if(gen === dayMapGen && box.isConnected) dayMapHandle = h; else h.destroy(); })
     .catch(() => { box.outerHTML = '<p class="privacy">Ο χάρτης δεν φόρτωσε τώρα· η λίστα και η πλοήγηση δουλεύουν κανονικά.</p>'; });
 }
 

@@ -639,10 +639,10 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .map-dot span{display:block;width:18px;height:18px;border-radius:50%;background:var(--pen);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .map-dot.faint span{background:#fff;border:2px dashed var(--pen)}
 .map-dot.on span{background:#F0861C;transform:scale(1.25)}
-.home-pin{position:relative;display:grid;place-items:center;width:38px;height:38px;margin-bottom:12px;border-radius:50%;background:#fff;border:3px solid #F0861C;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.home-pin{position:relative;display:grid;place-items:center;width:38px;height:38px;margin-bottom:4px;border-radius:50%;background:#fff;border:3px solid #F0861C;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .home-pin::after{content:"";position:absolute;left:50%;bottom:-13px;margin-left:-6px;border:6px solid transparent;border-top:8px solid #F0861C}
 .home-pin svg{display:block;width:25px;height:25px;overflow:visible}
-.fix-house{position:absolute;left:50%;top:50%;margin:-50px 0 0 -19px;pointer-events:none;z-index:500}
+.fix-house{position:absolute;left:50%;top:50%;margin:-42px 0 0 -19px;pointer-events:none;z-index:500}
 .maplibregl-map{font:12px/1.4 Commissioner,system-ui,sans-serif}
 .maplibregl-ctrl-attrib{background:var(--paper)!important;color:var(--dim);font-size:11px}
 .maplibregl-ctrl-attrib a{color:var(--pen)!important}
@@ -655,10 +655,10 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .day-view{margin:4px 0 8px}
 .day-map{position:relative;isolation:isolate;z-index:0;height:340px;border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-top:8px;background:var(--paper)}
 .day-card{margin-top:10px}
-.day-card .nav-row .ghost{flex:1;min-height:44px}
+.day-card .nav-row .ghost{flex:1;min-width:0;min-height:44px;padding:8px 6px;font-size:14px}
 .day-list h3{font-size:15px;margin-top:14px}
 .day-list .day-item{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
-.map-pin span{position:relative;display:grid;place-items:center;width:38px;height:38px;margin-bottom:12px;border-radius:50%;
+.map-pin span{position:relative;display:grid;place-items:center;width:38px;height:38px;margin-bottom:4px;border-radius:50%;
   background:var(--pen);color:var(--paper);font-weight:800;font-size:15px;border:3px solid var(--paper);box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .map-pin span::after{content:"";position:absolute;left:50%;bottom:-13px;margin-left:-6px;border:6px solid transparent;border-top:8px solid var(--paper)}
 .map-pin.faint span{background:var(--paper);color:var(--pen);border:3px dashed var(--pen)}

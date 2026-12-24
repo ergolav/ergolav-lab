@@ -35,6 +35,13 @@ test('κενό μόνο με τρεις ώρες της ίδιας μέρας· 
   assert.equal(greeting(Date.UTC(2026, 11, 24, 10, 59)), 'Καλημέρα!');
   assert.equal(greeting(Date.UTC(2026, 11, 24, 11)), 'Καλησπέρα!');
 });
+test('περίεργες περιπτώσεις: ίδια ώρα, μία δουλειά στην εβδομάδα, μία χωρίς ώρα, σημεία στίξης', () => {
+  assert.equal(biggestGap([1, 2, 3].map(n => job(n, '09:00', ''))), null);
+  assert.equal(texts([job(1, '09:30', 'Α')], {when: 'Αυτή την εβδομάδα', today: false, days: 7, dayName: () => 'Πέμπτη'})[0], 'Αυτή την εβδομάδα | Έχεις 1 δουλειά, Πέμπτη στις 09:30, Α.');
+  assert.match(texts([job(1, '09:00', 'Α'), job(2, '11:00', 'Β'), job(3, '', 'Γ')])[0], /και η τελευταία με ώρα είναι στις 11:00\./);
+  assert.equal(texts([job(1, '', '', 'Τι;', {name: 'Παπάς Α.Ε.'})])[1], 'Παπάς Α.Ε. | Παπάς Α.Ε. Τι;');
+  assert.equal(texts([job(1, '', '', '...')])[1], 'Πελάτης 1 | Πελάτης 1.');
+});
 test('δεν μιλά με κανέναν: ούτε δίκτυο ούτε AI, και διαβάζει δυνατά μόνο με φωνή της συσκευής', () => {
   const read = f => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   assert.doesNotMatch(read('day-guide.js'), /fetch|import|https?:/);

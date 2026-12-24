@@ -1,5 +1,5 @@
 // Προεπισκόπηση δημόσιας έκδοσης. Εκτέλεση από τη ρίζα, χρειάζεται playwright και Chromium. Πλασματικά στοιχεία, κανένα εξωτερικό αίτημα.
-// PLAY_SHOTS=φάκελος → στιγμιότυπα όλης της διαδρομής.
+// PLAY_SHOTS=φάκελος → στιγμιότυπα όλης της διαδρομής. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος, ώστε τα δύο να τρέχουν παράλληλα.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,6 +13,7 @@ const team = 'giorgos@example.test', hash = await emailHash(team), ref = new URL
 const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
 const out = build({out: fs.mkdtempSync(path.join(os.tmpdir(), 'play-')), version: 'abc1234'});
 const shots = process.env.PLAY_SHOTS;
+const SIZES = [[360, 780], [320, 680]].filter(([w]) => !process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w);
 if(shots) fs.mkdirSync(shots, {recursive: true});
 
 async function open(dir, query, user, width, height, colorScheme, seed = {}){
@@ -48,7 +49,7 @@ async function open(dir, query, user, width, height, colorScheme, seed = {}){
 }
 
 try {
-  for(const [w, h] of [[360, 780], [320, 680]]) for(const mode of ['light', 'dark']){
+  for(const [w, h] of SIZES) for(const mode of ['light', 'dark']){
     const p = await open('max', '?preview=play', team, w, h, mode);
     let n = 0;
     // Σε κάθε οθόνη: χωρίς οριζόντια κύλιση και χωρίς εσωτερικά ονόματα.
@@ -214,7 +215,7 @@ try {
     console.log('play', w, mode, 'OK');
   }
   // Υπάρχων πελάτης με το ίδιο μικρό όνομα μένει όπως ήταν, και άλλος λογαριασμός στην ίδια καρτέλα δεν βλέπει τίποτα.
-  for(const [w, h] of [[360, 780], [320, 680]]){
+  for(const [w, h] of SIZES){
     const real = {id: '11111111-1111-4111-8111-111111111111', name: 'Μαρία', phone: '', address: 'Οδός Δοκιμής 5', area: 'Βόλος', notes: '', created: 1e12, updated: 1e12, last_job: null, uid: '00000000-0000-4000-8000-000000000001'};
     const p = await open('max', '?preview=play', team, w, h, 'light', {'ergolav.clients': JSON.stringify([real])});
     const url = 'http://localhost:8710/max/?preview=play';
@@ -248,7 +249,7 @@ try {
   }
   console.log('account switch OK');
   // Χωρίς λογαριασμό: πρώτα ο ρόλος, μετά ο λογαριασμός. Καμία οθόνη της εφαρμογής δεν ανοίγει κλειδωμένη.
-  for(const [w, h] of [[360, 780], [320, 680]]){
+  for(const [w, h] of SIZES){
     const p = await open('max', '?preview=play', null, w, h, 'light');
     await p.waitForSelector('#s-roles.on');
     assert.equal(await p.isVisible('#navBack'), false);

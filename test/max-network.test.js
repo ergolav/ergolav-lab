@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {network,DEV,appointment,requestData} from '../src/max-network.js';
+import {localNow} from '../src/max-network-ui.js';
 const fields={trade:'Ηλεκτρολόγος',area:'Αθήνα',description:'Επισκευή πίνακα'};
 const future = '2099-12-01T10:00';
 test('simulation is isolated per account, no network, distinct actors and one appointment',async()=>{
@@ -59,4 +60,10 @@ test('broken session never returns private parser excerpts or overwrites the dra
     await assert.rejects(api.create('job',fields),/Δεν διαβάζεται/);
     assert.equal(writes,0);
   }
+});
+
+test('earliest appointment is written in local time, to the minute',()=>{
+  const at=new Date(2026,11,24,9,5,40);
+  assert.equal(localNow(at),'2026-12-24T09:05');
+  assert.equal(+new Date(localNow(at)),+new Date(2026,11,24,9,5));
 });

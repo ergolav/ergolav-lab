@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TRADES, blank, missing, summary, hasPhone} from '../src/play-find.js';
-import {tradeOf, SAMPLES, ago} from '../src/play-jobs.js';
+import {tradeOf, tradesOf, SAMPLES, ago} from '../src/play-jobs.js';
+import {priceText} from '../src/play-request.js';
 import {keepRequest, readRequest, setReply, setPicked, contactIfPicked, syncQuote, acceptQuote, onRequest, clearRequest, ownTab, dropUnowned, createLive, jobError, JOB_MSG, quotePart, sameQuote, saveDraft, readDraft, leaveForGoogle} from '../src/play-request.js';
 
 test('Ψάχνω τεχνικό: κάθε βήμα ζητά μόνο τα απαραίτητα', () => {
@@ -148,4 +149,23 @@ test('Φωτογραφίες: φεύγει ό,τι κρυφό γράφει η κ
   saveUpload([up, {...up, id: 'r2'}], s); assert.equal(readUpload('A', s, 1e12 + 1).length, 2); assert.deepEqual(readUpload('B', s, 1e12 + 1), []); assert.doesNotMatch(s.all(), /9j/);
   saveUpload([up], s); assert.deepEqual(readUpload('A', s, 1e12 + 31 * 60e3), []); saveUpload([{...up, left: [{n: 1, b64: '"><img>'}]}], s); assert.deepEqual(readUpload('A', s, 1e12), []);
   saveDraft('id1', blank(), '', s, 1e12, {lost: true}); assert.equal(readDraft('', s, 1e12 + 1)?.lost ?? true, true);
+});
+
+test('Τιμή σε ελεύθερο κείμενο: ένα € και μόνο μετά από αριθμό', () => {
+  for(const [v, out] of [['70', '70 €'], ['70€', '70 €'], ['60–80 ευρώ', '60–80 €'], ['60-80 ΕΥΡΩ', '60-80 €'], ['1.200 €', '1.200 €'], ['Δωρεάν', 'Δωρεάν'], ['από 50 και πάνω', 'από 50 και πάνω'], ['€', ''], ['', ''], [null, '']]) assert.equal(priceText(v), out, String(v));
+});
+
+test('Ειδικότητα προφίλ: περισσότερες από μία, και όπως τη γράφει ο κόσμος', () => {
+  for(const [t, out] of [['Υδραυλικός - Ηλεκτρολόγος', ['Υδραυλικός', 'Ηλεκτρολόγος']], ['Θερμοϋδραυλικές εγκαταστάσεις', ['Υδραυλικός']], ['Ψυκτικός', ['Κλιματισμός']], ['Ελαιοχρωματιστής', ['Βαψίματα']], ['βαφέας', ['Βαψίματα']],
+    ['Μαραγκός', ['Ξυλουργός']], ['Τοποθέτηση πλακιδίων', ['Πλακάς']], ['Αλουμινοκατασκευές', ['Κουφώματα']], ['Στεγανοποιήσεις', ['Μονώσεις']], ['Μόνωση ταράτσας', ['Μονώσεις']], ['Κηπουρός', []], ['', []]]) assert.deepEqual(tradesOf(t), out, t);
+  for(const [n] of TRADES) assert.equal(tradeOf(n), n === 'Άλλο' ? '' : n);
+});
+
+test('Αποδοχή που είδε ο τεχνικός: μένει μόνο ο κωδικός, χωριστά ανά λογαριασμό', async () => {
+  const {quoteLinks} = await import('../src/play-preview.js');
+  let who = 'A';
+  const s = mem(), links = quoteLinks({user: () => who, near: () => []}, s);
+  assert.equal(links.told('r'), false); links.tell('r'); links.tell('r'); assert.equal(links.told('r'), true);
+  who = 'B'; assert.equal(links.told('r'), false, 'άλλος λογαριασμός');
+  who = null; links.tell('ζζζ'); assert.doesNotMatch(s.all(), /ζζζ/);
 });

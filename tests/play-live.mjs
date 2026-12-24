@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos → μόνο αυτά. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
@@ -24,21 +24,21 @@ function fakeDb(){
   const R = new Map(), members = new Set([USERS.client.id, USERS.tech.id, USERS.other.id]);
   const fail = m => { throw new Error(m); };
   const own = (id, me) => R.get(id)?.user === me ? R.get(id) : fail('job_not_yours');
-  const pub = r => ({...r.pub, photos: Object.keys(r.photos).map(Number), id: r.id, status: r.status, expired: false, picked: r.picked, pickedAt: null, at: r.at});
+  const pub = r => ({...r.pub, photos: Object.keys(r.photos).map(Number), id: r.id, status: r.status, expired: !!r.expired, picked: r.picked, pickedAt: r.pickedAt || null, at: r.at});
   const fns = {
     job_sync(me){
       if(!members.has(me)) return {member: false, mine: [], near: []};
       const all = [...R.values()].reverse();
       return {member: true,
         mine: all.filter(r => r.user === me && r.status !== 'closed').map(r => ({...pub(r), contact: r.contact, replies: r.replies.map(({user, ...y}) => y), quote: r.quote})),
-        near: all.filter(r => r.user !== me).map(r => ({r, y: r.replies.find(y => y.user === me)})).filter(({r, y}) => r.status === 'open' || y).map(({r, y}) => {
+        near: all.filter(r => r.user !== me).map(r => ({r, y: r.replies.find(y => y.user === me)})).filter(({r, y}) => (r.status === 'open' && !r.expired) || y).map(({r, y}) => {
           const rel = !y ? null : y.id === r.picked ? 'picked' : 'replied';
           return {...pub(r), ...(r.status !== 'open' && rel !== 'picked' && {photos: []}), rel, reply: y ? {...y, user: undefined} : null, contact: rel === 'picked' ? r.contact : null, quote: rel === 'picked' ? r.quote : null};
         })};
     },
     job_create(me, a){
       if(R.has(a.p_id)) return a.p_id;
-      if([...R.values()].filter(r => r.user === me && r.status === 'open').length >= 3) fail('job_limit_open');
+      if([...R.values()].filter(r => r.user === me && r.status === 'open' && !r.expired).length >= 3) fail('job_limit_open');
       const {trade, jobs, text, area, place, floor, when, hours, want, budget, offers} = a.p_request;
       R.set(a.p_id, {id: a.p_id, user: me, at: new Date().toISOString(), status: 'open', picked: null, replies: [], quote: null, photos: {},
         pub: {trade, jobs, text, area, place, floor, when, hours, want, budget, offers}, contact: {name: a.p_name, phone: a.p_phone, contact: a.p_contact}});
@@ -49,10 +49,10 @@ function fakeDb(){
       if(y) return y.id;
       if(r.status !== 'open') fail('job_not_open');
       const id = randomUUID();
-      r.replies.push({id, user: me, name: a.p_name, when: a.p_available, price: a.p_price, note: a.p_note});
+      r.replies.push({id, user: me, name: a.p_name, when: a.p_available, price: a.p_price, note: a.p_note, at: new Date().toISOString()});
       return id;
     },
-    job_pick(me, a){ const r = own(a.p_request, me); if(r.picked === a.p_reply) return null; if(r.status !== 'open') fail('job_taken'); r.picked = a.p_reply; r.status = 'picked'; return null; },
+    job_pick(me, a){ const r = own(a.p_request, me); if(r.picked === a.p_reply) return null; if(r.status !== 'open') fail('job_taken'); r.picked = a.p_reply; r.pickedAt = new Date().toISOString(); r.status = 'picked'; return null; },
     job_send_quote(me, a){
       const r = R.get(a.p_request); if(!r?.replies.some(y => y.user === me && y.id === r.picked)) fail('job_not_yours');
       if(r.status !== 'picked') fail('job_quote_locked');
@@ -69,7 +69,7 @@ function fakeDb(){
     },
     job_photo(me, a){ const r = R.get(a.p_request), y = r?.replies.find(y => y.user === me); return r && (r.user === me || r.status === 'open' || (y && y.id === r.picked)) ? r.photos[a.p_n] ?? null : null; }
   };
-  return {call: (me, fn, args) => { if(fn !== 'job_sync' && !members.has(me)) fail('job_not_member'); return structuredClone(fns[fn](me, args)); }, count: () => [...R.values()].length, reset: () => R.clear()};
+  return {call: (me, fn, args) => { if(fn !== 'job_sync' && !members.has(me)) fail('job_not_member'); return structuredClone(fns[fn](me, args)); }, count: () => [...R.values()].length, reset: () => R.clear(), expire: id => { R.get(id).expired = true; }, age: (id, days) => { R.get(id).at = new Date(Date.now() - days * 864e5).toISOString(); }};
 }
 function realDb(cmd){
   const [bin, ...base] = cmd.split(' '), sql = q => execFileSync(bin, [...base, '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1'], {input: q, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe']}).trim();
@@ -82,7 +82,7 @@ function realDb(cmd){
         return v ? JSON.parse(v) : null;
       } catch(e) { throw new Error(/ERROR:\s+(\S+)/.exec(e.stderr)?.[1] || 'db'); }
     },
-    count: () => +sql('select count(*) from public.job_requests'), reset: () => sql('delete from public.job_requests')
+    count: () => +sql('select count(*) from public.job_requests'), expire: id => sql(`update public.job_requests set expires_at = now() - interval '1 minute' where id = '${id}'`), age: (id, days) => sql(`update public.job_requests set created_at = now() - interval '${+days} days' where id = '${id}'`), reset: () => sql('delete from public.job_requests')
   };
 }
 const db = process.env.PLAY_PSQL ? realDb(process.env.PLAY_PSQL) : fakeDb();
@@ -243,6 +243,9 @@ async function journey(w){
   // 4. Ο πελάτης τους βλέπει και τους δύο, χωρίς να πατήσει κάτι, και διαλέγει τον πρώτο.
   await c.waitForFunction(() => /Απαντήσεις \(2\)/.test(document.querySelector('#s-wait').innerText), null, {timeout: 15000});
   assert.equal(await c.locator('#s-wait i, #s-wait .fd-card b b').count(), 0, 'HTML από άλλον χρήστη');
+  // Πότε απάντησε ο καθένας: απλό κείμενο δίπλα στην ειδικότητα, όχι με το στυλ του εικονιδίου.
+  assert.match(await c.innerText('.fd-card .fd-who p'), /^Υδραυλικός · μόλις τώρα$/);
+  assert.equal(await c.locator('.fd-who [data-ago]').first().evaluate(e => getComputedStyle(e).display), 'inline');
   await step(c, 'replies');
   await c.locator('.fd-card', {hasText: 'Τεχνικός Ένα'}).locator('[data-choose]').click();
   await c.waitForFunction(() => /Έχει τώρα το όνομα/.test(document.querySelector('#s-wait').innerText));
@@ -517,7 +520,137 @@ async function photos(w){
   console.log('photos', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+/** Μικρά που κοστίζουν χρόνο κάθε μέρα: λιγότερα πατήματα, τίποτα δεν χάνεται στην ανανέωση, κανένα αδιέξοδο. */
+async function daily(w){
+  db.reset();
+  const me = USERS.client.id, T = USERS.tech.id, mine = () => db.call(me, 'job_sync', {}).mine;
+  const make = (area, contact = 'Τηλέφωνο', who = me) => { const id = randomUUID();
+    db.call(who, 'job_create', {p_id: id, p_request: {trade: 'Υδραυλικός', jobs: ['Διαρροή'], text: 'Στάζει ο σωλήνας', area, place: 'Σπίτι', floor: '', when: 'Τις επόμενες μέρες', hours: [], want: [], budget: '', offers: ''}, p_name: 'Μαρία Δοκιμαστική', p_phone: '690 000 0001', p_contact: contact}); return id; };
+  const focus = p => p.evaluate(() => { const a = document.activeElement; return a.id || a.getAttributeNames().filter(n => n.startsWith('data-')).map(n => n + '=' + a.getAttribute(n)).join() || a.tagName; });
+  const check = async (name, f) => { try { await f(); } catch(e) { if(!process.env.PLAY_ALL) throw e; console.log('  ΑΠΟΤΥΧΙΑ', name, '·', e.message.split('\n')[0]); } };
+  // ── Πελάτης ──
+  const c = await phone('client', w); await c.waitForFunction(() => window.supabase);
+  await check('χωρίς αιτήματα ανοίγει κατευθείαν η φόρμα', async () => {
+    c.slow = 700; await role(c, '#playFind'); assert.doesNotMatch(await c.innerText('#s-wait'), /Δεν έχεις ανοιχτό αίτημα/); });
+  c.slow = 0; await c.waitForSelector('#s-wait [data-trade]');
+  await check('ό,τι λείπει παίρνει την εστίαση', async () => {
+    await c.click('[data-trade="Υδραυλικός"]'); await c.click('[data-v="Διαρροή"]'); await next(c); await next(c);
+    assert.match(await c.innerText('#s-wait [role=alert]'), /Γράψε την περιοχή/); assert.equal(await focus(c), 'fd-area'); });
+  if(await c.isVisible('[data-v="Διαρροή"]')) await next(c);
+  await c.fill('#fd-area', 'Παγκράτι'); await c.click('[data-v="Σπίτι"]'); await c.click('[data-v="Τις επόμενες μέρες"]'); await next(c); await next(c);
+  await check('το κινητό προτείνει όνομα και τηλέφωνο', async () => { assert.deepEqual([await c.getAttribute('#fd-name', 'autocomplete'), await c.getAttribute('#fd-phone', 'autocomplete')], ['name', 'tel']); });
+  await c.fill('#fd-name', 'Μαρία Δοκιμαστική');
+  await check('Enter πάει στο επόμενο πεδίο', async () => { await c.press('#fd-name', 'Enter'); assert.equal(await focus(c), 'fd-phone'); });
+  await c.fill('#fd-phone', '6900000001'); await c.check('[data-ok]'); await next(c); await c.waitForSelector('.fd-sum');
+  await check('«Άλλαξε» γυρίζει κατευθείαν στη σύνοψη', async () => {
+    await c.click('.fd-sum [data-go="2"]'); await c.fill('#fd-area', 'Κυψέλη'); await next(c); await c.waitForSelector('.fd-sum', {timeout: 1500}); assert.match(await c.innerText('.fd-sum'), /Κυψέλη/); });
+  await check('άλλη ειδικότητα από τη σύνοψη: ζητά τη δουλειά και γυρίζει', async () => {
+    await c.click('.fd-sum [data-go="0"]', {timeout: 1500}); await c.click('[data-trade="Ηλεκτρολόγος"]'); await next(c); assert.match(await c.innerText('#s-wait [role=alert]'), /Διάλεξε μία δουλειά/);
+    await c.click('#navBack'); await next(c); assert.match(await c.innerText('#s-wait [role=alert]'), /Διάλεξε μία δουλειά/, 'στάλθηκε μισό');
+    await c.click('[data-v="Πέφτει το ρελέ"]'); await next(c); await c.waitForSelector('.fd-sum', {timeout: 1500}); });
+  assert.equal(db.count(), 0);
+  await c.goto(PLAY); await c.waitForSelector('.screen.on');
+  // Τρία ανοιχτά: το μαθαίνει πριν γράψει, όχι στο τέλος.
+  const ids = ['Παγκράτι', 'Κυψέλη', 'Νέα Σμύρνη'].map(a => make(a));
+  db.call(T, 'job_reply', {p_request: ids[0], p_name: 'Τεχνικός Ένα', p_available: 'Αύριο', p_price: '70€', p_note: ''});
+  await check('η επιλογή ρόλου λέει ότι υπάρχει απάντηση', async () => {
+    await wake(c); await c.waitForFunction(() => /1 απάντηση/.test(document.querySelector('#playFind').innerText), null, {timeout: 1500}); await step(c, 'role-news'); });
+  await role(c, '#playFind'); await c.waitForSelector('.fd-chip[data-sel]');
+  await check('ανοίγει αυτό που έχει απάντηση', async () => { assert.match(await c.innerText('#s-wait .lede'), /Παγκράτι/); });
+  await c.click(`[data-sel="${ids[0]}"]`);
+  await check('«70€» δεν γίνεται «70€ €»', async () => { assert.match(await c.innerText('.fd-offer'), /70 €$/m); assert.doesNotMatch(await c.innerText('.fd-offer'), /€\s*€/); });
+  await step(c, 'three');
+  await check('έως 3 ανοιχτά: το λέει στο «Νέο αίτημα», αμέσως και με αργό δίκτυο', async () => {
+    c.slow = 1500; await c.click('[data-new]'); await c.waitForFunction(() => /Έχεις ήδη 3 ανοιχτά αιτήματα/.test(document.querySelector('#s-wait').innerText), null, {timeout: 600}); });
+  await c.waitForTimeout(c.slow + 100); c.slow = 0;
+  if(await c.isVisible('#s-wait [data-trade]')) await c.click('#navBack');
+  await check('η ανανέωση δεν παίρνει την εστίαση', async () => {
+    await c.focus(`[data-sel="${ids[0]}"]`); db.call(USERS.other.id, 'job_reply', {p_request: ids[0], p_name: 'Τεχνικός Δύο', p_available: 'Σήμερα', p_price: 'Δωρεάν', p_note: ''});
+    await wake(c); await c.waitForFunction(() => /Απαντήσεις \(2\)/.test(document.querySelector('#s-wait').innerText)); assert.equal(await focus(c), 'data-sel=' + ids[0]);
+    assert.doesNotMatch(await c.innerText('#s-wait'), /Δωρεάν €/); });
+  await check('έληξε: στέλνεται ξανά χωρίς να τα ξαναγράψει, και το παλιό κλείνει', async () => {
+    db.expire(ids[1]); await wake(c); await c.click(`[data-sel="${ids[1]}"]`); await c.waitForFunction(() => /Το αίτημα έληξε/.test(document.querySelector('#s-wait').innerText)); await step(c, 'expired');
+    const third = make('Βύρωνας'); await wake(c); await c.waitForFunction(() => document.querySelectorAll('.fd-chip[data-sel]').length === 4); await c.click('[data-again]'); await c.waitForFunction(() => /Έχεις ήδη 3 ανοιχτά αιτήματα/.test(document.querySelector('#s-wait').innerText));
+    db.call(me, 'job_close', {p_request: third});      // κλείνει από άλλο κινητό: ρωτά ξανά τη βάση και συνεχίζει μόνο του
+    await c.click('[data-again]', {timeout: 1500}); assert.equal(await c.inputValue('#fd-phone'), '690 000 0001'); assert.equal(await c.isChecked('[data-ok]'), false, 'συγκατάθεση χωρίς να τη δώσει');
+    await c.check('[data-ok]'); await next(c); assert.match(await c.innerText('.fd-sum'), /Στάζει ο σωλήνας[^]*Κυψέλη/); await next(c); await c.waitForSelector('.fd-track'); await c.waitForTimeout(300);
+    assert.equal(mine().length, 3); assert.ok(!mine().some(r => r.id === ids[1])); });
+  // Τώρα: Παγκράτι με 2 απαντήσεις, Νέα Σμύρνη και Κυψέλη χωρίς.
+  const lede = () => c.innerText('#s-wait .lede'), // Μια ανανέωση που τρέχει ήδη μπορεί να διάβασε τη βάση πριν από την αλλαγή: ξαναρωτά μέχρι να το δείξει.
+    says = async text => { for(let i = 0; !(await c.innerText('#s-wait')).includes(text); i++){ assert.ok(i < 12, 'δεν έγραψε: ' + text); await wake(c); await c.waitForTimeout(120); } };
+  await check('η κάρτα «απαντήσεις» ανοίγει το αίτημα που απαντήθηκε, όχι το τελευταίο που είδε', async () => {
+    await c.click(`[data-sel="${ids[2]}"]`); assert.match(await lede(), /Νέα Σμύρνη/); await c.click('#navBack'); await c.waitForSelector('#s-roles.on');
+    assert.match(await c.innerText('#playFind'), /2 απαντήσεις στο αίτημά σου/); await c.click('#playFind'); assert.match(await lede(), /Παγκράτι/); });
+  await check('απαντήσεις σε δύο αιτήματα: «στα αιτήματά σου»', async () => {
+    db.call(T, 'job_reply', {p_request: ids[2], p_name: 'Τεχνικός Ένα', p_available: 'Αύριο', p_price: '', p_note: ''}); await c.click('#navBack'); await c.waitForSelector('#s-roles.on');
+    await c.waitForFunction(() => /3 απαντήσεις στα αιτήματά σου/.test(document.querySelector('#playFind').innerText), null, {timeout: 1500}); });
+  if(await c.isVisible('#s-roles.on')) await c.click('#playFind');
+  await check('«πίσω» μετά το «Στείλ’ το ξανά» γυρίζει στα αιτήματα', async () => {
+    db.expire(ids[2]); await wake(c); await c.click(`[data-sel="${ids[2]}"]`); await says('Το αίτημα έληξε');
+    await c.click('[data-again]'); await c.waitForSelector('#fd-phone'); await c.click('#navBack'); await says('Το αίτημα έληξε'); assert.match(await lede(), /Νέα Σμύρνη/);
+    await c.click('[data-again]'); await c.check('[data-ok]'); await next(c); await c.waitForSelector('.fd-sum'); await c.click('#navBack'); await c.waitForSelector('#fd-phone'); await c.click('#navBack'); await says('Το αίτημα έληξε');
+    assert.equal(mine().length, 3, 'έκλεισε κάτι χωρίς να σταλεί νέο'); });
+  if(!await c.isVisible('.fd-chip[data-sel]')){ await c.goto(PLAY); await c.waitForSelector('.screen.on'); await role(c, '#playFind'); await c.waitForSelector('.fd-chip[data-sel]'); }
+  // Έκλεισε από άλλο κινητό όσο το κοιτούσε: το «Στείλ’ το ξανά» δεν πιάνει στη θέση του ένα άλλο, ανοιχτό αίτημα.
+  await check('το «Στείλ’ το ξανά» δεν αγγίζει άλλο αίτημα', async () => {
+    const extra = make('Βύρωνας'); await wake(c); await c.waitForFunction(() => document.querySelectorAll('.fd-chip[data-sel]').length === 4); await c.click(`[data-sel="${ids[2]}"]`); await says('Το αίτημα έληξε');
+    for(const x of [extra, ids[2]]) db.call(me, 'job_close', {p_request: x});
+    await c.click('[data-again]'); await c.waitForFunction(() => document.querySelectorAll('.fd-chip[data-sel]').length === 2 || document.querySelector('#fd-phone'), null, {timeout: 1500});
+    assert.equal(await c.locator('#fd-phone').count(), 0, 'άνοιξε φόρμα με στοιχεία άλλου αιτήματος'); assert.equal(mine().length, 2);
+    assert.doesNotMatch(await c.innerText('#s-wait'), /Έχεις ήδη 3/, 'το μήνυμα έμεινε ενώ χωράει'); });
+  if(!await c.isVisible('.fd-chip[data-sel]')){ await c.goto(PLAY); await c.waitForSelector('.screen.on'); await role(c, '#playFind'); await c.waitForSelector('.fd-chip[data-sel]'); }
+  // Η λίστα λέει 3, η βάση 2: το «Νέο αίτημα» ανοίγει τη φόρμα χωρίς δεύτερο πάτημα. Όχι όμως αν άργησε, ή αν πάτησε κάτι άλλο.
+  const stale = async () => { const x = make('Γκύζη'); for(let i = 0; await c.locator('.fd-chip[data-sel]').count() !== 3; i++){ assert.ok(i < 12); await wake(c); await c.waitForTimeout(120); } db.call(me, 'job_close', {p_request: x}); };
+  await check('έκλεισε ένα από άλλο κινητό: το «Νέο αίτημα» ανοίγει με ένα πάτημα', async () => { await stale(); await c.click('[data-new]'); await c.waitForSelector('#s-wait [data-trade]', {timeout: 1500}); await c.click('#navBack'); await c.waitForSelector('.fd-chip[data-sel]'); });
+  await check('πάτησε κάτι άλλο στο μεταξύ: η φόρμα δεν πετάγεται', async () => { await stale(); c.slow = 500; await c.click('[data-new]'); await c.click('[data-ask]'); await c.waitForTimeout(800); c.slow = 0;
+    assert.equal(await c.locator('#s-wait [data-trade]').count(), 0); assert.match(await c.innerText('#s-wait'), /Να κλείσει το αίτημα;/); await c.click('[data-keep]'); });
+  await check('η βάση άργησε: η φόρμα δεν πετάγεται, το μήνυμα φεύγει', async () => { await stale(); c.slow = 2200; await c.click('[data-new]'); assert.match(await c.innerText('#s-wait'), /Έχεις ήδη 3/); await c.waitForTimeout(2500); c.slow = 0;
+    assert.equal(await c.locator('#s-wait [data-trade]').count(), 0); assert.doesNotMatch(await c.innerText('#s-wait'), /Έχεις ήδη 3/); });
+  // ── Τεχνικός ──
+  db.reset();
+  const many = Array.from({length: 6}, (_, i) => make('Περιοχή ' + i, 'Τηλέφωνο', i < 3 ? me : USERS.other.id));      // έως 3 ανοιχτά ο καθένας
+  const t = await tech('tech', w, 'Τεχνικός Ένα'); await role(t, '#playTech'); await wake(t); await t.click('#adsOpen'); await t.waitForSelector('#s-ads [data-open]');
+  await check('φίλτρο: η εστίαση μένει στο κουμπί', async () => { await t.click('[data-f=all]'); assert.equal(await focus(t), 'data-f=all'); });
+  await check('«πίσω» γυρίζει στο ίδιο σημείο της λίστας', async () => {
+    await t.locator(`[data-open="${many[2]}"]`).scrollIntoViewIfNeeded(); const y = await t.evaluate(() => scrollY); assert.ok(y > 500);
+    await t.click(`[data-open="${many[2]}"]`); await t.waitForSelector('#pjWhen'); await t.click('#navBack'); assert.ok(Math.abs(await t.evaluate(() => scrollY) - y) < 40, 'από την αρχή'); assert.equal(await focus(t), 'data-open=' + many[2]); });
+  if(!await t.isVisible('#s-ads [data-open]')) await t.click('#navBack');
+  await t.click(`[data-open="${many[0]}"]`);
+  await check('τιμή: το πληκτρολόγιο του iPhone έχει παύλα', async () => { assert.notEqual(await t.getAttribute('#pjPrice', 'inputmode'), 'numeric'); });
+  await check('«Πότε» με ένα πάτημα', async () => { await t.locator('[data-when]').first().click({timeout: 1500}); assert.equal(await t.inputValue('#pjWhen'), 'Σήμερα'); });
+  // Απάντησε από άλλο κινητό: η φόρμα δεν κολλάει στο «Έχεις ήδη απαντήσει».
+  await t.fill('#pjWhen', 'Αύριο'); db.call(T, 'job_reply', {p_request: many[0], p_name: 'Τεχνικός Ένα', p_available: 'Από το άλλο κινητό', p_price: '', p_note: ''});
+  await check('απάντησε από άλλο κινητό', async () => { await wake(t); await t.waitForFunction(() => /Από το άλλο κινητό/.test(document.querySelector('#s-ads').innerText), null, {timeout: 1500}); assert.equal(await t.locator('#pjWhen').count(), 0); });
+  await step(t, 'replied-elsewhere');
+  db.call(me, 'job_pick', {p_request: many[0], p_reply: mine().find(r => r.id === many[0]).replies[0].id});
+  await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await t.click('#adsOpen'); await t.waitForSelector('#s-ads [data-open]');
+  await check('όποιος τον διάλεξε είναι πρώτος στη λίστα', async () => { assert.equal(await t.getAttribute('#s-ads [data-open]', 'data-open'), many[0]); assert.match(await t.innerText('#s-ads article'), /γράψε του προσφορά/); });
+  await t.click(`[data-open="${many[0]}"]`); await t.waitForSelector('.pj-won');
+  await check('κλήση με ένα πάτημα', async () => { assert.equal(await t.getAttribute('.pj-won a[href^="tel:"]', 'href', {timeout: 1500}), 'tel:6900000001'); });
+  await step(t, 'call');
+  // Αποδοχή: το λέει μία φορά, και μετά φαίνονται ξανά τα νέα αιτήματα.
+  const version = db.call(T, 'job_send_quote', {p_request: many[0], p_quote_id: 'q-daily', p_total: 9000, p_labor: 9000, p_lines: []}); db.call(me, 'job_accept', {p_request: many[0], p_version: version});
+  await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await t.waitForFunction(() => /αποδέχτηκε/.test(document.querySelector('#adsOpen').innerText));
+  await t.click('#adsOpen'); await t.waitForFunction(() => /[Αα]ποδέχτηκε/.test(document.querySelector('#s-ads').innerText), null, {timeout: 1500}).catch(() => {});
+  await check('μετά την αποδοχή φαίνονται ξανά τα νέα αιτήματα', async () => { await t.click('#navBack'); assert.match(await t.innerText('#adsOpen'), /Νέο αίτημα/); await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await t.waitForFunction(() => /Νέο αίτημα/.test(document.querySelector('#adsOpen').innerText), null, {timeout: 1500}); });
+  // Viber: ανοίγει τη συνομιλία. Άδεια λίστα: δεν στέλνει στο «Όλες» όποιον είναι ήδη εκεί.
+  for(const id of [me, USERS.other.id]) for(const r of db.call(id, 'job_sync', {}).mine) db.call(id, 'job_close', {p_request: r.id});
+  // Αποδοχή σε αίτημα που είχε γίνει πριν 20 μέρες: μετράει από πότε τον διάλεξε.
+  const old = make('Καλλιθέα'); db.call(T, 'job_reply', {p_request: old, p_name: 'Τεχνικός Ένα', p_available: 'Τώρα', p_price: '', p_note: ''}); db.call(me, 'job_pick', {p_request: old, p_reply: mine().find(r => r.id === old).replies[0].id}); db.age(old, 20);
+  db.call(me, 'job_accept', {p_request: old, p_version: db.call(T, 'job_send_quote', {p_request: old, p_quote_id: 'q-old', p_total: 5000, p_labor: 5000, p_lines: []})});
+  await check('αποδοχή σε παλιό αίτημα φαίνεται στην αρχική', async () => { await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await t.waitForFunction(() => /αποδέχτηκε/.test(document.querySelector('#adsOpen').innerText), null, {timeout: 2500}); });
+  const v = make('Βύρωνας', 'Viber'); db.call(T, 'job_reply', {p_request: v, p_name: 'Τεχνικός Ένα', p_available: 'Τώρα', p_price: '', p_note: ''}); db.call(me, 'job_pick', {p_request: v, p_reply: mine().find(r => r.id === v).replies[0].id});
+  await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await t.click('#adsOpen'); await t.click(`[data-open="${v}"]`);
+  await check('Viber', async () => { assert.equal(await t.getAttribute('.pj-won a[href^="viber:"]', 'href', {timeout: 1500}), 'viber://chat?number=%2B306900000001'); });
+  const o = await tech('other', w, 'Τεχνικός Δύο'); await role(o, '#playTech'); await o.click('#adsOpen'); await o.waitForFunction(() => /Καμία δουλειά/.test(document.querySelector('#s-ads').innerText));
+  await o.click('[data-f=all]'); await check('άδεια λίστα στο «Όλες»', async () => { assert.doesNotMatch(await o.innerText('#s-ads .card'), /Δες «Όλες»/); }); await step(o, 'empty');
+  const s = await tech('stranger', w, 'Ξένος'); await role(s, '#playTech'); await s.click('#adsOpen'); await s.waitForFunction(() => /δεν συμμετέχει ακόμα/.test(document.querySelector('#s-ads').innerText));
+  await check('εκτός δοκιμής: όχι και «Καμία δουλειά»', async () => { assert.doesNotMatch(await s.innerText('#s-ads'), /Καμία δουλειά/); });
+  for(const p of [c, t, o, s]){ assert.deepEqual(p.errors, []); await p.context().close(); }
+  console.log('daily', w, 'OK');
+}
+
+const parts = {journey, accounts, edges, photos, daily}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); }

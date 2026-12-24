@@ -107,8 +107,10 @@ const RPC_TIMEOUT_MS = 15000, PHOTO_TIMEOUT_MS = 60000;
  * getDb(): {client, userId} ή null χωρίς σήμα (src/account.js). Μία πηγή για όλες τις οθόνες· οι οθόνες ακούν με onRequest.
  * Κάθε απάντηση που άργησε και ανήκει σε προηγούμενο λογαριασμό, ή ξεκίνησε πριν από μια αλλαγή, πετιέται.
  * current(): ο λογαριασμός που είναι συνδεδεμένος τώρα στη συσκευή. Αν δεν είναι αυτός της οθόνης, τίποτα δεν φεύγει.
+ * announce(id): ειδοποίησε τους τεχνικούς (src/push.js). Μόλις καταχωρηθεί, και στο άνοιγμα για όσα μπήκαν την τελευταία ώρα, αν τότε
+ * κόπηκε η σύνδεση. Το «μία φορά» το κρατά η βάση.
  */
-export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, photos = false}){
+export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, photos = false, announce = null}){
   const shots = new Map();      // φωτογραφίες που ήρθαν: μόνο στη μνήμη, σβήνουν με τον λογαριασμό
   let uid = null, data = null, failed = '', turn = 0, flying = null;
   const stale = () => !!current && (current() || null) !== uid;
@@ -136,6 +138,7 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     // Ίδιο περιεχόμενο: καμία οθόνη δεν ξαναζωγραφίζεται κάτω από το δάχτυλο.
     const same = bad === failed && JSON.stringify(next) === JSON.stringify(data);
     data = next; failed = bad;
+    if(!bad) for(const r of next.mine) if(r.status === 'open' && !r.expired && Date.now() - Date.parse(r.at) < 3600e3) void announce?.(r.id);
     // Φωτογραφία που δεν επιτρέπεται πια (διαλέχτηκε άλλος, έκλεισε): φεύγει και από τη μνήμη.
     if(!bad){ const ok = new Set([...next.mine, ...next.near].flatMap(r => (r.photos || []).map(n => r.id + '/' + n))); for(const k of shots.keys()) if(!ok.has(k)) shots.delete(k); }
     if(!same) emit();
@@ -189,7 +192,7 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     mine: () => data?.mine || [],
     near: () => data?.near || [],
     create: (id, d) => act('job_create', {p_id: id, p_request: publicPart(d), p_name: d.name.trim(), p_phone: d.phone.trim(), p_contact: d.contact},
-      x => { if(!x.mine.some(r => r.id === id)) x.mine.unshift({...publicPart(d), id, status: 'open', expired: false, picked: null, at: new Date().toISOString(), replies: [], quote: null, contact: null}); }),
+      x => { void announce?.(id); if(!x.mine.some(r => r.id === id)) x.mine.unshift({...publicPart(d), id, status: 'open', expired: false, picked: null, at: new Date().toISOString(), replies: [], quote: null, contact: null}); }),
     reply: (id, r) => act('job_reply', {p_request: id, p_name: r.name, p_available: r.when, p_price: r.price, p_note: r.note},
       (x, y) => { for(const a of x.near) if(a.id === id) Object.assign(a, {rel: a.rel || 'replied', reply: {id: y, ...r}}); }),
     pick: (id, reply) => act('job_pick', {p_request: id, p_reply: reply}, x => { for(const r of x.mine) if(r.id === id) Object.assign(r, {status: 'picked', picked: reply}); }),

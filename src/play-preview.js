@@ -3,6 +3,7 @@
 // (sessionStorage). Από το δίκτυο μόνο οι δικές μας σελίδες Όρων και Απορρήτου, όταν πατηθούν.
 import { mountFind } from './play-find.js';
 import { mountJobsNear } from './play-jobs.js';
+import { mountPush } from './play-push.js';
 import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, sameQuote, leaveForGoogle, leftForGoogle, dropUnclaimed, readDraft, ago } from './play-request.js';
 export { ownTab, dropUnowned, dropUnclaimed, createLive, readDraft as claimDraft } from './play-request.js';
 import { option, helmet, house } from './max-roles.js';
@@ -116,8 +117,8 @@ async function readLegal(from){
   box.showModal(); text.focus({preventScroll: true});
 }
 
-/** Η αρχική του τεχνικού. */
-export function mountPlay({type, choose, show, cta, home, profile, quotes, accept, eur, newClient = () => {}, live = null, markSent = () => {}}){
+/** Η αρχική του τεχνικού. push: ειδοποιήσεις (src/push.js). busy(): μιλάει στο μικρόφωνο. mayLeave(): δεν χάνεται μισή προσφορά. */
+export function mountPlay({type, choose, show, cta, home, profile, quotes, accept, eur, newClient = () => {}, live = null, markSent = () => {}, push = null, busy, mayLeave = () => true}){
   // Αρχική: πρώτα η νέα προσφορά με μεγάλο μικρόφωνο, μετά τα υπόλοιπα.
   const start = $('s-start');
   start.querySelector('h1').textContent = 'Τι δουλειά έχεις;';
@@ -149,9 +150,11 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
   // Τα αιτήματα από το «Ψάχνω τεχνικό», στην αρχική του τεχνικού.
   // Με τη βάση: ποια προσφορά γράφεται για ποιο αίτημα. Μόνο κωδικοί, ανά λογαριασμό, στη συσκευή.
   const links = live && quoteLinks(live);
-  const jobs = mountJobsNear(screen('s-ads', ''), {eur, live, saved: id => quotes().some(q => q.id === id), told: id => links.told(id), tell: id => links.tell(id), trade: () => profile()?.trade || '', name: () => profile()?.name || '',
+  const alerts = live && push && mountPush({push, live, busy, trade: () => profile() ? profile().trade || '' : null});
+  const jobs = mountJobsNear(screen('s-ads', ''), {eur, live, bell: () => alerts?.bell() || '', saved: id => quotes().some(q => q.id === id), told: id => links.told(id), tell: id => links.tell(id), trade: () => profile()?.trade || '', name: () => profile()?.name || '',
     seeClient: () => document.getElementById('playFind').click(),
     quote: (a, c) => {
+      if(!mayLeave()) return;
       home();
       // Ο πελάτης μπαίνει μόνος του στην προσφορά: ο τεχνικός λέει μόνο τη δουλειά.
       // Η περιοχή δεν είναι διεύθυνση και το ίδιο μικρό όνομα δεν είναι ο ίδιος άνθρωπος: δεν πειράζουμε πελάτη που υπάρχει ήδη.
@@ -163,7 +166,8 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
   const near = document.createElement('button');
   near.type = 'button'; near.id = 'adsOpen';
   near.innerHTML = '<span><b>Δουλειές κοντά σου</b><small>Δες ποιοι ψάχνουν τεχνικό τώρα</small></span><i aria-hidden="true">›</i>';
-  near.onclick = () => { show('s-ads', 'Δουλειές'); cta(null); jobs.open(); };
+  const openJob = id => { show('s-ads', 'Δουλειές'); cta(null); void push?.clear(); return id ? jobs.openOne(id) : jobs.open(); };
+  near.onclick = () => openJob('');
   start.querySelector('.lede').after(near);
   const refresh = () => { const n = jobs.news(); near.classList.toggle('hot', !!n); near.querySelector('small').textContent = n || 'Δες ποιοι ψάχνουν τεχνικό τώρα'; };
   refresh();
@@ -174,7 +178,13 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
     links.won(quotes, accept);
     return {quoted: q => { built = q; links.bind(q); send.show(q); }, shown: q => send.show(q), refresh(){ refresh(); void live.refresh(); },
       /** Αποδεκτή προσφορά: δεν ξαναγράφεται από πάνω. Η επόμενη παίρνει δικό της αριθμό. */
-      closed: id => !!id && links.isWon(id), adsBack(){ if(!jobs.back()) home(); }};
+      closed: id => !!id && links.isWon(id),
+      /** Από ειδοποίηση κατευθείαν στο αίτημα. '' = η λίστα. */
+      openJob,
+      /** Κάθε φορά που ανοίγει οθόνη. */
+      at: id => alerts?.shown(id),
+      /** was: πού ήταν όταν πάτησε την ειδοποίηση. */
+      adsBack(was){ if(!jobs.back(!!was)) (was || home)(); }};
   }
   onRequest(() => {
     // Ο πελάτης αποδέχτηκε: η προσφορά γίνεται «Κλείστηκε».

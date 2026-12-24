@@ -1,11 +1,11 @@
 // Πόλη και συνεργείο του τεχνικού (MAP_ENABLED), από τα «Τα στοιχεία σου»:
 // - πόλη: ΥΠΟΧΡΕΩΤΙΚΗ (με το flag)· το σημείο αναφοράς για ΚΑΘΕ χάρτη (κέντρο, zoom) και για τη σειρά των αποτελεσμάτων
 //   της αναζήτησης. Χωρίς πόλη: Αθήνα, και ο Χάρτης ρωτά «Σε ποια πόλη δουλεύεις;».
-// - συνεργείο/μαγαζί: προαιρετικό· μόνο ένα σημάδι στον χάρτη. ΔΕΝ αλλάζει το κέντρο του χάρτη.
+// - βάση (συνεργείο, ή kind 'home' για σπίτι): προαιρετική· μια πινέζα με σπιτάκι στον χάρτη, που τη βλέπει μόνο ο ίδιος.
 // Μένουν σε αυτή τη συσκευή, ανά λογαριασμό (σε κοινό κινητό ο καθένας τα δικά του). Δεν μπαίνουν ΠΟΤΕ σε στατιστικά.
 import { cityById, DEFAULT_CITY } from './cities.js';
 
-export const KEY = 'ergolav.workArea';                 // {[uid ή '']: {city: id, shop: {address, area, lat, lng} | null}}
+export const KEY = 'ergolav.workArea';                 // {[uid ή '']: {city: id, shop: {address, area, lat, lng, kind?} | null}}
 const storage = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 let viewerOf = () => '';
 export function setViewer(fn){ viewerOf = typeof fn === 'function' ? fn : () => ''; }
@@ -17,7 +17,7 @@ const coordOk = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && la
 function cleanShop(s){
   if(!s || typeof s !== 'object' || !coordOk(s.lat, s.lng)) return null;
   const t = v => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-  return {address: t(s.address), area: t(s.area), lat: Math.round(s.lat * 1e6) / 1e6, lng: Math.round(s.lng * 1e6) / 1e6};
+  return {address: t(s.address), area: t(s.area), lat: Math.round(s.lat * 1e6) / 1e6, lng: Math.round(s.lng * 1e6) / 1e6, ...(s.kind === 'home' && {kind: 'home'})};
 }
 
 /** {city: {id, name, lat, lng, zoom} | null, shop: {...} | null} του συνδεδεμένου. */

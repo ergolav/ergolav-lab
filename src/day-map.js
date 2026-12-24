@@ -54,22 +54,19 @@ export const groupLabel = items => {
 /** Πάνω από τόσα μέτρα ακρίβεια: προτείνουμε διόρθωση με το σταυρόνημα. */
 export const GPS_OK_METERS = 30;
 
-// ── Αφετηρία και zoom χαρτών (καθαρές συναρτήσεις· το Leaflet μόνο τις εφαρμόζει) ──
+// ── Αφετηρία και zoom χαρτών (καθαρές συναρτήσεις· το src/map-ui.js μόνο τις εφαρμόζει) ──
 export const PIN_ZOOM = 17;                           // μία θέση πελάτη: επίπεδο δρόμου
 
 /**
- * Πού ανοίγει ένας χάρτης με πινέζες. city: η πόλη του τεχνικού ({lat, lng, zoom}). points: [{lat, lng}].
- * fitZoom(points): το zoom που τις χωράει όλες (από τον χάρτη). Πλησιάζει όσο χρειάζεται, αλλά ΠΟΤΕ πιο μακριά από το
- * zoom της πόλης (και ποτέ κάτω από MIN_ZOOM): αν οι πινέζες δεν χωράνε, μένει στην πόλη.
+ * Το zoom που ανοίγει ένας χάρτης με count πινέζες. fitZoom: αυτό που τις χωράει ΟΛΕΣ, όσο πιο κοντά γίνεται. Ποτέ πιο κοντά
+ * από δρόμο. null → η πόλη του τεχνικού: χωρίς πινέζες, ή αν για να χωρέσουν θα έπρεπε να φανεί η μισή Ελλάδα (< MIN_ZOOM).
  */
-export function viewFor(city, points, fitZoom){
-  const home = {lat: city.lat, lng: city.lng, zoom: Math.max(MIN_ZOOM, city.zoom)};
-  if(!points.length) return home;
-  const z = Math.min(PIN_ZOOM, points.length === 1 ? PIN_ZOOM - 2 : fitZoom(points));
-  if(!(z >= home.zoom)) return home;
-  const lats = points.map(p => p.lat), lngs = points.map(p => p.lng);
-  return {lat: (Math.min(...lats) + Math.max(...lats)) / 2, lng: (Math.min(...lngs) + Math.max(...lngs)) / 2, zoom: z};
+export function openZoom(count, fitZoom){
+  const z = count ? Math.min(count === 1 ? PIN_ZOOM - 2 : PIN_ZOOM, fitZoom) : 0;
+  return z >= MIN_ZOOM ? z : null;
 }
+/** Η βάση μπαίνει στην αρχική εικόνα μόνο αν δεν απομακρύνει αισθητά τον χάρτη από τις δουλειές. */
+export const keepBase = (nearZoom, bothZoom) => bothZoom >= MIN_ZOOM - 1 && nearZoom - bothZoom < .7;
 
 /**
  * «Διόρθωση θέσης»: α) η τρέχουσα θέση του πελάτη, zoom 17 · β) αλλιώς το πρώτο αποτέλεσμα της αναζήτησης της διεύθυνσής

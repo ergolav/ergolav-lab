@@ -67,10 +67,21 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
   });
   $('locAdd').onclick = () => edit(null);
 
-  // ── Πλοήγηση: 'go' → άνοιγμα· 'approx' → ερώτηση· 'fix' → διόρθωση ──
+  /** Πριν φύγει από το ergolav: «Σίγουρα θες να πας στο Google Maps;». */
+  function askGo(l, url){
+    const box = $('goAsk');
+    $('goAskWhere').textContent = [getClient(l.client_id)?.name, placeText(l)].filter(Boolean).join(', ');
+    $('goAskYes').onclick = () => { box.hidden = true; openUrl(url); };
+    $('goAskNo').onclick = () => { box.hidden = true; };
+    box.onclick = e => { if(e.target === box) box.hidden = true; };
+    box.onkeydown = e => { if(e.key === 'Escape') box.hidden = true; };
+    box.hidden = false;
+    $('goAskYes').focus();
+  }
+  // ── Πλοήγηση: 'go' → ερώτηση και άνοιγμα· 'approx' → ερώτηση· 'fix' → διόρθωση ──
   function navigate(l){
     const a = navAction(l);
-    if(a.kind === 'go') return openUrl(a.url);
+    if(a.kind === 'go') return askGo(l, a.url);
     if(a.kind === 'fix') return openFix(l);
     const box = $('navAsk');
     box.hidden = false;

@@ -76,12 +76,15 @@ try {
     await p.fill('#pfPhone', '6900000000');
     await p.evaluate(() => scrollTo(0, 0));
     await step('profile');
+    // Η πόλη ζητιέται (από εκεί ξεκινά ο Χάρτης)· η βάση είναι προαιρετική.
+    await p.click('#pfSave'); assert.equal(await p.innerText('#pfError'), 'Διάλεξε την πόλη όπου δουλεύεις.');
+    await p.fill('#pfCity', 'αθην'); await p.click('#pfCitySug [data-city=athens]');
     await p.click('#pfSave');
     await p.waitForSelector('#s-start.on');
     await step('home');
     assert.equal(await p.isVisible('#photo'), false);
     assert.equal(await p.locator('#clubOpen,#networkOpen,#roleTech,#contactOpen,#clubCompare').count(), 0);
-    assert.equal(await p.isVisible('#mapOpen'), false);
+    assert.equal(await p.isVisible('#mapOpen'), true);      // ο Χάρτης: tests/play-map.mjs
     assert.doesNotMatch(await p.innerText('#s-start'), /αποστολ/i);      // μόνο στον λογαριασμό: απόρρητο και διαγραφή
     assert.equal(await p.locator('#s-account details button:text-is("Διαγραφή μετρήσεων")').count(), 1);
     await p.locator('#roleChange').scrollIntoViewIfNeeded();
@@ -216,7 +219,7 @@ try {
     const p = await open('max', '?preview=play', team, w, h, 'light', {'ergolav.clients': JSON.stringify([real])});
     const url = 'http://localhost:8710/max/?preview=play';
     await p.click('#playTech'); await p.click('#playBegin');
-    await p.fill('#pfName', 'Τεχνικός Α'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.click('#pfSave');
+    await p.fill('#pfName', 'Τεχνικός Α'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.fill('#pfCity', 'αθην'); await p.click('#pfCitySug [data-city=athens]'); await p.click('#pfSave');
     await p.waitForSelector('#s-start.on');
     const next = () => p.click('#s-wait [data-next]');
     await p.click('#roleChange'); await p.click('#playFind'); await p.click('[data-trade="Υδραυλικός"]'); await p.click('[data-v="Διαρροή"]'); await next();

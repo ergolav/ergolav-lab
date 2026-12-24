@@ -1,6 +1,6 @@
 // Χάρτης και τοποθεσίες (MAP_ENABLED), σε πραγματικό browser. Τα tiles και η Edge Function «geocode» ΔΕΝ ζητιούνται από
 // το δίκτυο: τα απαντά το test (και τα μετράει). Η «σύνδεση» για την αναζήτηση είναι ψεύτικη (μόνο εδώ).
-//   false: κανένα αίτημα σε tiles, στη function ή για το Leaflet· η καρτέλα και το ημερολόγιο όπως πριν
+//   false: κανένα αίτημα σε tiles, στη function ή για τη βιβλιοθήκη του χάρτη· η καρτέλα και το ημερολόγιο όπως πριν
 //   true:  χάρτης ημέρας με αριθμημένες πινέζες, κάρτα, πλοήγηση με lat,lng, ερώτηση για «κατά προσέγγιση»,
 //          διόρθωση με σταυρόνημα (το κείμενο δεν αλλάζει), αναζήτηση την ώρα που γράφει (μόνο κείμενο, χωρίς σημειώσεις
 //          πρόσβασης), 2+ αποτελέσματα → «χρειάζεται επιλογή» χωρίς πινέζα, χωρίς σήμα: χωρίς χάρτη και χωρίς σφάλμα
@@ -11,8 +11,8 @@ const b = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath: pro
 const results = [];
 const ok = (name, cond, detail = '') => { results.push({name, pass: !!cond}); console.log(`${cond ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`); };
 
-const TILE = /^https:\/\/tile\.openstreetmap\.org\//, GEO = /\/functions\/v1\/geocode$/, LEAF = /leaflet-1\.9\.4|map-ui\.js/;
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/58BAwAI/AL+hc2rNAAAAABJRU5ErkJggg==', 'base64');
+const TILE = /^https:\/\/tiles\.openfreemap\.org\//, GEO = /\/functions\/v1\/geocode$/, LEAF = /vendor\/maplibre|map-ui\.js|map-style\.js/;
+const TILEJSON = JSON.stringify({tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/t/{z}/{x}/{y}.pbf'], minzoom: 0, maxzoom: 14, vector_layers: []});
 const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
 const C1 = '11111111-1111-4111-8111-111111111111', C2 = '22222222-2222-4222-8222-222222222222', C3 = '33333333-3333-4333-8333-333333333333';
 const L1 = 'aaaaaaaa-1111-4111-8111-000000000001', L2 = 'aaaaaaaa-1111-4111-8111-000000000002', L3 = 'aaaaaaaa-1111-4111-8111-000000000003';
@@ -54,7 +54,7 @@ async function device(map, {seed = SEED} = {}){
   p.on('pageerror', e => p.errs.push(e.message));
   p.on('request', r => { if(LEAF.test(r.url())) p.leaf.push(r.url()); });
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-  await p.route(TILE, r => { p.tiles.push(r.request().url()); return r.fulfill({status: 200, contentType: 'image/png', body: PNG}); });
+  await p.route(TILE, r => { p.tiles.push(r.request().url()); return r.fulfill({status: 200, headers: {'access-control-allow-origin': '*'}, contentType: 'application/json', body: /\/planet$/.test(r.request().url()) ? TILEJSON : ''}); });
   await p.route(GEO, r => {
     const body = JSON.parse(r.request().postData() || '{}');
     p.geo.push(body);
@@ -97,7 +97,7 @@ try {
   ok('false: η καρτέλα πελάτη όπως πριν (διεύθυνση/περιοχή, χωρίς «Διευθύνσεις»)',
     await off.locator('#cAddress').isVisible() && await off.locator('#cLocs').isHidden());
   await off.fill('#cAddress', 'Ερμού 5'); await off.waitForTimeout(700);
-  ok('false: ΚΑΝΕΝΑ αίτημα σε tiles, στη function geocoding ή για το Leaflet',
+  ok('false: ΚΑΝΕΝΑ αίτημα σε tiles, στη function geocoding ή για τη βιβλιοθήκη του χάρτη',
     !off.tiles.length && !off.geo.length && !off.leaf.length, `${off.tiles.length}/${off.geo.length}/${off.leaf.length}`);
   ok('false: καμία κάρτα «Σήμερα» και κανένα Waze στην αρχική', await off.evaluate(() => !document.getElementById('todayBox') && !/waze/i.test(document.body.innerHTML)));
   ok('false: χωρίς σφάλματα JavaScript', !off.errs.length, off.errs.join(' | '));
@@ -105,15 +105,15 @@ try {
 
   // ── true: χάρτης ημέρας ──
   const on = await device(true);
-  ok('true: πριν ανοίξει χάρτης, κανένα αίτημα σε tiles ή για το Leaflet', !on.tiles.length && !on.leaf.length);
+  ok('true: πριν ανοίξει χάρτης, κανένα αίτημα σε tiles ή για τη βιβλιοθήκη του χάρτη', !on.tiles.length && !on.leaf.length);
   await openDay(on);
   await on.click('[data-dayview=map]');
   await on.waitForSelector('.map-pin', {timeout: 15000});
   const pins = await on.$$eval('.map-pin', els => els.map(e => [e.textContent.trim(), e.classList.contains('faint')]));
   ok('true: πινέζες αριθμημένες με τη σειρά της ώρας (1 γεμάτη, 2 αχνή)', JSON.stringify(pins.sort()) === JSON.stringify([['1', false], ['2', true]]), JSON.stringify(pins));
-  ok('true: attribution «© OpenStreetMap contributors» ορατό πάνω στον χάρτη',
-    /© OpenStreetMap contributors/.test(await on.textContent('.leaflet-control-attribution')) && await on.locator('.leaflet-control-attribution').isVisible());
-  ok('true: tiles ζητήθηκαν από το tile.openstreetmap.org', on.tiles.length > 0, `${on.tiles.length} tiles`);
+  ok('true: attribution «© OpenStreetMap» ορατό πάνω στον χάρτη',
+    /© OpenStreetMap/.test(await on.textContent('.maplibregl-ctrl-attrib')) && await on.locator('.maplibregl-ctrl-attrib').isVisible());
+  ok('true: στοιχεία χάρτη ζητήθηκαν από το tiles.openfreemap.org', on.tiles.length > 0, `${on.tiles.length} tiles`);
   const lists = await on.textContent('.day-list');
   ok('true: κάτω από τον χάρτη «Χρειάζεται επιλογή περιοχής (1)» και «Χωρίς θέση (1)»',
     /Χρειάζεται επιλογή περιοχής \(1\)/.test(lists) && /Χωρίς θέση \(1\)/.test(lists), lists.replace(/\s+/g, ' ').slice(0, 120));
@@ -123,6 +123,8 @@ try {
   ok('true: πάτημα σε πινέζα → κάρτα με ώρα, πελάτη, «οδός, περιοχή», τίτλο, σημειώσεις πρόσβασης',
     /09:00/.test(card) && /Γ\. Παπαδόπουλος/.test(card) && /Αγ\. Παρασκευής 12, Χαλάνδρι/.test(card) && /Δουλειά 1/.test(card) && /κουδούνι 3/.test(card));
   await on.click('[data-daycard] [data-nav]');
+  ok('true: πρώτα «Σίγουρα θες να πας στο Google Maps;»', await on.locator('#goAsk').isVisible() && await on.evaluate(() => window.__opened.length) === 0);
+  await on.click('#goAskYes');
   const opened = await on.evaluate(() => window.__opened.at(-1));
   ok('true: «Πλοήγηση» → Google Maps με lat,lng', opened === 'https://www.google.com/maps/dir/?api=1&destination=38.021300,23.799800', opened);
   await on.click('.map-pin:has-text("2")');
@@ -135,12 +137,12 @@ try {
   // ── διόρθωση με σταυρόνημα ──
   await on.click('.map-pin:has-text("1")');
   await on.click('[data-daycard] [data-fix]');
-  await on.waitForSelector('#mapFix:not([hidden]) .leaflet-container');
+  await on.waitForSelector('#mapFix:not([hidden]) .maplibregl-canvas');
   ok('true: «Διόρθωση θέσης» → σταθερό σταυρόνημα στο κέντρο', await on.locator('#mapFix .crosshair').isVisible());
   await on.click('[data-fix-here]');
   await on.waitForFunction(() => /±45 μ\./.test(document.querySelector('[data-fix-msg]').textContent));
   ok('true: «Είμαι εδώ τώρα» με ακρίβεια > 30 μ. → πρόταση διόρθωσης με το σταυρόνημα',
-    /Σύρε τον χάρτη/.test(await on.textContent('[data-fix-msg]')) && await on.locator('#mapFix .map-acc').count() === 1);
+    /Σύρε τον χάρτη/.test(await on.textContent('[data-fix-msg]')));
   ok('true: η θέση του τεχνικού ΔΕΝ αποθηκεύτηκε', (await loc(on, L1)).lat === 38.0213);
   const box = await on.locator('[data-fix-map]').boundingBox();
   await on.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await on.mouse.down();

@@ -545,7 +545,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .demo-basic #startNav,.demo-basic #s-history,.demo-basic #histBack,
 .demo-basic #anEntry,.demo-basic .installation-entry,.demo-basic #pfRules,.demo-basic #rulesOpen,.demo-basic #s-analysis,
 .demo-basic #clientSug,.demo-basic #clientMore,.demo-basic #clientsOpenRow,.demo-basic #s-clients,.demo-basic #s-client,
-.demo-basic #clientCardOpen,.demo-basic #mapOpenRow,.demo-basic #s-map,.demo-basic #cityAsk,.demo-basic #pfAreaWrap,.demo-basic #cLocs,.demo-basic #mapFix,.demo-basic #navAsk,.demo-basic #goAsk,.demo-basic #noClientAsk,.demo-basic #pfStampWrap,.demo-basic .day-view,.demo-basic #mktBox,.demo-basic .mkt{display:none!important}
+.demo-basic #clientCardOpen,.demo-basic #mapOpenRow,.demo-basic #s-map,.demo-basic #cityAsk,.demo-basic #pfAreaWrap,.demo-basic #cLocs,.demo-basic #mapFix,.demo-basic #goAsk,.demo-basic #noClientAsk,.demo-basic #pfStampWrap,.demo-basic .day-view,.demo-basic #mktBox,.demo-basic .mkt{display:none!important}
 /* Καρτέλα πελάτη (CLIENTS_ENABLED) */
 .client-sug{margin-top:6px;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .client-sug .sug{display:block;width:100%;text-align:left;padding:12px 16px;font-size:15px;line-height:1.35;min-height:44px;border-bottom:1px solid var(--line)}
@@ -582,7 +582,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .go-ask{position:fixed;inset:0;z-index:1210;display:grid;place-items:center;padding:16px;background:rgba(10,12,16,.5)}
 .go-ask>div{width:min(360px,100%);padding:20px;border-radius:18px;background:var(--paper);box-shadow:0 12px 40px rgba(0,0,0,.35)}
 .go-ask b{font-size:19px;line-height:1.3}
-.go-ask p{margin:6px 0 16px;color:var(--dim)}
+.go-ask p{margin:6px 0 14px;color:var(--dim)}.go-ask strong{color:var(--ink);overflow-wrap:anywhere}
 .go-ask .ghost{width:100%;min-height:48px;margin-top:8px}
 .loc{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px;background:var(--paper)}
 .loc-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
@@ -597,48 +597,105 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .loc-form{margin-top:10px}
 .loc-ask p{margin-bottom:6px}
 #locAdd{margin-top:10px}
-/* Ενότητα «Χάρτης» (MAP_ENABLED) */
-.map-city{display:flex;gap:0 8px;align-items:center;flex-wrap:wrap;color:var(--dim);margin:0}
-#mapDays,#mapFix .seg:not([hidden]){display:flex;margin-top:8px}
-#mapDays[hidden]{display:none}
-#mapDays button,#mapFix .seg button{flex:1 1 auto;min-width:0;padding:0 4px}
-.map-pick{position:relative;flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;min-height:44px;border-radius:10px;cursor:pointer;font-size:15px;font-weight:600;color:var(--dim)}
-@media(max-width:360px){#mapDays button,.map-pick{font-size:14px}}
-.map-pick.on{background:var(--pen-soft);color:var(--pen)}
+/* Ενότητα «Χάρτης» (MAP_ENABLED): μέρες, χάρτης, κάρτα «Επόμενη δουλειά», λίστα. src/map-section.js */
+.map-h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ico{width:24px;height:24px;flex:none;display:block;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.map-ib{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+#s-map [hidden]{display:none!important}
+.map-top{display:flex;align-items:center;gap:8px}
+.map-days{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;margin-left:-20px;padding:2px 0 2px 20px;scrollbar-width:none}
+.map-days::-webkit-scrollbar,.job-cards::-webkit-scrollbar{display:none}
+.map-days button,.map-pick{flex:none;min-width:62px;min-height:52px;padding:4px 10px;border-radius:14px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:15px;line-height:1.25;text-align:center;white-space:nowrap}
+.map-days b,.map-days small{display:block;font-weight:700}
+.map-days small{font-size:14px;font-weight:600;color:var(--dim)}
+.map-days [aria-pressed="true"],.map-pick.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.map-days [aria-pressed="true"] small{color:inherit}
+.map-pick{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
 .map-pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .map-pick:focus-within{outline:3px solid var(--pen);outline-offset:-2px}
-.map-stage{position:relative;margin-top:8px}
-.area-map{position:relative;isolation:isolate;z-index:0;height:clamp(300px,46vh,440px);border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--paper)}
-#mapBase{position:absolute;z-index:1;left:10px;top:10px;min-height:44px;padding:0 14px;border-radius:12px;background:var(--paper);color:var(--ink);font-size:15px;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.25)}
-.guide{display:flex;align-items:center;gap:14px;margin-top:12px}
-#mapBot{flex:none;width:64px;height:68px;border-radius:16px}
-#mapBot svg{display:block;width:100%;height:100%;overflow:visible}
-.guide-words{flex:1;min-width:0;position:relative;padding:10px 14px;border-radius:16px;background:var(--pen-soft);overflow-wrap:anywhere}
-.guide-words::before{content:"";position:absolute;left:-7px;top:50%;margin-top:-8px;border:8px solid transparent;border-right-color:var(--pen-soft);border-left:0}
-.guide-words b{display:block;font-size:17px;line-height:1.3}
-.guide-words span{display:block;font-size:15px;line-height:1.4}
-.guide-steps{display:flex;gap:8px;margin-top:10px}
-.guide-steps button{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);font-size:15px;font-weight:600}
-.guide-steps svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;display:block}
-.guide-steps #mapPrev,.guide-steps #mapHear{flex:none;width:46px;padding:0 11px}
-.guide-steps #mapGo{border-color:var(--pen);color:var(--pen)}
-.guide-steps #mapNext{flex:1;background:var(--pen);border-color:var(--pen);color:var(--paper)}
-.guide-steps button:disabled{opacity:.4}
-.guide [hidden],.guide-steps [hidden]{display:none}
-.map-more{margin-top:14px;border-top:1px solid var(--line)}
-.map-more summary{min-height:48px;display:flex;align-items:center;font-weight:600;color:var(--pen);cursor:pointer}
-.map-more .seg{display:flex;margin-bottom:10px}
-.map-more .seg button{flex:1;padding:0 6px}
-.map-layers{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}
-.map-layers button{flex:1 1 auto;min-height:44px;padding:0 13px;border:1px solid var(--line);border-radius:999px;font-size:14px}
-.map-layers button[aria-pressed="true"]{background:var(--pen-soft);border-color:var(--pen);color:var(--pen);font-weight:600}
-@media(prefers-reduced-motion:no-preference){.eyes{transform-origin:32px 40px;animation:blink 4.5s infinite}.talk .mouth{transform-origin:32px 48px;animation:talk .28s 7 alternate}}
-@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
-@keyframes talk{to{transform:scaleY(.35)}}
+.map-stage{position:relative;margin-top:8px;height:clamp(200px,min(40vh,100vh - 400px),460px)}
+@supports(height:1dvh){.map-stage{height:clamp(200px,min(40dvh,100dvh - 400px),460px)}}
+.area-map{position:absolute;inset:0;isolation:isolate;z-index:0;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:var(--paper)}
+.map-label{position:absolute;z-index:1;left:10px;top:10px;max-width:calc(100% - 20px);margin:0;padding:6px 12px;border-radius:12px;background:var(--paper);color:var(--ink);font-size:15px;line-height:1.3;font-weight:700;box-shadow:0 1px 6px rgba(0,0,0,.25);pointer-events:none}
+#mapFull{position:absolute;z-index:2;right:10px;bottom:30px;border:0;box-shadow:0 1px 6px rgba(0,0,0,.25)}
+#mapAll{position:absolute;z-index:2;left:10px;bottom:30px;min-height:48px;padding:0 18px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:16px;font-weight:700;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+.x-shut,.full .x-open{display:none}.full .x-shut{display:inline}
+.map-full,.map-full body{overflow:hidden}
+.map-stage.full{position:fixed;inset:0;z-index:1100;height:auto;margin:0;display:flex;flex-direction:column;background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+.full .area-map{position:relative;inset:auto;flex:1;border:0;border-radius:0}
+.full .map-label,.full #mapFull{top:max(10px,env(safe-area-inset-top))}
+.full .map-label{max-width:calc(100% - 78px)}
+.full #mapFull{bottom:auto}
+.full #mapAll{bottom:auto;top:calc(max(10px,env(safe-area-inset-top)) + 58px)}
+.map-bar{flex:none;padding:10px 16px 14px;background:var(--paper)}
+.map-bar p{margin:0;font-size:18px;line-height:1.3}
+.map-bar small{display:block;font-size:15px;color:var(--dim)}
+.map-edge{position:absolute;inset:0;z-index:2;pointer-events:none}
+.map-edge .edge{position:absolute;width:48px;height:48px;margin:-24px;display:grid;place-items:center;pointer-events:auto}
+.map-edge .home-pin,.map-edge .edge>span:not(.home-pin){width:34px;height:34px;margin:0;border-radius:10px;opacity:.95}
+.map-edge .home-pin::after{display:none}
+.map-edge .edge>span:not(.home-pin){display:grid;place-items:center;background:var(--pen);color:var(--paper);font-weight:800;border:2px solid var(--paper);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.map-strip{display:flex;align-items:center;gap:12px;width:100%;margin-top:10px;padding:8px 8px 8px 14px;border-radius:16px;border:1.5px dashed var(--dim);font-size:16px;line-height:1.35;color:var(--ink);text-align:left}
+.map-strip span{flex:1;padding:4px 0}
+.map-strip button,.map-strip>b{flex:none;min-height:48px;padding:0 16px;display:grid;place-items:center;border-radius:12px;background:var(--pen-soft);color:var(--pen);font-weight:700;font-size:16px}
+.job-cards{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:10px -20px 0;padding:0 20px;scroll-padding:0 20px;scrollbar-width:none}
+.job{display:flex;flex-direction:column;flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;padding:10px 14px 8px;border-radius:20px;background:var(--paper);border:2px solid var(--pen)}
+.job p{margin:0}
+.job-tap{cursor:pointer}
+.job-top{display:flex;justify-content:space-between;gap:10px;font-size:15px;font-weight:700;color:var(--pen)}
+.job-top small{flex:none;font-size:15px;font-weight:600;color:var(--dim)}
+.job-when{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px}
+.job-when b{font-size:38px;line-height:1.12;font-weight:800;font-variant-numeric:tabular-nums}
+.job-when strong{font-size:22px;line-height:1.25;font-weight:700;overflow-wrap:anywhere}
+.job-who{font-size:17px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.job-note{display:flex;gap:8px;margin-top:4px!important;font-size:16px;line-height:1.35;font-weight:600}
+.job-note .ico{width:20px;height:20px;margin-top:1px;color:var(--dim)}
+.job-note span{min-width:0;overflow-wrap:anywhere;white-space:pre-line}
+.job-go,.job-call{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border-radius:14px;font-weight:700;text-decoration:none}
+.job-go{min-height:56px;margin-top:8px;padding:6px 12px;background:var(--pen);color:var(--paper);font-size:20px;line-height:1.2}
+.job-call{min-height:48px;margin-top:8px;border:1.5px solid var(--line);color:var(--ink);font-size:17px}
+.job-more{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 8px;margin-top:auto;padding-top:2px}
+.job-more .linkbtn{min-height:48px;padding:0 4px;font-size:15px}
+.job-dots{display:flex;justify-content:center;gap:7px;margin-top:8px}
+.job-dots:empty{display:none}
+.job-dots i{width:8px;height:8px;border-radius:50%;background:var(--dim);opacity:.5}
+.job-dots .on{width:22px;border-radius:5px;background:var(--pen);opacity:1}
+.map-list{list-style:none;margin:12px 0 0;padding:0;border-radius:18px;background:var(--paper);border:1px solid var(--line);overflow:hidden}
+.map-list li{display:flex;align-items:center;gap:8px;padding-right:8px}
+.map-list li+li{border-top:1px solid var(--line)}
+.map-list li.on{background:var(--pen-soft)}
+.map-row{flex:1;min-width:0;min-height:64px;display:flex;align-items:center;gap:10px;padding:8px 0 8px 12px;text-align:left;color:var(--ink);font-size:16px;line-height:1.3}
+.map-row i{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--pen);color:var(--paper);font-style:normal;font-weight:800;font-size:15px}
+.map-list .off i{background:none;border:2px dashed var(--dim);color:var(--ink)}
+.map-row span{min-width:0;overflow-wrap:anywhere}
+.map-row small{display:block;font-size:15px;color:var(--dim)}
+.row-go{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:var(--pen);color:var(--paper)}
+.row-add{flex:none;max-width:46%;min-height:48px;padding:4px 12px;border-radius:12px;background:var(--pen-soft);color:var(--pen);font-weight:700;font-size:15px;line-height:1.2}
+.map-list .on .row-add{background:var(--paper)}
+.map-bot{display:flex;align-items:center;gap:10px;margin:14px 0 4px}
+.map-bot>svg{flex:none;width:40px;height:43px}
+.map-bot p{flex:1;margin:0;font-size:16px;line-height:1.35}
+.map-empty{margin-top:12px;padding:20px 16px 16px;border-radius:20px;background:var(--paper);border:1px solid var(--line);text-align:center}
+.map-empty svg{display:block;width:72px;height:77px;margin:0 auto 8px}
+.map-empty p{margin:0;font-size:20px;line-height:1.3;font-weight:700}
+.map-empty .job-go{margin-top:14px;font-size:17px}
+.map-sheet{width:min(440px,100%);max-width:100%;max-height:92dvh;margin:auto auto 0;padding:0;border:0;border-radius:24px 24px 0 0;background:var(--bg);color:var(--ink);overflow:auto}
+.map-sheet::backdrop{background:rgba(10,12,16,.55)}
+.map-sheet>div{padding:14px 20px max(20px,env(safe-area-inset-bottom))}
+.sheet-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sheet-top b{font-size:22px}
+.map-sheet p{margin:10px 0 6px;font-size:15px;font-weight:700;color:var(--dim)}
+.map-sheet .seg{display:flex}.map-sheet .seg button{flex:1;min-height:48px;padding:0 6px}
+.map-layers{display:flex;flex-wrap:wrap;gap:8px}
+.map-layers button{flex:1 1 40%;min-height:48px;padding:0 13px;border:1px solid var(--line);border-radius:14px;background:var(--paper);font-size:16px;font-weight:600;color:var(--ink)}
+.map-layers button[aria-pressed="true"]{background:var(--pen-soft);border-color:var(--pen);color:var(--pen)}
+.sheet-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:52px;margin-top:10px;padding:6px 14px;border-radius:14px;border:1px solid var(--line);background:var(--paper);font-size:17px;font-weight:600;color:var(--ink);text-align:left}
+.sheet-row small{font-size:15px;color:var(--dim)}
+#mapFix .seg:not([hidden]){display:flex;margin-top:8px}#mapFix .seg button{flex:1 1 auto;min-width:0;padding:0 4px}
 .map-dot{width:44px;height:44px;display:grid;place-items:center}
 .map-dot span{display:block;width:18px;height:18px;border-radius:50%;background:var(--pen);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .map-dot.faint span{background:#fff;border:2px dashed var(--pen)}
-.map-dot.on span{background:#F0861C;transform:scale(1.25)}
+.map-dot.on span{background:#F0861C;transform:scale(1.4)}
 .home-pin{position:relative;display:grid;place-items:center;width:38px;height:38px;margin-bottom:4px;border-radius:50%;background:#fff;border:3px solid #F0861C;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .home-pin::after{content:"";position:absolute;left:50%;bottom:-13px;margin-left:-6px;border:6px solid transparent;border-top:8px solid #F0861C}
 .home-pin svg{display:block;width:25px;height:25px;overflow:visible}
@@ -665,7 +722,8 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .map-pin.faint span::after{border-top-color:var(--pen)}
 .map-pin.group span{width:auto;min-width:38px;padding:0 9px;border-radius:19px;font-size:13px;white-space:nowrap}
 .map-pin.on{z-index:2}
-.map-pin.on span{background:var(--ink);color:var(--paper);border-style:solid;border-color:var(--paper)}
+.map-pin.on span{min-width:48px;height:48px;border-radius:24px;font-size:19px;background:#F0861C;color:#1A1D21;border:3px solid #fff}
+.map-pin.on span::after{border-top-color:#fff}
 .sign-pad{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;flex-direction:column;gap:10px;
   padding:max(14px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom))}
 .sign-pad[hidden]{display:none}
@@ -1361,35 +1419,30 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
     </section>
     <!-- Ενότητα «Χάρτης» (MAP_ENABLED): φίλτρα ημέρας/εμφάνισης, χάρτης στην πόλη του τεχνικού, κάρτα, «Χωρίς θέση». src/map-section.js -->
     <section class="screen" id="s-map">
-      <h1>Χάρτης</h1>
-      <div class="seg map-days" id="mapDays" role="group" aria-label="Ημέρα">
-        <button type="button" data-range="today" aria-pressed="true">Σήμερα</button><button type="button" data-range="tomorrow" aria-pressed="false">Αύριο</button><button type="button" data-range="week" aria-pressed="false">Εβδομάδα</button><label class="map-pick" id="mapDayPick"><span>Μέρα</span><input type="date" id="mapDay" aria-label="Επιλογή ημέρας"></label>
-      </div>
-      <p class="privacy" id="mapSummary"></p>
-      <div class="map-stage"><div class="area-map" id="mapArea"></div><button type="button" id="mapBase">Η βάση μου</button></div>
-      <div id="mapOffline" hidden></div>
-      <p class="privacy" id="mapFail" role="status" hidden>Ο χάρτης δεν φόρτωσε τώρα· η λίστα και η πλοήγηση δουλεύουν κανονικά.</p>
-      <div class="guide" id="mapGuide">
-        <button type="button" id="mapBot" aria-label="Πες μου τη μέρα από την αρχή"><svg viewBox="0 0 64 68" aria-hidden="true"><rect x="4" y="34" width="8" height="15" rx="4" fill="#16307F"/><rect x="52" y="34" width="8" height="15" rx="4" fill="#16307F"/><rect x="9" y="22" width="46" height="40" rx="15" fill="#2F52C8"/><path d="M9 45v2a15 15 0 0 0 15 15h16a15 15 0 0 0 15-15v-2a15 15 0 0 1-15 12H24A15 15 0 0 1 9 45z" fill="#16307F"/><rect x="15" y="30" width="34" height="25" rx="10" fill="#F4F7FF"/><g class="eyes" fill="#1A1D21"><ellipse cx="25" cy="40" rx="3" ry="4"/><ellipse cx="39" cy="40" rx="3" ry="4"/></g><path class="mouth" d="M26 47.5h12c-1 3.5-3.5 4.8-6 4.8s-5-1.3-6-4.8z" fill="#1A1D21"/><path d="M11 24C11 11 20 4 32 4s21 7 21 20z" fill="#F5B02E"/><path d="M40 5.5C48 8 53 14.5 53 24h-8C45 15 43 9 40 5.5z" fill="#DB8F12"/><rect x="28" y="2" width="8" height="19" rx="4" fill="#FFD06B"/><rect x="5" y="21" width="54" height="7" rx="3.5" fill="#F5B02E"/><rect x="5" y="25" width="54" height="3" rx="1.5" fill="#DB8F12"/></svg></button>
-        <div class="guide-words" id="mapWords" role="status"><b></b><span></span></div>
-      </div>
-      <div class="guide-steps" id="mapSteps">
-        <button type="button" id="mapPrev" aria-label="Πίσω"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" id="mapHear" aria-label="Άκουσέ το" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4zM16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button><button type="button" id="mapGo" hidden>Πλοήγηση</button><button type="button" id="mapNext"></button>
-      </div>
-      <div class="day-card" id="mapCard"></div>
-      <div class="day-list" id="mapNoPlace"></div>
-      <details class="map-more" id="mapMore"><summary>Τι δείχνει ο χάρτης</summary>
-        <div class="seg" id="mapShow" role="group" aria-label="Εμφάνιση">
-          <button type="button" data-show="jobs" aria-pressed="true">Δουλειές</button><button type="button" data-show="clients" aria-pressed="false">Όλοι οι πελάτες</button>
-        </div>
-        <div class="seg" id="mapLook" role="group" aria-label="Χρώματα χάρτη">
-          <button type="button" data-look="blue" aria-pressed="false">Μπλε</button><button type="button" data-look="warm" aria-pressed="false">Ζεστό</button><button type="button" data-look="night" aria-pressed="false">Νύχτα</button>
-        </div>
-        <div class="map-layers" id="mapLayers" role="group" aria-label="Σημεία στον χάρτη">
-          <button type="button" data-layer="buildings" aria-pressed="false">Κτίρια</button><button type="button" data-layer="metro" aria-pressed="false">Μετρό</button><button type="button" data-layer="parking" aria-pressed="false">Πάρκινγκ</button><button type="button" data-layer="tools" aria-pressed="false">Σιδηρικά</button>
-        </div>
-        <p class="map-city"><span id="mapCityName"></span> <button class="linkbtn" id="mapCityChange" type="button">Αλλαγή πόλης</button></p>
-      </details>
+      <h1 class="map-h1">Χάρτης</h1>
+      <div class="map-top"><div class="map-days" id="mapDays" role="group" aria-label="Μέρα"></div>
+        <button type="button" class="map-ib" id="mapGear" aria-label="Ρυθμίσεις χάρτη"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 5.2L10.5 2.3L13.5 2.3L13.8 5.2L15.5 5.9L17.8 4.1L19.9 6.2L18.1 8.5L18.8 10.2L21.7 10.5L21.7 13.5L18.8 13.8L18.1 15.5L19.9 17.8L17.8 19.9L15.5 18.1L13.8 18.8L13.5 21.7L10.5 21.7L10.2 18.8L8.5 18.1L6.2 19.9L4.1 17.8L5.9 15.5L5.2 13.8L2.3 13.5L2.3 10.5L5.2 10.2L5.9 8.5L4.1 6.2L6.2 4.1L8.5 5.9z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+      <button type="button" class="map-strip" id="mapEveryone" hidden><span>Βλέπεις όλους τους πελάτες.</span><b>Πίσω στις δουλειές</b></button>
+      <div class="map-stage" id="mapStage" hidden><div class="area-map" id="mapArea"></div>
+        <p class="map-label" id="mapLabel" role="status"></p>
+        <button type="button" class="map-ib" id="mapFull" aria-label="Πλήρης οθόνη" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path class="x-open" d="M9 3.5H3.5V9M15 3.5h5.5V9M9 20.5H3.5V15M15 20.5h5.5V15"/><path class="x-shut" d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <button type="button" id="mapAll" hidden>Όλες</button>
+        <div class="map-bar" id="mapBar" hidden></div></div>
+      <div class="map-strip" id="mapStrip" hidden><span id="mapStripText"></span><button type="button" id="mapStripGo">Βάλε</button></div>
+      <p class="privacy" id="mapFail" role="status" hidden>Ο χάρτης δεν φόρτωσε τώρα. Η λίστα και η πλοήγηση δουλεύουν.</p>
+      <div class="map-empty" id="mapEmpty" hidden><svg viewBox="0 0 64 68" aria-hidden="true"><rect x="4" y="34" width="8" height="15" rx="4" fill="#16307F"/><rect x="52" y="34" width="8" height="15" rx="4" fill="#16307F"/><rect x="9" y="22" width="46" height="40" rx="15" fill="#2F52C8"/><path d="M9 45v2a15 15 0 0 0 15 15h16a15 15 0 0 0 15-15v-2a15 15 0 0 1-15 12H24A15 15 0 0 1 9 45z" fill="#16307F"/><rect x="15" y="30" width="34" height="25" rx="10" fill="#F4F7FF"/><g fill="#1A1D21"><ellipse cx="25" cy="40" rx="3" ry="4"/><ellipse cx="39" cy="40" rx="3" ry="4"/></g><path d="M26 47.5h12c-1 3.5-3.5 4.8-6 4.8s-5-1.3-6-4.8z" fill="#1A1D21"/><path d="M11 24C11 11 20 4 32 4s21 7 21 20z" fill="#F5B02E"/><path d="M40 5.5C48 8 53 14.5 53 24h-8C45 15 43 9 40 5.5z" fill="#DB8F12"/><rect x="28" y="2" width="8" height="19" rx="4" fill="#FFD06B"/><rect x="5" y="21" width="54" height="7" rx="3.5" fill="#F5B02E"/><rect x="5" y="25" width="54" height="3" rx="1.5" fill="#DB8F12"/></svg><p id="mapEmptyText"></p><button type="button" class="job-go" id="mapNextDay">Δες την επόμενη μέρα με δουλειά</button></div>
+      <div class="job-cards" id="mapCards"></div>
+      <div class="job-dots" id="mapDots" aria-hidden="true"></div>
+      <ol class="map-list" id="mapList"></ol>
+      <div class="map-bot" id="mapBotRow"><svg viewBox="0 0 64 68" aria-hidden="true"><rect x="4" y="34" width="8" height="15" rx="4" fill="#16307F"/><rect x="52" y="34" width="8" height="15" rx="4" fill="#16307F"/><rect x="9" y="22" width="46" height="40" rx="15" fill="#2F52C8"/><path d="M9 45v2a15 15 0 0 0 15 15h16a15 15 0 0 0 15-15v-2a15 15 0 0 1-15 12H24A15 15 0 0 1 9 45z" fill="#16307F"/><rect x="15" y="30" width="34" height="25" rx="10" fill="#F4F7FF"/><g fill="#1A1D21"><ellipse cx="25" cy="40" rx="3" ry="4"/><ellipse cx="39" cy="40" rx="3" ry="4"/></g><path d="M26 47.5h12c-1 3.5-3.5 4.8-6 4.8s-5-1.3-6-4.8z" fill="#1A1D21"/><path d="M11 24C11 11 20 4 32 4s21 7 21 20z" fill="#F5B02E"/><path d="M40 5.5C48 8 53 14.5 53 24h-8C45 15 43 9 40 5.5z" fill="#DB8F12"/><rect x="28" y="2" width="8" height="19" rx="4" fill="#FFD06B"/><rect x="5" y="21" width="54" height="7" rx="3.5" fill="#F5B02E"/><rect x="5" y="25" width="54" height="3" rx="1.5" fill="#DB8F12"/></svg><p id="mapSay"></p><button type="button" class="map-ib" id="mapHear" aria-label="Άκουσε τη μέρα" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4zM16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button></div>
+      <dialog class="map-sheet" id="mapSheet" aria-labelledby="mapSheetTitle"><div>
+        <div class="sheet-top"><b id="mapSheetTitle">Ρυθμίσεις χάρτη</b><button type="button" class="map-ib" data-close aria-label="Κλείσιμο"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <p>Χρώματα</p><div class="seg" id="mapLook" role="group" aria-label="Χρώματα χάρτη"><button type="button" data-look="blue" aria-pressed="false">Μπλε</button><button type="button" data-look="warm" aria-pressed="false">Ζεστό</button><button type="button" data-look="night" aria-pressed="false">Νύχτα</button></div>
+        <p>Να φαίνονται</p><div class="map-layers" id="mapLayers" role="group" aria-label="Σημεία στον χάρτη"><button type="button" data-layer="buildings" aria-pressed="false">Κτίρια</button><button type="button" data-layer="metro" aria-pressed="false">Μετρό</button><button type="button" data-layer="parking" aria-pressed="false">Πάρκινγκ</button><button type="button" data-layer="tools" aria-pressed="false">Σιδηρικά</button></div>
+        <button type="button" class="sheet-row" id="mapBase">Βάλε τη βάση μου</button>
+        <button type="button" class="sheet-row" id="mapCityChange"><span>Η πόλη μου</span><small id="mapCityName"></small></button>
+        <button type="button" class="sheet-row" id="mapShowAll" aria-pressed="false">Όλοι οι πελάτες στον χάρτη</button>
+      </div></dialog>
     </section>
 
     <section class="screen" id="s-client">
@@ -1573,13 +1626,8 @@ main:has(> :is(#s-roles,#s-club,#s-network).on) ~ .disclaimer{display:none}
   </div>
   <!-- Πριν ανοίξει το Google Maps (src/locations-ui.js) -->
   <div class="go-ask" id="goAsk" role="alertdialog" aria-modal="true" aria-labelledby="goAskText" aria-describedby="goAskWhere" hidden>
-    <div><b id="goAskText">Σίγουρα θες να πας στο Google Maps;</b><p id="goAskWhere"></p>
+    <div><b id="goAskText">Σίγουρα θες να πας στο Google Maps;</b><p>Θα σταλεί μόνο: <strong id="goAskWhere"></strong></p><p id="goAskApprox" hidden>Η θέση είναι κατά προσέγγιση. <button type="button" class="linkbtn" id="goAskFix">Διόρθωσέ τη πρώτα</button></p>
       <button type="button" class="primary" id="goAskYes">Ναι, πάμε</button><button type="button" class="ghost" id="goAskNo">Όχι, μένω εδώ</button></div>
-  </div>
-  <!-- Πλοήγηση σε θέση κατά προσέγγιση: πρώτα ερώτηση. -->
-  <div class="notice nav-ask" id="navAsk" role="alertdialog" aria-labelledby="navAskText" hidden>
-    <p id="navAskText">Η θέση είναι κατά προσέγγιση. Θες να τη διορθώσεις πρώτα;</p>
-    <div class="sug-act"><button type="button" id="navAskFix">Διόρθωση</button><button type="button" id="navAskGo">Πάμε έτσι</button></div>
   </div>
   <div class="sign-pad" id="signPad" role="dialog" aria-modal="true" aria-labelledby="signText" hidden>
     <p class="sign-text" id="signText"></p>

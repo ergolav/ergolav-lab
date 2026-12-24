@@ -10,7 +10,7 @@
 // - Κάθε τοποθεσία ανήκει σε έναν λογαριασμό (uid): στην ίδια συσκευή ο καθένας βλέπει ΜΟΝΟ τις δικές του.
 import { UUID, newId } from './history.js';
 import { sha256 } from './sha256.js';
-import { navUrlAt } from './nav.js';
+import { navUrlAt, navUrlText } from './nav.js';
 
 export const STORE = 'ergolav.locations';
 export const DELETED = 'ergolav.locations.deleted';   // [{id, at, uid}]
@@ -146,9 +146,13 @@ export function biasOf(list = listLocations()){
   return {lat: Math.round(lat * 100) / 100, lng: Math.round(lng * 100) / 100};
 }
 
-/** Τι κάνει το κουμπί «Πλοήγηση»: 'go' (επιβεβαιωμένη), 'approx' (ρωτάμε πρώτα), 'fix' (χωρίς θέση: διόρθωση). */
+/**
+ * Τι κάνει το κουμπί «Πλοήγηση»: 'go' (επιβεβαιωμένη θέση), 'approx' (κατά προσέγγιση: το λέμε), 'text' (χωρίς θέση: το κείμενο
+ * οδός, αριθμός, περιοχή), 'fix' (ούτε θέση ούτε οδός). ΠΟΤΕ όνομα, τηλέφωνο, ετικέτα ή σημειώσεις στον σύνδεσμο.
+ */
 export function navAction(l){
-  if(!l || !PIN.has(l.geo_status)) return {kind: 'fix', url: null};
+  if(!l) return {kind: 'fix', url: null};
+  if(!PIN.has(l.geo_status)) return l.address_text ? {kind: 'text', url: navUrlText(placeText(l))} : {kind: 'fix', url: null};
   return {kind: l.geo_status === 'confirmed' ? 'go' : 'approx', url: navUrlAt(l.lat, l.lng)};
 }
 

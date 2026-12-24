@@ -36,7 +36,7 @@ import { recipient, recipientHtml, techContact, signsHtml, titleCase } from './p
 import { getStamp, setStamp, setViewer as setStampViewer, wipeStamp } from './stamp.js';
 import { suggest as suggestClients } from './clients.js';
 import { dayPlan } from './day-map.js';
-import { getWorkArea, reference, hasCity, setCity, setShop, setViewer as setAreaViewer, wipeWorkArea } from './work-area.js';
+import { getWorkArea, reference, setCity, setShop, setViewer as setAreaViewer, wipeWorkArea } from './work-area.js';
 import { findCities, cityById } from './cities.js';
 import { mountMapSection } from './map-section.js';
 import { messageFor, CREDIT_HTML } from './geocode.js';
@@ -1339,8 +1339,8 @@ if(MAP_ENABLED){
     onChange: () => { quoteSync?.changed(); if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false}); }});
   migrateLegacy(listClients());                // οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση»
   mapSection = mountMapSection({show, cta, quotes: () => listQuotes(), clients: () => listClients(),
-    deps: {getLocation, locationsOf: id => listLocations(id)}, city: () => reference(), shop: () => getWorkArea().shop, hasCity,
-    askCity, mapUi: () => loadMap(), navigate: loc => locationsUi.navigate(loc),
+    deps: {getLocation, locationsOf: id => listLocations(id), getClient}, city: () => reference(), shop: () => getWorkArea().shop,
+    askCity, mapUi: () => loadMap(), navigate: i => i.loc ? locationsUi.navigate(i.loc) : locationsUi.navigateText(i.address),
     fix: (loc, then) => openMapFix(loc, {onSaved: then}), online,
     openBase: then => openBase({shop: getWorkArea().shop, city: reference(), save: s => { const ok = setShop(s); if(!ok) alert('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); then(ok && !!s); }}),
     openClient: (id, back, q) => id ? clientsUi.openCard(id, back) : q && openSaved(q.id ?? q.no)});
@@ -1728,6 +1728,7 @@ function viewerChanged(how = ''){
   liveViewer(how);
   sends?.reset();
   jobs?.reset();
+  if(MAP_ENABLED && document.querySelector('.screen.on')?.id === 's-map'){ mapSection?.leave(); queueMicrotask(() => mapSection?.open()); }      // άλλος λογαριασμός: τίποτα από τον προηγούμενο στην οθόνη
   if(!authUi?.enabled) return;
   const uid = authUi.userId?.() ?? storedSession()?.user?.id ?? null;
   if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); migrateLegacy(listClients()); } }
@@ -1882,7 +1883,6 @@ async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
   if(signPad && !$('signPad').hidden) return signPad.close();     // ανοιχτό πεδίο υπογραφής: κλείνει, τίποτα άλλο
   if(MAP_ENABLED && !$('goAsk').hidden){ $('goAsk').hidden = true; return; }
-  if(MAP_ENABLED && !$('navAsk').hidden){ $('navAsk').hidden = true; return; }
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
   if(playHome && cur === 's-ads') return playHome.adsBack();
@@ -1892,7 +1892,7 @@ async function goBack(){
   if(vision.network && cur === 's-network') return toStart();
   if(roles && cur === 's-requester') return roles.choose();
   if(jobs && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
-  if(cur === 's-map'){ mapSection?.leave(); return toStart(); }
+  if(cur === 's-map'){ if(mapSection?.back()) return; mapSection?.leave(); return toStart(); }
   if(play && authLocked && cur === 's-login' && !account.canBack(cur)) return play.choose();
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη

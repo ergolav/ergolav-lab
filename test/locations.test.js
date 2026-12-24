@@ -39,8 +39,8 @@ test('flag: MAP_ENABLED κλειστό, ανοιχτό μόνο στο MAX_FLAGS
   assert.doesNotMatch(app, /CONFIG\.MAP_ENABLED/);
   const html = read('index.html');
   const hidden = [...html.matchAll(/([^{}]*\.demo-basic[^{}]+)\{\s*display:\s*none\s*!important\s*\}/g)].flatMap(m => m[1].split(',').map(x => x.trim()));
-  for(const sel of ['#cLocs', '#mapFix', '#navAsk', '.day-view']) assert.ok(hidden.includes(`.demo-basic ${sel}`), sel);
-  for(const id of ['cLocs', 'mapFix', 'navAsk']) assert.match(html, new RegExp(`id="${id}"[^>]*hidden`), id);
+  for(const sel of ['#cLocs', '#mapFix', '#goAsk', '#s-map', '.day-view']) assert.ok(hidden.includes(`.demo-basic ${sel}`), sel);
+  for(const id of ['cLocs', 'mapFix', 'goAsk']) assert.match(html, new RegExp(`id="${id}"[^>]*hidden`), id);
 });
 
 test('MAP_ENABLED=false: ΚΑΝΕΝΑ αίτημα σε tiles ή στη function geocoding (ούτε η βιβλιοθήκη, ούτε στο precache)', () => {
@@ -125,9 +125,12 @@ test('η αλλαγή θέσης ΔΕΝ αλλάζει ποτέ το κείμε�
   assert.match(read('index.html'), /Άλλαξε η διεύθυνση\. Να μετακινηθεί και η πινέζα;/);
 });
 
-test('πλοήγηση: URL με lat,lng (όχι κείμενο)· auto → ερώτηση πρώτα· χωρίς θέση → διόρθωση', () => {
+test('πλοήγηση: με πινέζα lat,lng, χωρίς πινέζα το κείμενο, χωρίς τίποτα διόρθωση· πάντα μετά από «Ναι»', () => {
   const l = newLoc();
-  assert.deepEqual(L.navAction(l), {kind: 'fix', url: null});
+  assert.deepEqual(L.navAction(l), {kind: 'text', url: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent('Αγ. Παρασκευής 12, Χαλάνδρι')}, 'χωρίς πινέζα: το κείμενο οδός, αριθμός, περιοχή');
+  const secret = L.saveLocation({client_id: C1, label: 'Μυστικό', address_text: 'Ερμού 5', area: 'Αθήνα', access_notes: 'κουδούνι 3', geo_status: 'none'}, NOW);
+  assert.equal(decodeURIComponent(L.navAction(secret).url.split('destination=')[1]), 'Ερμού 5, Αθήνα', 'ποτέ ετικέτα ή σημειώσεις');
+  assert.deepEqual(L.navAction(L.saveLocation({client_id: C1, address_text: '', area: 'Αθήνα', geo_status: 'none'}, NOW)), {kind: 'fix', url: null}, 'μόνο περιοχή: δεν στέλνουμε κάπου στο περίπου');
   const auto = L.applyAuto(l.id, [R()], {}, NOW + 1);
   assert.deepEqual(L.navAction(auto), {kind: 'approx', url: 'https://www.google.com/maps/dir/?api=1&destination=38.021300,23.799800'});
   const ok = L.setPosition(l.id, {lat: 38.0412, lng: 23.7999}, NOW + 2);
@@ -135,8 +138,10 @@ test('πλοήγηση: URL με lat,lng (όχι κείμενο)· auto → ερ
   assert.equal(a.kind, 'go');
   assert.equal(a.url, 'https://www.google.com/maps/dir/?api=1&destination=38.041200,23.799900');
   assert.doesNotMatch(a.url, /Παρασκευ|%CE/);
-  assert.match(read('index.html'), /Η θέση είναι κατά προσέγγιση\. Θες να τη διορθώσεις πρώτα;/);
-  assert.match(read('index.html'), /id="navAskFix">Διόρθωση<\/button><button type="button" id="navAskGo">Πάμε έτσι</);
+  const html = read('index.html'), ui = read('src/locations-ui.js');
+  assert.match(html, /Σίγουρα θες να πας στο Google Maps;/); assert.match(html, /Θα σταλεί μόνο: <strong id="goAskWhere">/); assert.match(html, /Η θέση είναι κατά προσέγγιση\./);
+  // Το Google Maps ανοίγει σε ΕΝΑ σημείο: στο «Ναι».
+  assert.equal([...ui.matchAll(/openUrl\(url\);/g)].length, 1); assert.match(ui, /goAskYes'\)\.onclick = \(\) => \{ close\(\); openUrl\(url\); \}/);
 });
 
 test('κανένας χρήστης δεν βλέπει θέσεις άλλου (κοινή συσκευή)· ποτέ αλλαγή σε τοποθεσία άλλου', () => {

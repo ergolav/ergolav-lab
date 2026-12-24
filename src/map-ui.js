@@ -8,7 +8,7 @@
 //
 // Στοιχεία δρόμων: OpenFreeMap (από το OpenStreetMap), χωρίς κλειδί και χωρίς λογαριασμό. Βλέπει μόνο ποιο κομμάτι χάρτη
 // ζητήθηκε, ποτέ πελάτη ή διεύθυνση. Αλλαγή παρόχου: ΜΟΝΟ η σταθερά TILES (και το connect-src του CSP).
-import { clusterPoints, groupLabel, GPS_OK_METERS, openZoom, keepBase, bestCenter, edgePoint, OPEN_MIN, fixStart, canLocateHere, PIN_ZOOM } from './day-map.js';
+import { clusterPoints, groupLabel, GPS_OK_METERS, openZoom, keepBase, bestCenter, edgePoint, slide, OPEN_MIN, fixStart, canLocateHere, PIN_ZOOM } from './day-map.js';
 import { MIN_ZOOM, MAX_ZOOM, GREECE_BOUNDS } from './cities.js';
 import { styleFor, signImage, housePin, LAYERS_ON } from './map-style.js';
 import { esc } from './html.js';
@@ -89,11 +89,11 @@ const PIN_H = 58, PAD = {top: PIN_H + 8, bottom: 36, left: 36, right: 66};
  * Χάρτης περιοχής: πινέζες (δουλειές, αριθμημένες, με ομαδοποίηση) ή κουκίδες (πελάτες, χωρίς αριθμό), και το σπιτάκι της
  * βάσης αν υπάρχει. Ανοίγει ΠΑΝΤΑ από ψηλά, ίδια κάθε φορά· κοντά πάει μόνο με focus(). small: μέσα στη σελίδα — το ένα
  * δάχτυλο και η ροδέλα κυλούν τη σελίδα, όχι τον χάρτη.
- * labelBottom(): ως πού φτάνει η ετικέτα πάνω στον χάρτη, για να μην κρύβει πινέζες.
+ * labelBottom(): ως πού φτάνει η ετικέτα πάνω στον χάρτη, για να μην κρύβει πινέζες. over(): ό,τι στέκεται πάνω στον χάρτη.
  * onPick(items): πάτημα σε πινέζα (πολλά items: ίδιο ακριβώς σημείο). onShop(): πάτημα στο σπιτάκι. onAway(bool): έφυγε από
  * την αρχική εικόνα ή γύρισε. onFail(): ο πάροχος του χάρτη δεν απαντά (οι πινέζες μένουν).
  */
-export async function areaMap(el, {city, pins = [], dots = [], shop = null, small = false, labelBottom = () => 0, onPick, onShop = null, onAway = () => {}, onFail = () => {}}){
+export async function areaMap(el, {city, pins = [], dots = [], shop = null, small = false, labelBottom = () => 0, over = () => [], onPick, onShop = null, onAway = () => {}, onFail = () => {}}){
   const M = await loadMapLibre(), view = readView();
   const map = baseMap(M, el, city, view, OPEN_MIN, !small);
   let alive = true, away = false, picked = null, marks = [], home = null, zoomer = null;
@@ -101,7 +101,7 @@ export async function areaMap(el, {city, pins = [], dots = [], shop = null, smal
   edge.className = 'map-edge'; el.append(edge);
   const pts = () => [...pins, ...dots].map(p => at(p.loc));
   const box = list => list.reduce((b, c) => b.extend(c), new M.LngLatBounds(list[0], list[0]));
-  const pad = () => ({...PAD, top: Math.min(Math.max(PAD.top, labelBottom() + PIN_H), el.clientHeight / 2)});
+  const pad = () => ({...PAD, top: Math.min(Math.max(PAD.top, labelBottom() + PIN_H), el.clientHeight * .58)});
   const setAway = v => { if(away !== v){ away = v; onAway(v); } edges(); };
 
   /** Όλη η μέρα από ψηλά: όλες οι πινέζες και η βάση. */
@@ -124,14 +124,21 @@ export async function areaMap(el, {city, pins = [], dots = [], shop = null, smal
   }
   /** Τονίζει την πινέζα, χωρίς να κουνήσει τον χάρτη. */
   function pick(item){ picked = item; for(const m of marks) m.getElement().classList.toggle('on', !!item && m.items.includes(item)); }
-  /** Ό,τι δεν χώρεσε στην αρχική εικόνα (μακρινή βάση, μακρινή δουλειά): σημάδι στην άκρη, προς τη μεριά του. */
+  /** Ό,τι δεν χώρεσε στην αρχική εικόνα (μακρινή βάση, μακρινή δουλειά): κολλημένο στην άκρη, με βελάκι προς τα εκεί. */
   function edges(){
     edge.replaceChildren();
     if(away || !alive) return;
-    const w = el.clientWidth, h = el.clientHeight, m = {top: labelBottom() + 26, bottom: 40, left: 26, right: 72};
-    const put = (p, html, label, go) => { const e = edgePoint(map.project(p), w, h, {top: 0, bottom: 0, left: 0, right: 0}) && edgePoint(map.project(p), w, h, m); if(e){ const b = button('edge', html, label, go); b.style.left = e.x + 'px'; b.style.top = e.y + 'px'; edge.append(b); } };
-    if(shop && pts().length) put(at(shop), housePin(shop.kind), `${baseName()}, πιο μακριά`, showBase);
-    for(const p of pins) put(at(p.loc), `<span>${p.n}</span>`, `Δουλειά ${p.n}, πιο μακριά`, () => onPick([p]));
+    const w = el.clientWidth, h = el.clientHeight, m = {top: 26, bottom: 42, left: 26, right: 26}, o = el.getBoundingClientRect();
+    const boxes = over().filter(e => e.offsetParent).map(e => e.getBoundingClientRect()).map(b => ({left: b.left - o.left, right: b.right - o.left, top: b.top - o.top, bottom: b.bottom - o.top}));
+    const put = (p, html, label, go) => {
+      const to = map.project(p);
+      if(!edgePoint(to, w, h, {top: 0, bottom: 0, left: 0, right: 0})) return;
+      const e = slide(edgePoint(to, w, h, m), boxes, w, h, m, 32), b = button('edge', `<i style="transform:rotate(${Math.round(Math.atan2(to.y - e.y, to.x - e.x) * 180 / Math.PI)}deg)"></i>${html}`, label, go);
+      b.style.left = e.x + 'px'; b.style.top = e.y + 'px';
+      boxes.push({left: e.x - 20, right: e.x + 20, top: e.y - 20, bottom: e.y + 20}); edge.append(b);
+    };
+    if(shop && pts().length) put(at(shop), '<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5L3 11h2.500v8.500h5v-5.500h3v5.500h5V11H21z"/></svg></span>', `${baseName()} είναι πιο μακριά. Δες το`, showBase);
+    for(const p of pins) put(at(p.loc), `<span>${p.n}</span>`, `Η δουλειά ${p.n} είναι πιο μακριά. Δες την`, () => onPick([p]));
   }
   const baseName = () => shop.kind === 'home' ? 'Το σπίτι σου' : 'Το συνεργείο σου';
   /** Πολλές στο ίδιο σημείο της οθόνης: πλησιάζει ώσπου να χωρίσουν. Ίδια ακριβώς θέση: τις δείχνει όλες. */
@@ -141,11 +148,17 @@ export async function areaMap(el, {city, pins = [], dots = [], shop = null, smal
     if(!cam || cam.zoom <= map.getZoom() + .1) return onPick(items);
     setAway(true); map.easeTo({...cam, duration: still() ? 0 : 700});
   }
+  /** Κουκίδες πελατών που πέφτουν κοντά: πρώτα πλησιάζει ώσπου να ξεχωρίσουν. */
+  function crowd(d){
+    const p = map.project(at(d.loc)), near = dots.filter(x => { const q = map.project(at(x.loc)); return Math.hypot(q.x - p.x, q.y - p.y) < 30; });
+    if(near.length < 2 || map.getZoom() >= gl(PIN_ZOOM)) return onPick([d]);
+    split([d, ...near.filter(x => x !== d)]);
+  }
   function draw(){
     for(const m of marks) m.remove();
     marks = [];
     const add = (b, p, items, anchor) => { const m = new M.Marker({element: b, anchor}).setLngLat(p).addTo(map); m.items = items; marks.push(m); };
-    for(const d of dots) add(button(`map-dot${d.faint ? ' faint' : ''}`, '<span></span>', d.name, () => onPick([d])), at(d.loc), [d], 'center');
+    for(const d of dots) add(button(`map-dot${d.faint ? ' faint' : ''}`, '<span></span>', d.name, () => crowd(d)), at(d.loc), [d], 'center');
     const xy = pins.map(p => { const {x, y} = map.project(at(p.loc)); return {x, y, p}; });
     for(const g of clusterPoints(xy)){
       const items = g.items.map(i => i.p), one = items.length === 1;

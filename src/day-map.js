@@ -75,6 +75,21 @@ export function bestCenter(points, inside){
   for(const p of points){ const k = points.filter(x => inside(p, x)).length; if(k > n){ n = k; best = p; } }
   return best;
 }
+/**
+ * Σημάδι στην άκρη που πέφτει πάνω σε ετικέτα ή κουμπί: γλιστρά κατά μήκος της άκρης, στην πιο κοντινή ελεύθερη θέση.
+ * p: {x, y}, boxes: [{left, top, right, bottom}], r: μισό μέγεθος (μαζί με το βελάκι), pad: όρια.
+ */
+export function slide(p, boxes, w, h, pad, r = 24){
+  const hits = q => boxes.some(b => q.x + r > b.left && q.x - r < b.right && q.y + r > b.top && q.y - r < b.bottom);
+  if(!hits(p)) return p;
+  const side = p.x <= pad.left || p.x >= w - pad.right, tries = [];
+  for(const b of boxes){
+    for(const y of [b.top - r, b.bottom + r]) tries.push(side ? {x: p.x, y} : {x: p.x < w / 2 ? pad.left : w - pad.right, y});
+    if(!side) for(const x of [b.left - r, b.right + r]) tries.push({x, y: p.y});
+  }
+  const ok = tries.filter(q => q.x >= pad.left && q.x <= w - pad.right && q.y >= pad.top && q.y <= h - pad.bottom && !hits(q));
+  return ok.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] ?? p;
+}
 /** Σημείο έξω από την εικόνα → πού ακουμπά η ευθεία από το κέντρο στην άκρη (με περιθώριο). null: φαίνεται ήδη. */
 export function edgePoint({x, y}, w, h, pad){
   if(x >= pad.left && x <= w - pad.right && y >= pad.top && y <= h - pad.bottom) return null;

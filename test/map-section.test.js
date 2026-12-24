@@ -45,6 +45,10 @@ test('κανένας χάρτης κάτω από zoom 10 ή σε όλη την 
   const pad = {top: 10, bottom: 10, left: 10, right: 10};
   assert.equal(D.edgePoint({x: 50, y: 50}, 100, 100, pad), null);
   assert.deepEqual(D.edgePoint({x: 950, y: 50}, 100, 100, pad), {x: 90, y: 50}); assert.deepEqual(D.edgePoint({x: 50, y: -400}, 100, 100, pad), {x: 50, y: 10}); assert.deepEqual(D.edgePoint({x: -150, y: 250}, 100, 100, pad), {x: 10, y: 90});
+  // Πάνω από ετικέτα ή κουμπί: γλιστρά στην ίδια άκρη, στην πιο κοντινή ελεύθερη θέση.
+  const p26 = {top: 26, bottom: 42, left: 26, right: 26}, label = {left: 10, top: 10, right: 250, bottom: 42}, btn = {left: 290, top: 170, right: 340, bottom: 218};
+  assert.deepEqual(D.slide({x: 100, y: 26}, [label, btn], 350, 248, p26), {x: 26, y: 66}); assert.deepEqual(D.slide({x: 200, y: 26}, [label, btn], 350, 248, p26), {x: 274, y: 26});
+  assert.deepEqual(D.slide({x: 324, y: 200}, [label, btn], 350, 248, p26), {x: 324, y: 146}); assert.deepEqual(D.slide({x: 26, y: 120}, [label, btn], 350, 248, p26), {x: 26, y: 120});
 });
 
 test('πόλη και συνεργείο: πόλη υποχρεωτική (στο προφίλ), χωρίς πόλη → Αθήνα και ερώτηση· συνεργείο μόνο σημάδι', () => {

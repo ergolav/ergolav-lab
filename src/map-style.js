@@ -8,7 +8,7 @@ export const LOOKS = {
   warm:  {land: '#F3EFE6', build: '#E7E0D2', edge: '#DAD1BF', park: '#D3DFBF', water: '#B9D6DB', path: '#E2DACA', small: '#FFFFFF', mid: '#FBE7BE', big: '#F6C975', top: '#EFA83C', line: '#D9C9A8', rail: '#B3A893', ink: '#2A241A', dim: '#6B6252', halo: '#FBF8F1', mark: '#2140A8', on: '#FFFFFF'},
   night: {land: '#181B20', build: '#22262D', edge: '#2B3038', park: '#1E2D26', water: '#1B2C45', path: '#2A2E35', small: '#343A44', mid: '#3F4A6B', big: '#5468A8', top: '#7B90DC', line: '#13151A', rail: '#4A4F59', ink: '#EDEEEA', dim: '#A2A8AE', halo: '#14161A', mark: '#8FA6F2', on: '#15171A'},
 };
-const ORANGE = '#C2571A', REG = ['Noto Sans Regular'], BOLD = ['Noto Sans Bold'];
+const TOOLS = '#0B6E6E', REG = ['Noto Sans Regular'], BOLD = ['Noto Sans Bold'];
 const w = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
 const ROADS = {
   small: [['minor', 'service', 'track'], w(12, .4, 14, 2.6, 16, 9, 18, 26)],
@@ -51,7 +51,7 @@ export function styleFor(look, on = LAYERS_ON, tiles){
       street('n-small', ['minor', 'service'], w(15, 10.5, 18, 14), 15, REG, c.dim),
       street('n-mid', ['tertiary'], w(14, 11, 18, 15), 14.2, REG, c.ink),
       street('n-big', ['secondary', 'primary', 'trunk', 'motorway'], w(13, 11, 18, 16), 13, BOLD, c.ink),
-      sign('parking', ['==', ['get', 'class'], 'parking'], c.dim), sign('tools', shop, ORANGE), sign('metro', ['==', ['get', 'subclass'], 'subway'], c.mark),
+      sign('parking', ['==', ['get', 'class'], 'parking'], c.dim), sign('tools', shop, TOOLS), sign('metro', ['==', ['get', 'subclass'], 'subway'], c.mark),
       place('area', ['suburb', 'quarter', 'neighbourhood', 'village'], w(11, 11, 15, 16), c.dim, {minzoom: 11.5, maxzoom: 16}),
       place('city', ['city', 'town'], w(9, 13, 14, 20), c.ink, {maxzoom: 13.5}),
     ]};
@@ -62,14 +62,14 @@ export function signImage(id, look, doc = document){
   const c = LOOKS[look] ?? LOOKS.blue, k = doc.createElement('canvas'), x = k.getContext('2d');
   k.width = k.height = 44;
   const box = (at, size, r, color) => { x.fillStyle = color; x.beginPath(); x.roundRect ? x.roundRect(at, at, size, size, r) : x.rect(at, at, size, size); x.fill(); };
-  box(0, 44, 13, c.halo); box(4, 36, 10, {metro: c.mark, parking: c.dim}[id] ?? ORANGE);
+  box(0, 44, 13, c.halo); box(4, 36, 10, {metro: c.mark, parking: c.dim}[id] ?? TOOLS);
   x.fillStyle = x.strokeStyle = id === 'tools' ? '#FFFFFF' : c.on; x.lineCap = 'round';
   if(id === 'tools'){ x.lineWidth = 5; x.beginPath(); x.moveTo(14, 31); x.lineTo(25, 20); x.stroke(); x.lineWidth = 4.5; x.beginPath(); x.arc(28, 16, 6, .1 * Math.PI, 1.4 * Math.PI); x.stroke(); }
   else { x.font = '700 24px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(id === 'metro' ? 'Μ' : 'P', 22, 23.5); }
   return x.getImageData(0, 0, 44, 44);
 }
 
-/** Η πινέζα της βάσης: τρισδιάστατο σπιτάκι. Το συνεργείο έχει γκαραζόπορτα, το σπίτι κανονική πόρτα. */
+/** Η πινέζα της βάσης: σκούρο τρισδιάστατο σπιτάκι (πορτοκαλί έχει ΜΟΝΟ η επιλεγμένη δουλειά). Το συνεργείο έχει γκαραζόπορτα, το σπίτι κανονική πόρτα. */
 export const housePin = kind => `<span class="home-pin"><svg viewBox="0 0 76 76" aria-hidden="true"><path d="M38 68L70 52l6 5-30 15z" fill="#000" opacity=".22"/><path d="M12 54V31l13-17 13 29v25z" fill="#FFF6E6"/><path d="M38 68V43l26-13v25z" fill="#E3CDA8"/>${kind === 'home'
   ? '<path d="M20 58V43l9 4.5V62.5z" fill="#2140A8"/><circle cx="26.5" cy="54" r="1.2" fill="#FFD06B"/>'
-  : '<path d="M16 54.5V38l18 9v16.5z" fill="#2140A8"/><path d="M16 42.5l18 9M16 47l18 9M16 51l18 9" stroke="#8FA6F2" stroke-width="1.5"/>'}<path d="M45 57V47l12-6v10z" fill="#BFE0F5"/><path d="M51 44v10M45 52l12-6" stroke="#FFF6E6" stroke-width="1.6"/><path d="M52 13V2l6-3 4 2v14z" fill="#B9551A"/><path d="M58 13V3l4-2v14z" fill="#8F3E0F"/><path d="M24 9L51-4 69 28 40 43z" fill="#F0861C"/><path d="M24 9L51-4l2 3.5L26 13z" fill="#FFB05C"/><path d="M40 43l29-15v4L40 47z" fill="#B9551A"/><path d="M24 9l16 34v4L24.5 15 10 34l-1-3z" fill="#D26A10"/></svg></span>`;
+  : '<path d="M16 54.5V38l18 9v16.5z" fill="#2140A8"/><path d="M16 42.5l18 9M16 47l18 9M16 51l18 9" stroke="#8FA6F2" stroke-width="1.5"/>'}<path d="M45 57V47l12-6v10z" fill="#BFE0F5"/><path d="M51 44v10M45 52l12-6" stroke="#FFF6E6" stroke-width="1.6"/><path d="M52 13V2l6-3 4 2v14z" fill="#434C56"/><path d="M58 13V3l4-2v14z" fill="#353D45"/><path d="M24 9L51-4 69 28 40 43z" fill="#56616C"/><path d="M24 9L51-4l2 3.5L26 13z" fill="#7C8894"/><path d="M40 43l29-15v4L40 47z" fill="#434C56"/><path d="M24 9l16 34v4L24.5 15 10 34l-1-3z" fill="#434C56"/></svg></span>`;

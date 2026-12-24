@@ -110,9 +110,14 @@ const cases = {
   async far(){
     // Βάση στη Θεσσαλονίκη: ο χάρτης μένει στις δουλειές, το σπιτάκι στην άκρη. Σκόρπιες δουλειές: οι κοντινές μαζί.
     const p = await open('?preview=play', {clock: at('08:10'), seeds: seed({shop: {address: '', area: '', lat: 40.63, lng: 22.94, kind: 'home'}})});
-    await start(p); await openMap(p); assert.equal(await p.locator('.map-edge .home-pin').count(), 1); assert.equal(await pins(p), '1|2|3');
-    assert.ok(await p.evaluate(() => { const e = document.querySelector('.map-edge .edge').getBoundingClientRect(), m = document.getElementById('mapArea').getBoundingClientRect(); return e.left >= m.left - 2 && e.right <= m.right + 2 && e.top >= m.top && e.bottom <= m.bottom; })); await shot(p, 'far', false);
+    await start(p); await openMap(p); assert.equal(await p.locator('.map-edge .edge svg').count(), 1); assert.equal(await pins(p), '1|2|3');
+    // Κολλημένο στην άκρη, όχι πάνω σε ετικέτα ή κουμπί, με βελάκι προς τα πάνω (η Θεσσαλονίκη είναι βόρεια). Το ίδιο και σε πλήρη οθόνη.
+    const mark = () => p.evaluate(() => { const c = document.querySelector('.edge span').getBoundingClientRect(), m = document.getElementById('mapArea').getBoundingClientRect(), hit = [...document.querySelectorAll('#mapLabel,#mapFull,.maplibregl-ctrl-group')].some(e => { const r = e.getBoundingClientRect(); return c.left < r.right && c.right > r.left && c.top - 11 < r.bottom && c.bottom > r.top; });      // −11: και το βελάκι
+      return {gap: Math.min(c.left - m.left, m.right - c.right, c.top - m.top, m.bottom - c.bottom), hit, turn: +document.querySelector('.edge i').style.transform.match(/-?\d+/)[0]}; });
+    const inPage = await mark(); assert.ok(inPage.gap >= 0 && inPage.gap <= 12, 'στην άκρη: ' + inPage.gap); assert.equal(inPage.hit, false); assert.ok(inPage.turn < -60 && inPage.turn > -130, 'βελάκι ' + inPage.turn); await shot(p, 'far', false);
+    await p.click('#mapFull'); await p.waitForTimeout(800); const big = await mark(); assert.ok(big.gap >= 0 && big.gap <= 12, 'πλήρης: ' + big.gap); assert.equal(big.hit, false); assert.ok(big.turn < -60 && big.turn > -130); await shot(p, 'farfull', false);
     await p.click('.map-edge .edge'); await p.waitForTimeout(1000); assert.equal(await p.locator('.map-edge .edge').count(), 0); assert.equal(await p.locator('#mapAll').isVisible(), true);
+    assert.equal(await p.evaluate(() => { const r = document.querySelector('.map-shop').getBoundingClientRect(); return r.left > 0 && r.right < innerWidth && r.top > 0 && r.bottom < innerHeight; }), true, 'πήγε στη βάση'); await p.click('#mapFull');
     // Χωρίς βάση: ούτε σπιτάκι, ούτε ερώτηση.
     const q = await open('?preview=play', {clock: at('08:10'), seeds: seed({city: null})}); await start(q); await openMap(q);
     assert.equal(await q.locator('.map-shop,.map-edge .edge').count(), 0); assert.equal(await q.locator('#cityAsk').isHidden(), true); assert.deepEqual([...p.errors, ...q.errors], []);
@@ -166,14 +171,33 @@ const cases = {
     assert.equal(await o.locator('#mapStage').isHidden(), true); assert.equal(await o.innerText('#mapStripText'), 'Ο χάρτης θέλει ίντερνετ. Όλα τα άλλα δουλεύουν.'); await o.locator('.job [data-act=nav]').first().click(); await o.click('#goAskYes'); assert.equal((await o.evaluate(() => window.__opened)).length, 1); await shot(o, 'offline'); assert.deepEqual([...p.errors, ...q.errors, ...o.errors], []);
   },
   async sizes(){
+    const nav = async (p, w, h) => { const g = await p.locator('.job [data-act=nav]').first().boundingBox(); assert.ok(g.y + g.height <= h, `η «Πλοήγηση» ολόκληρη στα ${w}×${h}: ${g.y + g.height}`); };
     for(const [width, height, colorScheme] of [[320, 568, 'dark'], [414, 896, 'light'], [1280, 800, 'light']]){
       const p = await open('?preview=play', {width, height, colorScheme, clock: at('08:10'), seeds: seed({shop: {address: '', area: '', lat: 37.99, lng: 23.77}})}); await start(p); await openMap(p);
-      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'πλάτος ' + width); assert.equal(await seen(p), true, 'πινέζες ' + width);
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'πλάτος ' + width); assert.equal(await seen(p), true, 'πινέζες ' + width); await nav(p, width, height);
       const small = await p.evaluate(() => [...document.querySelectorAll('#s-map button,#s-map a.job-call,#s-map .map-pick')].filter(e => e.offsetParent && !e.closest('.maplibregl-map')).filter(e => { const r = e.getBoundingClientRect(); return r.height < 47.5 || r.width < 47.5; }).map(e => e.id || e.className || e.textContent)); assert.deepEqual(small, [], 'κουμπιά ' + width);
       await shot(p, 'w' + width, false); await p.click('#mapGear'); await shot(p, 'gear' + width, false); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await p.click('[data-look=warm]'); await p.click('[data-layer=parking]'); assert.deepEqual(await p.evaluate(() => { const v = JSON.parse(localStorage['ergolav.map.view']); return [v.look, v.on.parking]; }), ['warm', true]);
-      await p.click('#mapShowAll'); await p.waitForSelector('.map-dot'); assert.equal(await p.innerText('#mapLabel'), '3 πελάτες στον χάρτη'); await p.locator('.map-dot').first().click(); await p.waitForSelector('.job'); await p.click('#mapEveryone'); await p.waitForSelector('.map-pin'); assert.deepEqual(p.errors, []);
+      await p.click('#mapShowAll'); await p.waitForSelector('.map-dot'); assert.equal(await p.innerText('#mapLabel'), '3 πελάτες στον χάρτη'); for(let k = 0; k < 3 && !await p.locator('.job').count(); k++){ await p.locator('.map-dot').last().dispatchEvent('click'); await p.waitForTimeout(900); } assert.equal(await p.locator('.job').count(), 1); await p.click('#mapEveryone'); await p.waitForSelector('.map-pin'); assert.deepEqual(p.errors, []);
     }
+  },
+  async card(){
+    // Η κάρτα χωρίς τηλέφωνο μικραίνει, και η σελίδα δεν κυλάει μόνη της. Κατά προσέγγιση: το γράφει.
+    const p = await open('?preview=play', {width: 360, height: 640, clock: at('08:10')}); await start(p); await openMap(p);
+    const size = () => p.evaluate(() => { const c = document.getElementById('mapCards'), a = c.children[Math.round(c.scrollLeft / c.clientWidth)]; return [c.offsetHeight - a.offsetHeight, a.offsetHeight, Math.round(scrollY)]; });
+    const [gap, tall, y] = await size(); assert.equal(gap, 0);
+    await p.evaluate(() => { const c = document.getElementById('mapCards'); c.scrollTo({left: c.children[2].offsetLeft - c.offsetLeft}); }); await p.waitForTimeout(900);
+    const [gap3, low, y3] = await size(); assert.equal(gap3, 0); assert.ok(low < tall - 40, `${low} < ${tall}`); assert.equal(y3, y); assert.equal(await p.locator('.map-pin.on').innerText(), '3', 'το σύρσιμο αλλάζει δουλειά'); assert.equal(await p.locator('#mapAll').isHidden(), true, 'χωρίς να πάει ο χάρτης κοντά');
+    assert.equal(await p.locator('.job').nth(1).locator('.job-about').innerText(), 'Θέση κατά προσέγγιση'); assert.equal(await p.locator('.job-about').count(), 1);
+    // Μεγάλα γράμματα συστήματος: τίποτα κομμένο, τίποτα έξω από την οθόνη.
+    for(const k of [1.3, 1.6]) for(const width of [360, 320]){
+      const q = await open('?preview=play', {width, height: 640, clock: at('08:10')}); await start(q); await openMap(q);
+      const big = root => q.evaluate(([root, k]) => { const all = [...document.querySelectorAll(root + ' *')].filter(e => !e.closest('svg,.maplibregl-map')).map(e => [e, parseFloat(getComputedStyle(e).fontSize)]); for(const [e, f] of all) e.style.fontSize = f * k + 'px'; }, [root, k]);
+      const cut = root => q.evaluate(root => [...document.querySelectorAll(root + ' button,' + root + ' a,' + root + ' p,' + root + ' strong,' + root + ' small,' + root + ' b')].filter(e => e.offsetParent && !e.closest('.maplibregl-map') && !e.matches('.job-who,.job-who *')).filter(e => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), b = e.getBoundingClientRect(); const air = Math.max(3, parseFloat(getComputedStyle(e).fontSize) * .16); return t.width && (t.right > b.right + 1.5 || t.bottom > b.bottom + air || t.top < b.top - air); }).map(e => (e.id || e.className) + ': ' + e.textContent.slice(0, 30)), root);
+      await big('#s-map'); await q.waitForTimeout(500); assert.deepEqual(await cut('#s-map'), [], `γράμματα ×${k} στα ${width}`); assert.equal(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `πλάτος ×${k} στα ${width}`); if(width === 360) await shot(q, 'big' + k);
+      await q.locator('.job [data-act=nav]').first().click(); await big('#goAsk'); assert.deepEqual(await cut('#goAsk'), []); await q.click('#goAskNo'); await q.click('#mapGear'); await big('#mapSheet'); assert.deepEqual(await cut('#mapSheet'), [], 'γρανάζι ×' + k); await q.context().close();
+    }
+    assert.deepEqual(p.errors, []);
   },
   async base(){
     const p = await open('?preview=play', {width: 360, height: 740, clock: at('08:10')});

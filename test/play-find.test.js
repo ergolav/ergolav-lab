@@ -95,6 +95,21 @@ test('Με τη βάση: επιτυχία μόνο αν το πει η βάση
   await assert.rejects(hung.pick('x', 'y'), e => jobError(e) === JOB_MSG.timeout);
 });
 
+test('Ειδοποίηση για νέο αίτημα: μόλις το γράψει η βάση, και στο άνοιγμα μόνο για ανοιχτά της τελευταίας ώρας', async () => {
+  const told = [], sync = defer(), at = min => new Date(Date.now() - min * 60e3).toISOString();
+  let reply = {data: null};
+  const make = data => { const l = createLive({announce: id => told.push(id), getDb: async () => ({userId: 'A', client: {rpc: async fn => fn === 'job_sync' ? data : reply}})}); l.setUser('A'); return l; };
+  const live = make(sync.p), d = Object.assign(blank(), {trade: 'Ηλεκτρολόγος', area: 'Α', name: 'Μαρία', phone: '6900000000', ok: true}), sending = live.create('νέο', d);
+  await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(told.splice(0), ['νέο'], 'χωρίς να περιμένει τίποτα άλλο: ο πελάτης μπορεί να κλείσει τη σελίδα');
+  sync.ok({data: {member: true, mine: [], near: []}}); await sending;
+  reply = {error: {message: 'job_limit_open'}};
+  await assert.rejects(live.create('δεν μπήκε', d)); assert.deepEqual(told, []);
+  await make({data: {member: true, near: [{id: 'ξένο', status: 'open', at: at(1)}], mine: [{id: 'κόπηκε η σύνδεση', status: 'open', at: at(20)}, {id: 'παλιό', status: 'open', at: at(70)},
+    {id: 'διάλεξε', status: 'picked', at: at(5)}, {id: 'έληξε', status: 'open', expired: true, at: at(5)}]}}).refresh();
+  assert.deepEqual(told, ['κόπηκε η σύνδεση']);
+});
+
 test('Πρόχειρο μέχρι τη σύνδεση: το παίρνει ο πρώτος, για μισή ώρα, και κανείς άλλος', () => {
   const s = mem(), d = Object.assign(blank(), {trade: 'Υδραυλικός', phone: '6900000000'}), t = 1e12;
   saveDraft('id1', d, '', s, t);

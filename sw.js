@@ -7,11 +7,13 @@
 // - Το aggelosemiris.github.io είναι κοινό για όλα τα repos: κάθε cache λέγεται «ergolav-<scope>-<VERSION>» και
 //   σβήνονται μόνο οι παλιές ΑΥΤΟΥ του scope.
 // - Νέα έκδοση: περιμένει μέχρι να πατήσει ο τεχνίτης «Ανανέωση» (μήνυμα 'skipWaiting' από το src/offline.js).
+// - Ειδοποίηση για νέο αίτημα (docs/push.md): τη δείχνει, και στο πάτημα ανοίγει αυτό το αίτημα. Τίποτα δεν αποθηκεύεται εδώ.
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '0f23634e936e';
+const VERSION = '9bb918f96567';
 const FILES = [
   'icons/apple-touch-icon.png',
+  'icons/badge-96.png',
   'icons/ergolav-logo.jpg',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -86,6 +88,7 @@ const FILES = [
   'src/play-jobs.js',
   'src/play-photos.js',
   'src/play-preview.js',
+  'src/play-push.js',
   'src/play-request.js',
   'src/price-match.js',
   'src/price-rules.js',
@@ -93,6 +96,7 @@ const FILES = [
   'src/prices.js',
   'src/product-catalog-ui.js',
   'src/profile.js',
+  'src/push.js',
   'src/rewrite-client.js',
   'src/service-client.js',
   'src/settings-sync.js',
@@ -170,4 +174,43 @@ self.addEventListener('fetch', event => {
   // Στατικά αρχεία της λίστας: πρώτα η cache. Τα ?v= αφορούν μόνο την HTTP cache, γι' αυτό ignoreSearch.
   if(KNOWN.has(file)) return event.respondWith(cached(file).then(r => r || fetch(request)));
   // Οτιδήποτε άλλο (π.χ. /api/ του server δοκιμών, το βίντεο): ο browser το φέρνει όπως πριν.
+});
+
+// ── Ειδοποιήσεις για νέα αιτήματα (docs/push.md) ──
+// Το μήνυμα έρχεται κρυπτογραφημένο από την Edge Function job-push: {id, trade, job, area, when}.
+// Οι δουλειές είναι μόνο στην προεπισκόπηση του /max/. Όταν ανοίξουν σε όλους, αλλάζει και εδώ η διεύθυνση.
+const JOBS = './?preview=play&job=';
+const said = v => typeof v === 'string' ? v.trim() : '';
+
+// Τα ανοιχτά παράθυρα που έχουν τις δουλειές, πρώτο αυτό που είδε τελευταίο. Όχι οι Όροι, το /app/ ή το απλό /max/.
+async function jobWindows(){
+  return (await self.clients.matchAll({type: 'window', includeUncontrolled: true})).filter(c => {
+    const url = new URL(c.url);
+    return url.origin === SCOPE.origin && [SCOPE.pathname, SCOPE.pathname + INDEX].includes(url.pathname) && url.searchParams.get('preview') === 'play';
+  });
+}
+
+self.addEventListener('push', event => event.waitUntil((async () => {
+  let d = null;
+  // Χαλασμένο μήνυμα: γενικό κείμενο, ποτέ σιωπή. Το iPhone παίρνει πίσω την άδεια από όποιον δεν δείχνει τίποτα.
+  try { d = event.data.json(); } catch { /* πιο κάτω */ }
+  const id = /^[0-9a-f-]{36}$/.test(d?.id) ? d.id : '', trade = said(d?.trade), url = JOBS + id;
+  const open = await jobWindows().catch(() => []);
+  await self.registration.showNotification(trade ? 'Νέο αίτημα: ' + trade : 'Νέο αίτημα στο ergolav', {
+    body: [d?.job, d?.area, d?.when].map(said).filter(Boolean).join(' · ') || 'Άνοιξε το ergolav για να το δεις.',
+    lang: 'el', tag: 'job-' + id, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: {id, url},
+    // Κλειστή εφαρμογή στο iPhone: το notificationclick δεν φτάνει πάντα (WebKit 268797), ενώ το navigate ανοίγει το αίτημα.
+    // Ανοιχτή εφαρμογή: όχι navigate, γιατί ξαναφορτώνει τη σελίδα και χάνεται ό,τι γράφει εκείνη την ώρα.
+    ...(!open.length && {navigate: url})
+  });
+})()));
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const {id = '', url = JOBS} = event.notification.data || {};
+  event.waitUntil((async () => {
+    const [w] = await jobWindows();
+    if(w) try { await w.focus(); return w.postMessage({job: id}); } catch { /* δεν έρχεται μπροστά: ανοίγει νέο */ }
+    await self.clients.openWindow(url);
+  })());
 });

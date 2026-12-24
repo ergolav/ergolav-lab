@@ -42,8 +42,8 @@ test('διαγραφή: σβήνει τις προσφορές (quotes), τις 
   const res = await handleAt(req({headers: {Authorization: `Bearer ${FRESH}`}, body: JSON.stringify({user_id: 'άλλος'})}), admin);
   assert.equal(res.status, 200);
   assert.deepEqual(admin.log.quotes, [`quotes:user_id=${A}`, `user_settings:user_id=${A}`, `client_locations:user_id=${A}`, `clients:user_id=${A}`, `market_price_prefs:user_id=${A}`, `geocode_usage:user_id=${A}`,
-    ...['job_quotes', 'job_replies', 'job_request_photos', 'job_request_contacts', 'job_requests', 'job_testers'].map(t => `${t}:user_id=${A}`)]);
-  assert.deepEqual(admin.log.order, ['files', 'quotes', 'user_settings', 'client_locations', 'clients', 'market_price_prefs', 'geocode_usage', 'job_quotes', 'job_replies', 'job_request_photos', 'job_request_contacts', 'job_requests', 'job_testers', 'forget_tech_prices', 'user']);
+    ...['job_push_devices', 'job_quotes', 'job_replies', 'job_request_photos', 'job_request_contacts', 'job_requests', 'job_testers'].map(t => `${t}:user_id=${A}`)]);
+  assert.deepEqual(admin.log.order, ['files', 'quotes', 'user_settings', 'client_locations', 'clients', 'market_price_prefs', 'geocode_usage', 'job_push_devices', 'job_quotes', 'job_replies', 'job_request_photos', 'job_request_contacts', 'job_requests', 'job_testers', 'forget_tech_prices', 'user']);
 });
 
 test('ρυθμίσεις που δεν σβήνονται → 500 και ο λογαριασμός ΔΕΝ σβήνεται', async () => {

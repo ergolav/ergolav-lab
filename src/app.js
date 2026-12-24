@@ -44,7 +44,7 @@ import { messageFor, CREDIT_HTML } from './geocode.js';
 import { syncClients, pendingCount as clientsPending, forgetClientSync } from './clients-sync.js';
 import * as market from './market-prices.js';
 import { authGate, storedSession } from './account.js';
-import { registerSW, takeDraft } from './offline.js';
+import { registerSW, takeDraft, SW_ENABLED } from './offline.js';
 import { mountPhoneBack } from './phone-back.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
@@ -85,15 +85,27 @@ playModule?.dropUnowned();      // αντιγραμμένη ή επαναφερ�
 playModule?.ownTab(storedSession()?.user?.id);      // άλλος λογαριασμός στην ίδια καρτέλα: τίποτα από τον προηγούμενο
 if(LIVE) try { sessionStorage.removeItem('ergolav.play.return'); } catch { /* τίποτα */ }
 let play = null, playHome = null;
+let jumped = null;            // πάτησε ειδοποίηση ενώ έκανε κάτι άλλο: {back, writing}, πού γυρίζει με το «Πίσω» (openJob)
 let reloading = false;        // η σελίδα ξαναφορτώνει ήδη: το «πίσω» του κινητού δεν αγγίζει το ιστορικό (src/phone-back.js)
 function reload(){ reloading = true; location.reload(); }
 // Ο λογαριασμός φορτώνει λίγο μετά τη σελίδα: περιμένουμε, αντί να πούμε «χωρίς σύνδεση».
 const PHOTOS = LIVE && (CONFIG.REQUEST_PHOTOS_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_PHOTOS_ENABLED === true);
-const live = LIVE ? playModule?.createLive({photos: PHOTOS, current: () => storedSession()?.user?.id, getDb: async () => {
+const getDb = async () => {
   if(!online()) await probe();      // απέτυχε πριν λίγο: πρώτα κοιτά αν γύρισε το σήμα, ώστε το «Δοκίμασε ξανά» να δοκιμάζει
   for(let i = 0; i < 40 && online(); i++){ const db = await authUi?.db?.(); if(db) return db; await new Promise(r => setTimeout(r, 250)); }
   return null;
-}}) ?? null : null;
+};
+// Ειδοποιήσεις για νέα αιτήματα (REQUEST_PUSH_ENABLED, docs/push.md). Και στο απλό /max/, ώστε η αποσύνδεση από εκεί να τις σταματά.
+const PUSH = LIVE && SW_ENABLED && (CONFIG.REQUEST_PUSH_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_PUSH_ENABLED === true);
+const push = PUSH ? (await import('./push.js' + new URL(import.meta.url).search)).createPush({user: () => storedSession()?.user?.id ?? null, db: getDb,
+  url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY}) : null;
+let openJob = id => push.keep(id);      // πάτημα σε ειδοποίηση πριν ετοιμαστεί η σελίδα: περιμένει, όπως και το ?job= της διεύθυνσης
+if(push){
+  if(!storedSession()) void push.leave('gone');      // ποτέ ειδοποιήσεις σε συσκευή χωρίς λογαριασμό
+  push.arrive();
+  navigator.serviceWorker?.addEventListener('message', e => { if(typeof e.data?.job === 'string') void openJob(e.data.job); });
+}
+const live = LIVE ? playModule?.createLive({photos: PHOTOS, current: () => storedSession()?.user?.id, getDb, announce: push && (id => push.announce(id))}) ?? null : null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
   PLAY ? null : import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),      // «Εργασίες και εισπράξεις»: όχι στη νέα έκδοση
@@ -169,6 +181,9 @@ function show(id, step){
   $('step').textContent = step;
   window.scrollTo({top:0});
   syncBack(id);
+  playHome?.at?.(id);
+  // Πάτησε ειδοποίηση και έπρεπε πρώτα να συνδεθεί: το αίτημα ανοίγει στην πρώτη οθόνη μετά.
+  if(playHome && !authLocked && PROFILE && push?.waits() && !['s-login', 's-account', 's-pchoice', 's-profile'].includes(id)) queueMicrotask(() => push.waits() && openJob(push.take()));
 }
 // «Πίσω» πάνω αριστερά: παντού εκτός από την αρχική — και την πρώτη φόρμα στοιχείων, όταν δεν υπάρχει πού να γυρίσει.
 function syncBack(id){
@@ -1700,7 +1715,7 @@ const sends = PILOT ? sendsModule.mountSends({
   mark: markSent, play: PLAY
 }) : null;
 const account = authUi = mountAccount({show, cta, reload, here: returnHere, home: () => toStart(), busy: () => mic.listening,
-  needProfile: () => openProfile(null),
+  needProfile: () => openProfile(null), leaving: push?.leave,
   // Η συσκευή περνά στον λογαριασμό που συνδέθηκε ΠΡΙΝ από τον έλεγχο των στοιχείων: αν τα τοπικά ήταν άλλου, σβήνονται.
   onLogin: () => { if(QUOTES_SYNC_ENABLED) ownDevice(account.userId?.()); viewerChanged('login'); offlineUi.iosHint(); syncAccount(); teamRecheck(); },
   // Κάθε κλήση στη βάση (συγχρονισμοί, τιμές, κατάλογος) περνά από εδώ: ποτέ δεδομένα άλλου λογαριασμού προς τα πάνω.
@@ -1880,7 +1895,8 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), eur, live,
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), eur, live, push, busy: () => mic.listening,
+    mayLeave: () => !jumped?.writing || confirm('Έχεις μισή προσφορά ανοιχτή. Αν φτιάξεις νέα, θα σβηστεί. Συνέχεια;'),
     accept: (id, back) => {
       // back: ο πελάτης αποδέχτηκε αυτήν που του είχε σταλεί, και στο μεταξύ εδώ άλλαξε → ισχύει εκείνη.
       const ok = back ? saveQuote({...getQuote(id), ...back, status: 'won'}) : updateQuote(id, {status: 'won'});
@@ -1902,6 +1918,8 @@ if(PLAY || INTRO){
     if(authLocked) return openLogin();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
     PROFILE ? toStart() : openProfile(null);
   }});
+  // «Προσθήκη στην οθόνη Αφετηρίας» από εδώ: το εικονίδιο ανοίγει την προεπισκόπηση, όχι το απλό Max. Στο iPhone ειδοποιήσεις έρχονται μόνο έτσι.
+  if(push) document.querySelector('link[rel=manifest]').href = 'manifest-play.webmanifest';
 }
 document.documentElement.classList.toggle('demo-basic', DEMO_MODE);
 $('productCatalogOpen').onclick = () => {
@@ -1910,7 +1928,7 @@ $('productCatalogOpen').onclick = () => {
   cta(null);
   if(!authLocked) void productCatalog.open();
 };
-function toStart(){ playHome?.refresh(); show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
+function toStart(){ jumped = null; playHome?.refresh(); show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
 function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
@@ -1918,7 +1936,7 @@ async function goBack(){
   if(MAP_ENABLED && $('goAsk').open) return $('goAsk').close();
   if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
   if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
-  if(playHome && cur === 's-ads') return playHome.adsBack();
+  if(playHome && cur === 's-ads') return playHome.adsBack(jumped?.back);
   if(play && ['s-wait', 's-welcome'].includes(cur)) return play.back(cur);
   if(contactEnabled && cur === 's-contact') return toStart();
   if(vision.club && cur === 's-club') return toStart();
@@ -1998,8 +2016,21 @@ if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotO
   window.addEventListener('pageshow',checkOwner);
   document.addEventListener('visibilitychange',checkOwner);
 }
+// ─── Από ειδοποίηση κατευθείαν στο αίτημα (docs/push.md). Ό,τι έκανε εκείνη την ώρα μένει, και το πρώτο «Πίσω» τον γυρίζει εκεί ───
+if(push && playHome) openJob = async id => {
+  const cur = () => document.querySelector('.screen.on')?.id;
+  if(authLocked || !PROFILE || ['s-login', 's-pchoice'].includes(cur())) return push.keep(id);
+  if(mic.listening) await finishListening();
+  for(let i = 0; i < 5 && over(); i++) closeOver();
+  if(!['s-ads', 's-start'].includes(cur())){
+    const here = returnHere(), writing = quoteNo == null && (cur() === 's-lines' || (cur() === 's-listen' && !!transcript.textContent.trim()));
+    jumped = {writing, back(){ jumped = null; here(); }};
+  }
+  playHome.openJob(id);
+};
 // Επιστροφή από Google ή σύνδεσμο email (?code, ?error): η σύνδεση συνεχίζει χωρίς να ξαναρωτήσουμε.
 if(play && !draft && !authLocked && play.resume()) { /* το αίτημα που περίμενε τη σύνδεση */ }
+else if(playHome && !draft && !authLocked && PROFILE && push?.waits()) void openJob(push.take());
 else if(play && !draft && (authLocked ? !/[?&](code|error)=/.test(location.search) : play.pending())) play.choose();
 if(draft){
   $('client').value = draft.client;
@@ -2019,7 +2050,13 @@ function fresh(){ if(leaveOk()) reload(); }
 window.addEventListener('beforeunload', e => { if(atRisk() && !leaving){ e.preventDefault(); e.returnValue = ''; } });
 // ─── «Πίσω» του κινητού (src/phone-back.js): ό,τι κάνει το ‹, και πρώτα κλείνει ό,τι είναι ανοιχτό από πάνω ───
 // Με επιλογή ρόλου η πρώτη οθόνη είναι εκείνη: από την αρχική ή τη φόρμα στοιχείων, όπου δεν υπάρχει ‹, γυρίζει εκεί.
-const over = () => [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('.sheet.on') || ['signPad', 'mapFix', 'cityAsk'].map($).find(e => e && !e.hidden);
+function over(){ return [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('.sheet.on') || ['signPad', 'mapFix', 'cityAsk'].map($).find(e => e && !e.hidden); }
+function closeOver(){
+  const o = over();
+  if(o.matches('dialog')){ if(o.dispatchEvent(new Event('cancel', {cancelable: true}))) o.close(); }
+  else if(o.matches('.sheet')) $('veil').click();
+  else return goBack();
+}
 const chooser = () => $('navBack').hidden && !authLocked && (play || roles);
 mountPhoneBack({
   place(){
@@ -2030,12 +2067,7 @@ mountPhoneBack({
     const id = document.querySelector('.screen.on')?.id;
     return !over() && (['s-roles', 's-pchoice'].includes(id) || ($('navBack').hidden && !chooser()));
   },
-  back(){
-    const o = over();
-    if(o?.matches('dialog')){ if(o.dispatchEvent(new Event('cancel', {cancelable: true}))) o.close(); }
-    else if(o?.matches('.sheet')) $('veil').click();
-    else return !o && chooser() ? chooser().choose() : goBack();
-  },
+  back: () => over() ? closeOver() : chooser() ? chooser().choose() : goBack(),
   leaving: () => reloading
 });
 // Συνδεδεμένος από πριν (πριν υπάρξει η οδηγία): μία φορά και σε αυτόν, στο Safari του iPhone.

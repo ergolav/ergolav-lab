@@ -52,9 +52,11 @@ const NET_ACCOUNT = ['acctPwOpen', 'acctPwSave', 'acctEmOpen', 'acctEmSend', 'ac
  * home(): η αρχική οθόνη. onProfileChange(): ήρθαν στη συσκευή στοιχεία από τον λογαριασμό.
  * needProfile(): η υποχρεωτική φόρμα «Τα στοιχεία σου» (λογαριασμός ποτέ χωρίς όνομα επιχείρησης).
  * onLockChange(locked): η εφαρμογή κλειδώνει/ξεκλειδώνει τις οθόνες της. reload(): ξαναφορτώνει τη σελίδα.
+ * leaving(how, uid): ό,τι πρέπει να σταματήσει μαζί με τον λογαριασμό (ειδοποιήσεις, src/push.js). Πριν από την αποσύνδεση ('out',
+ * 'all'), μετά τη διαγραφή ('gone'), και 'stay' αν η αποσύνδεση απέτυχε. Το περιμένουμε, άρα ποτέ σφάλμα και ποτέ πολλή ώρα.
  */
 export function mountAccount({show, cta, here, home = () => {}, busy = () => false, onProfileChange = () => {},
-  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => {}, reload = () => location.reload(), quotes = null, account = createAccount()}){
+  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => {}, leaving = async () => {}, reload = () => location.reload(), quotes = null, account = createAccount()}){
   if(!account.enabled) return {enabled: false, locked: () => false, canBack: () => true, back: () => false, profileSaved: async () => ({error: ''}),
     db: async () => null, userId: () => null, refreshProfile: async () => ({action: 'none'})};
 
@@ -496,6 +498,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
   async function signOutHere(wipe = false){
     const done = working($('acctSignOut'), 'Αποσύνδεση…');
     const uid = account.user()?.id ?? null;     // πριν την αποσύνδεση: σβήνονται ΜΟΝΟ τα δικά του (κοινή συσκευή)
+    await leaving('out');
     await account.signOut();       // μόνο αυτή η συσκευή
     done();
     if(wipe) quotes?.wipe(uid);
@@ -530,9 +533,10 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     if(pending) return;
     msg('acctError', '');
     const done = working($('acctSignOutAll'), 'Αποσύνδεση…');
+    await leaving('all');
     const r = await account.signOut({global: true});
     done();
-    if(r.error) return msg('acctError', r.error);
+    if(r.error){ void leaving('stay'); return msg('acctError', r.error); }
     signedOut('Αποσυνδέθηκες από όλες τις συσκευές. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
   };
   function signedOut(status){
@@ -578,7 +582,8 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
       delCaptcha.reset();
       if(a.error){ done(); return showError({...a, field: a.field && 'password'}, {password: 'acctDelPw'}); }
     }
-    const r = await account.deleteAccount({wipeLocal: wipe});
+    const uid = account.user()?.id, r = await account.deleteAccount({wipeLocal: wipe});
+    if(!r.error) await leaving('gone', uid);
     done();
     if(r.error){ reauthDone = false; return msg('acctError', r.error); }
     reauthDone = false;

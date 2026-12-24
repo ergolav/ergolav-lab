@@ -75,6 +75,8 @@ export function maxify(dir){
   const m = JSON.parse(fs.readFileSync(manifest, 'utf8'));
   m.name = m.short_name = 'ergolav max';
   fs.writeFileSync(manifest, JSON.stringify(m, null, 2) + '\n');
+  // Το εικονίδιο της προεπισκόπησης (src/app.js, REQUEST_PUSH_ENABLED): ανοίγει κατευθείαν το ?preview=play, εκεί που είναι οι δουλειές.
+  fs.writeFileSync(path.join(dir, 'manifest-play.webmanifest'), JSON.stringify({...m, name: 'ergolav δοκιμή', short_name: 'ergolav δοκιμή', id: './?preview=play', start_url: './?preview=play'}, null, 2) + '\n');
   const index = path.join(dir, 'index.html');
   const html = fs.readFileSync(index, 'utf8');
   if(!html.includes('<meta name="robots" content="noindex">')) throw new Error('index.html χωρίς noindex');

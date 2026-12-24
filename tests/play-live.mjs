@@ -1,23 +1,41 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos,daily,back → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {createServer} from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {randomBytes, randomUUID} from 'node:crypto';
 import {build} from '../tools/build-pages.mjs';
 import {emailHash} from '../src/team.js';
 import {SUPABASE_URL} from '../src/config.js';
 
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const ORIGIN = 'http://localhost:8710', PLAY = ORIGIN + '/max/?preview=play', ref = new URL(SUPABASE_URL).hostname.split('.')[0];
+// Αληθινός server μόνο για τα αρχεία του service worker (push)· όλα τα υπόλοιπα τα απαντά το phone().
+const server = createServer((req, res) => { const [body, type] = file(new URL(req.url, 'http://x').pathname) || []; res.writeHead(body ? 200 : 404, {'Content-Type': type || 'text/plain'}).end(body); });
+await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+const ORIGIN = 'http://localhost:' + server.address().port, PLAY = ORIGIN + '/max/?preview=play', ref = new URL(SUPABASE_URL).hostname.split('.')[0];
 const out = build({out: fs.mkdtempSync(path.join(os.tmpdir(), 'live-')), version: 'abc1234'});
 const shots = process.env.PLAY_SHOTS;
 if(shots) fs.mkdirSync(shots, {recursive: true});
 const USERS = Object.fromEntries(['client', 'tech', 'other', 'stranger'].map((k, i) => [k, {id: `00000000-0000-4000-8000-0000000000a${i + 1}`, email: k + '@example.test'}]));
 const hashes = await Promise.all(Object.values(USERS).map(u => emailHash(u.email)));
+const MIME = {js: 'text/javascript', mjs: 'text/javascript', html: 'text/html', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png', jpg: 'image/jpeg'};
+// Ο service worker σημειώνει ποια ειδοποίηση εμφανίστηκε. Αν το ρωτούσαμε συνέχεια με getNotifications(), το Chromium θα «ξεχνούσε» όποια εμφανίζεται
+// εκείνη τη στιγμή (24 στις 528), και το test θα αποτύγχανε στην τύχη.
+const NOTED = `self.noted = []; { const s = ServiceWorkerRegistration.prototype.showNotification; ServiceWorkerRegistration.prototype.showNotification = async function(t, o){ await s.call(this, t, o); self.noted.push(o.tag); }; }\n`;
+/** Αρχείο της εφαρμογής, με την ομάδα και τους διακόπτες του test. */
+function file(name, photos = true, push = true){
+  const f = path.join(out, name.endsWith('/') ? name + 'index.html' : name);
+  if(!f.startsWith(out + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return null;
+  const type = MIME[f.split('.').pop()] || 'application/octet-stream';
+  if(f.endsWith('sw.js')) return [NOTED + fs.readFileSync(f), type];
+  if(!f.endsWith('config.js')) return [fs.readFileSync(f), type];
+  return [fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', 'TEAM_EMAIL_HASHES = [' + hashes.map(h => `'${h}',`).join('')).replace(/, REQUEST_PHOTOS_ENABLED: true\}/, '}')
+    .replace('MAX_FLAGS = {', `MAX_FLAGS = {REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: ${photos}, REQUEST_PUSH_ENABLED: ${push}, `), type];
+}
 
 // ── Η βάση. Ίδιοι κανόνες με τη migration 20261223000000_job_requests, όσοι χρειάζονται εδώ ──
 function fakeDb(){
@@ -67,22 +85,40 @@ function fakeDb(){
       if(!['open', 'picked'].includes(r.status)) fail('job_not_open');
       r.photos[a.p_n] = a.p_image; return null;
     },
-    job_photo(me, a){ const r = R.get(a.p_request), y = r?.replies.find(y => y.user === me); return r && (r.user === me || r.status === 'open' || (y && y.id === r.picked)) ? r.photos[a.p_n] ?? null : null; }
+    job_photo(me, a){ const r = R.get(a.p_request), y = r?.replies.find(y => y.user === me); return r && (r.user === me || r.status === 'open' || (y && y.id === r.picked)) ? r.photos[a.p_n] ?? null : null; },
+    // Ειδοποιήσεις, όπως στην 20261225000000_job_push.
+    job_push_on(me, a){ devices.set(a.p_endpoint, {id: randomUUID(), user: me, p256dh: a.p_p256dh, auth: a.p_auth, trades: a.p_trades}); return null; },
+    job_push_off(me, a){ for(const [k, d] of devices) if(d.user === me && [null, k].includes(a.p_endpoint)) devices.delete(k); return null; }
   };
-  return {call: (me, fn, args) => { if(fn !== 'job_sync' && !members.has(me)) fail('job_not_member'); return structuredClone(fns[fn](me, args)); }, count: () => [...R.values()].length, reset: () => R.clear(), expire: id => { R.get(id).expired = true; }, age: (id, days) => { R.get(id).at = new Date(Date.now() - days * 864e5).toISOString(); }};
+  const devices = new Map(), told = new Set();
+  const service = {
+    job_push_take(a){
+      const r = R.get(a.p_request);
+      if(!r || r.user !== a.p_user || r.status !== 'open' || told.has(r.id)) return null;
+      told.add(r.id);
+      return {request: {id: r.id, trade: r.pub.trade, job: r.pub.jobs[0] || '', area: r.pub.area, when: r.pub.when},
+        devices: [...devices].filter(([, d]) => d.user !== r.user && d.trades.includes(r.pub.trade)).map(([endpoint, d]) => ({id: d.id, endpoint, p256dh: d.p256dh, auth: d.auth}))};
+    },
+    job_push_done(a){ for(const [k, d] of devices) if(a.p_gone.includes(d.id)) devices.delete(k); return null; }
+  };
+  return {call: (me, fn, args) => { if(fn !== 'job_sync' && !members.has(me)) fail('job_not_member'); return structuredClone(fns[fn](me, args)); }, service: (fn, a) => structuredClone(service[fn](a)), devices: me => [...devices.values()].filter(d => d.user === me).map(d => d.trades),
+    count: () => [...R.values()].length, reset: () => { R.clear(); devices.clear(); }, expire: id => { R.get(id).expired = true; }, age: (id, days) => { R.get(id).at = new Date(Date.now() - days * 864e5).toISOString(); }};
 }
 function realDb(cmd){
   const [bin, ...base] = cmd.split(' '), sql = q => execFileSync(bin, [...base, '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1'], {input: q, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe']}).trim();
+  const list = v => `{${v.map(x => JSON.stringify(x)).join(',')}}`, args = a => Object.entries(a).map(([k, v]) => `${k} => ${lit(['p_trades', 'p_gone'].includes(k) ? list(v) : v)}`).join(', ');
   const lit = v => v === null || v === undefined ? 'null' : typeof v === 'number' ? String(v) : `'${(typeof v === 'object' ? JSON.stringify(v) : String(v)).replace(/'/g, "''")}'`;
   sql(Object.entries(USERS).map(([k, u]) => `insert into auth.users (id, email) values ('${u.id}', '${u.email}') on conflict do nothing;` + (k === 'stranger' ? '' : `insert into public.job_testers values ('${u.id}') on conflict do nothing;`)).join(''));
   return {
-    call(me, fn, args){
+    call(me, fn, a){
       try {
-        const v = sql(`set role authenticated; set request.jwt.claims='{"sub":"${me}","role":"authenticated"}'; select to_jsonb(x) from (select public.${fn}(${Object.entries(args).map(([k, v]) => `${k} => ${lit(v)}`).join(', ')}) as x) t;`);
+        const v = sql(`set role authenticated; set request.jwt.claims='{"sub":"${me}","role":"authenticated"}'; select to_jsonb(x) from (select public.${fn}(${args(a)}) as x) t;`);
         return v ? JSON.parse(v) : null;
       } catch(e) { throw new Error(/ERROR:\s+(\S+)/.exec(e.stderr)?.[1] || 'db'); }
     },
-    count: () => +sql('select count(*) from public.job_requests'), expire: id => sql(`update public.job_requests set expires_at = now() - interval '1 minute' where id = '${id}'`), age: (id, days) => sql(`update public.job_requests set created_at = now() - interval '${+days} days' where id = '${id}'`), reset: () => sql('delete from public.job_requests')
+    service: (fn, a) => { const v = sql(`set role service_role; select to_jsonb(x) from (select public.${fn}(${args(a)}) as x) t;`); return v ? JSON.parse(v) : null; },
+    devices: me => JSON.parse(sql(`select coalesce(json_agg(trades), '[]') from public.job_push_devices where user_id = '${me}'`)),
+    count: () => +sql('select count(*) from public.job_requests'), expire: id => sql(`update public.job_requests set expires_at = now() - interval '1 minute' where id = '${id}'`), age: (id, days) => sql(`update public.job_requests set created_at = now() - interval '${+days} days' where id = '${id}'`), reset: () => sql('delete from public.job_requests; delete from public.job_push_devices')
   };
 }
 const db = process.env.PLAY_PSQL ? realDb(process.env.PLAY_PSQL) : fakeDb();
@@ -93,9 +129,74 @@ const session = u => ({access_token: jwt(u), refresh_token: 'fixture-' + u.id, t
 const byToken = t => { try { return Object.values(USERS).find(u => u.id === JSON.parse(Buffer.from(t.split('.')[1], 'base64url')).sub); } catch { return null; } };
 
 const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
+// ── Ειδοποιήσεις (docs/push.md). Αληθινά: service worker, Edge Function, κλειδιά, κρυπτογράφηση. Ψεύτικη μόνο η υπηρεσία του browser (Google) ──
+let pushing = null;
+// Ειδοποιήσεις δείχνει μόνο το πλήρες Chromium. Χωρίς το SystemNotifications δεν πετάγονται στην οθόνη του υπολογιστή που τρέχει το test.
+const pushBrowser = () => pushing ??= chromium.launch({channel: 'chromium', args: ['--disable-features=SystemNotifications']});
+const devices = new Set();
+async function pushDevice(ctx, p, {answer = 'granted', none = false}){
+  const {pair, raw} = await import('../test/webpush-open.mjs');
+  p.push = {answer, asks: 0, sub: null, got: []};
+  devices.add(p); ctx.once('close', () => devices.delete(p));
+  await ctx.grantPermissions(['notifications'], {origin: ORIGIN});
+  await ctx.exposeBinding('testPush', async (_, what, key) => {
+    if(what === 'ask'){ p.push.asks++; return p.push.answer; }
+    if(what === 'unsubscribe') p.push.sub = null;
+    if(what === 'subscribe'){ const keys = await pair(); p.push.sub = {endpoint: 'https://fcm.googleapis.com/fcm/send/' + randomUUID(), key, keys, p256dh: await raw(keys), auth: randomBytes(16).toString('base64url')}; }
+    const d = p.push.sub;
+    return d && {endpoint: d.endpoint, key: d.key, keys: {p256dh: d.p256dh, auth: d.auth}};
+  });
+  await ctx.addInitScript(none => {
+    if(none){ delete window.PushManager; delete window.Notification; return; }
+    const bytes = k => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0)).buffer;
+    const wrap = d => d && {endpoint: d.endpoint, options: {applicationServerKey: bytes(d.key)}, toJSON: () => ({endpoint: d.endpoint, keys: d.keys}), unsubscribe: async () => { await window.testPush('unsubscribe'); return true; }};
+    PushManager.prototype.getSubscription = async () => wrap(await window.testPush('get'));
+    PushManager.prototype.subscribe = async o => wrap(await window.testPush('subscribe', o.applicationServerKey));
+    Object.defineProperty(Notification, 'permission', {configurable: true, get: () => localStorage['test.permission'] || 'default'});
+    Notification.requestPermission = async () => localStorage['test.permission'] = await window.testPush('ask');
+  }, none);
+}
+/** Η υπηρεσία του browser: διαβάζει ό,τι θα διάβαζε η συσκευή και το δίνει στον service worker της, κι ας είναι κλειστή η εφαρμογή. */
+async function pushService(endpoint, {body}){
+  const p = [...devices].find(p => p.push.sub?.endpoint === endpoint);
+  if(!p) return new Response(null, {status: 410});
+  const {open} = await import('../test/webpush-open.mjs'), data = await open(body, p.push.sub.keys, p.push.sub.auth), cdp = await p.context().newCDPSession(p);
+  const registrationId = await new Promise(ok => { cdp.on('ServiceWorker.workerRegistrationUpdated', e => { const r = e.registrations.find(r => !r.isDeleted && r.scopeURL === ORIGIN + '/max/'); if(r) ok(r.registrationId); }); void cdp.send('ServiceWorker.enable'); });
+  await cdp.send('ServiceWorker.deliverPushMessage', {origin: ORIGIN, registrationId, data});
+  await cdp.detach();
+  const w = await worker(p), tag = 'job-' + JSON.parse(data).id;
+  for(let i = 0; i < 60 && !await w.evaluate(t => self.noted.includes(t), tag); i++) await new Promise(r => setTimeout(r, 50));
+  await new Promise(r => setTimeout(r, 250));
+  p.push.got.push(data);
+  return new Response(null, {status: 201});
+}
+let pushDeps = null;
+async function pushFunction(req){
+  const {handle} = await import('../supabase/functions/job-push/handler.ts');
+  pushDeps ??= {fetch: pushService, allowed: [ORIGIN], vapid: await (await import('../supabase/functions/job-push/webpush.ts')).vapid(await (await import('../tools/push/make-key.mjs')).newKey()),
+    admin: {auth: {getUser: async t => ({data: {user: byToken(t)}, error: null})}, rpc: async (fn, a) => { try { return {data: db.service(fn, a), error: null}; } catch(error) { return {data: null, error}; } }}};
+  const r = await handle(new Request(req.url(), {method: req.method(), headers: await req.allHeaders(), body: req.postData()}), pushDeps);
+  return {status: r.status, headers: Object.fromEntries(r.headers), body: await r.text()};
+}
+const worker = async p => p.context().serviceWorkers()[0] || p.context().waitForEvent('serviceworker');
+/** Οι ειδοποιήσεις στην οθόνη του κινητού, χωρίς το δείγμα. */
+const shown = async p => (await worker(p)).evaluate(async () => (await self.registration.getNotifications()).filter(n => n.tag !== 'job-hello').map(n => [n.title, n.body]));
+/** Πάτημα στην ειδοποίηση. Επιστρέφει τη σελίδα που θα άνοιγε, αν δεν ήταν ήδη ανοιχτή η εφαρμογή. */
+const tap = async p => (await worker(p)).evaluate(async () => {
+  let url = null, done;
+  // Χωρίς αληθινό δάχτυλο ο browser δεν τα επιτρέπει.
+  WindowClient.prototype.focus = async function(){ return this; };
+  Clients.prototype.openWindow = async u => { url = new URL(u, self.registration.scope).href; };
+  const [notification] = (await self.registration.getNotifications()).filter(n => n.tag !== 'job-hello'), e = new NotificationEvent('notificationclick', {notification});
+  Object.defineProperty(e, 'waitUntil', {value: x => { done = x; }});
+  self.dispatchEvent(e);
+  await done;
+  return url;
+});
+
 /** Ένα «κινητό»: δικό του context, άρα δική του μνήμη. net: ok, down (χωρίς σήμα), lost (γράφεται, αλλά η απάντηση χάνεται). */
-async function phone(who, width, {profile, photos = true} = {}){
-  const ctx = await browser.newContext({viewport: {width, height: width === 320 ? 680 : 780}, hasTouch: true, serviceWorkers: 'block', deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR'});
+async function phone(who, width, {profile, photos = true, push = null, ...device} = {}){
+  const ctx = await (push ? await pushBrowser() : browser).newContext({viewport: {width, height: width === 320 ? 680 : 780}, hasTouch: true, serviceWorkers: push ? 'allow' : 'block', deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR', ...device});
   const p = await ctx.newPage();
   Object.assign(p, {who, net: 'ok', errors: [], sent: [], w: width});
   p.setDefaultTimeout(8000);
@@ -107,11 +208,8 @@ async function phone(who, width, {profile, photos = true} = {}){
     const req = route.request(), url = new URL(req.url()), json = (status, body) => route.fulfill({status, headers: cors, contentType: 'application/json', body: JSON.stringify(body)});
     if(url.origin === ORIGIN){
       if(p.net === 'down' && req.method() === 'HEAD') return route.abort('internetdisconnected');
-      const f = path.join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname);
-      if(!f.startsWith(out + path.sep) || !fs.existsSync(f)) return route.abort();
-      if(f.endsWith('config.js')) return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8')
-        .replace('TEAM_EMAIL_HASHES = [', 'TEAM_EMAIL_HASHES = [' + hashes.map(h => `'${h}',`).join('')).replace('MAX_FLAGS = {', 'MAX_FLAGS = {REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: ' + photos + ', ').replace(/, REQUEST_PHOTOS_ENABLED: true\}/, '}')});
-      return route.fulfill({path: f});
+      const [body, contentType] = file(url.pathname, photos, !!push) || [];
+      return body ? route.fulfill({body, contentType}) : route.abort();
     }
     if(req.method() === 'OPTIONS') return route.fulfill({status: 200, headers: cors});
     const fn = /\/rest\/v1\/rpc\/(job_\w+)$/.exec(url.pathname)?.[1];
@@ -138,8 +236,11 @@ async function phone(who, width, {profile, photos = true} = {}){
     }
     if(url.pathname.endsWith('/auth/v1/user')){ const u = byToken((req.headers().authorization || '').replace('Bearer ', '')); return u ? json(200, session(u).user) : json(401, {}); }
     if(url.pathname.endsWith('/auth/v1/logout')) return route.fulfill({status: 204, headers: cors});
+    if(p.push && url.pathname.endsWith('/functions/v1/delete-account')){ db.call(byToken((req.headers().authorization || '').replace('Bearer ', '')).id, 'job_push_off', {p_endpoint: null}); return json(200, {ok: true}); }      // στη βάση: on delete cascade
+    if(p.push && url.pathname.endsWith('/functions/v1/job-push')) return p.net === 'down' ? route.abort('internetdisconnected') : route.fulfill(await pushFunction(req));
     return json(503, {});
   });
+  if(push) await pushDevice(ctx, p, push);
   await ctx.addInitScript(({ref, s, profile}) => {
     window.SpeechRecognition = class {
       start(){ setTimeout(() => this.onresult?.({results: [Object.assign([{transcript: 'Μία μπαταρία νιπτήρα εργασία 80 ευρώ'}], {isFinal: true})]}), 50); }
@@ -168,8 +269,8 @@ async function step(p, name){
 const wake = p => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));      // η σελίδα ξανάγινε ορατή
 const role = async (p, id) => { if(!await p.isVisible('#s-roles.on')){ await p.click('#roleChange'); } await p.click(id); if(await p.isVisible('#playBegin')) await p.click('#playBegin'); };
 const next = p => p.click('#s-wait [data-next]');
-async function form(p, {area = 'Παγκράτι', name = 'Μαρία Δοκιμαστική', tel = '6900000001', text = '<img src=x onerror=alert(1)> Στάζει'} = {}){
-  await p.click('[data-trade="Υδραυλικός"]'); await p.click('[data-v="Διαρροή"]'); await p.fill('#fd-text', text); await next(p);
+async function form(p, {area = 'Παγκράτι', name = 'Μαρία Δοκιμαστική', tel = '6900000001', text = '<img src=x onerror=alert(1)> Στάζει', trade = 'Υδραυλικός', job = 'Διαρροή'} = {}){
+  await p.click(`[data-trade="${trade}"]`); await p.click(`[data-v="${job}"]`); await p.fill('#fd-text', text); await next(p);
   await p.fill('#fd-area', area); await p.click('[data-v="Σπίτι"]'); await p.click('[data-v="Τις επόμενες μέρες"]'); await next(p); await next(p);
   await p.fill('#fd-name', name); await p.fill('#fd-phone', tel); await p.check('[data-ok]'); await next(p);
 }
@@ -708,7 +809,136 @@ async function back(w){
   console.log('back', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos, daily, back}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+/** Ειδοποιήσεις: ερώτηση στην αρχή, διακόπτης, ποιος λαμβάνει, και πού πάει το πάτημα. */
+async function push(w){
+  db.reset();
+  const T = USERS.tech.id, C = USERS.client.id, me = {name: 'Τεχνικός Ένα', trade: 'Ηλεκτρολόγος', phone: '6911111111'}, on = {push: {}}, title = 'Νέο αίτημα: Ηλεκτρολόγος';
+  const asks = p => p.waitForSelector('.play-ask[open]'), quiet = async (p, ms = 1300) => { await p.waitForTimeout(ms); assert.equal(await p.locator('.play-ask').count(), 0, 'ξαναρώτησε'); };
+  const text = (p, sel, re, timeout = 15000) => p.waitForFunction(([sel, src]) => new RegExp(src).test(document.querySelector(sel)?.innerText), [sel, re.source], {timeout}), press = async (p, sel) => { await p.waitForTimeout(450); await p.click(sel); };
+  const until = async (f, msg) => { for(let i = 0; !await f(); i++){ assert.ok(i < 100, msg); await new Promise(r => setTimeout(r, 100)); } };
+  const make = (area, trade = 'Ηλεκτρολόγος', job = 'Πέφτει το ρελέ') => { const id = randomUUID(); db.call(C, 'job_create', {p_id: id, p_request: {trade, jobs: [job], text: 'Μυστικό κείμενο', area, place: 'Σπίτι', floor: '', when: 'Σήμερα', hours: [], want: [], budget: 'Δεν ξέρω', offers: '1'}, p_name: 'Μαρία Δοκιμαστική', p_phone: '6900000001', p_contact: 'Τηλέφωνο'}); return id; };
+  const drop = id => db.call(C, 'job_close', {p_request: id});
+  // Το αίτημα μπήκε από άλλη συσκευή του πελάτη: το ίδιο που κάνει η εφαρμογή του μόλις καταχωρηθεί.
+  const send = id => c.evaluate(async ([url, id, t]) => (await fetch(url, {method: 'POST', headers: {Authorization: 'Bearer ' + t, 'Content-Type': 'application/json'}, body: JSON.stringify({request: id})})).status, [SUPABASE_URL + '/functions/v1/job-push', id, jwt(USERS.client)]);
+  const [c, t, o] = await Promise.all([phone('client', w, on), phone('tech', w, {...on, profile: me}), phone('other', w, {...on, profile: {...me, name: 'Τεχνικός Δύο', trade: 'Υδραυλικός'}})]);
+
+  // 1. Ρωτά στην αρχική, μία φορά, και το κινητό ρωτιέται μόνο μετά το «ναι».
+  await Promise.all([t, o].map(async p => {
+    await role(p, '#playTech'); await asks(p);
+    assert.match(await p.innerText('.play-ask'), p === t ? /Θέλεις ειδοποιήσεις για νέες δουλειές;[^]*Ηλεκτρολόγος/ : /Υδραυλικός/);
+    assert.equal(p.push.asks, 0, 'ρώτησε το κινητό πριν πατήσει');
+    if(p === t) await step(p, 'push-ask');
+    await press(p, '.play-ask [data-push=yes]');
+    await text(p, '.play-ask h2', /^Έτοιμο$/);
+    if(p === t) await step(p, 'push-ready');
+    await p.click('.play-ask [data-no]'); await p.waitForSelector('.play-ask', {state: 'detached'});
+    assert.equal(p.push.asks, 1);
+  }));
+  assert.deepEqual([db.devices(T), db.devices(USERS.other.id)], [[['Ηλεκτρολόγος']], [['Υδραυλικός']]]);
+  await t.waitForTimeout(250); assert.deepEqual(await (await worker(t)).evaluate(async () => (await self.registration.getNotifications()).map(n => n.title)), ['Οι ειδοποιήσεις είναι ανοιχτές']);
+  await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await quiet(t);
+
+  // 2. Ο πελάτης στέλνει αίτημα για ηλεκτρολόγο: χτυπάει μόνο ο ηλεκτρολόγος, μία φορά, χωρίς όνομα, τηλέφωνο ή το κείμενο.
+  await role(c, '#playFind'); await form(c, {trade: 'Ηλεκτρολόγος', job: 'Πέφτει το ρελέ', text: 'Μυστικό κείμενο'}); await next(c); await c.waitForSelector('.fd-track');
+  await until(() => t.push.got.length, 'δεν ήρθε ειδοποίηση');
+  assert.deepEqual(await shown(t), [[title, 'Πέφτει το ρελέ · Παγκράτι · Τις επόμενες μέρες']]);
+  await c.goto(PLAY); await c.waitForSelector('.screen.on'); await role(c, '#playFind'); await c.waitForSelector('.fd-track'); await c.waitForTimeout(500);      // ξανανοίγει: δεν χτυπάει δεύτερη φορά
+  assert.deepEqual([t.push.got.length, o.push.got.length, c.push.got.length], [1, 0, 0]);
+  assert.doesNotMatch(t.push.got[0], /Μαρία|69000|Μυστικό/);
+
+  // 3. Πάτημα ενώ γράφει προσφορά: ανοίγει το αίτημα χωρίς ξαναφόρτωμα, και το «Πίσω» τον γυρίζει σε ό,τι έγραφε.
+  await t.evaluate(() => { window.before = true; });
+  await t.click('#mic'); await text(t, '#transcript', /μπαταρία/);
+  assert.equal(await tap(t), null, 'άνοιξε δεύτερο παράθυρο');
+  await text(t, '#s-ads', /Πέφτει το ρελέ[^]*Πότε μπορείς;/);
+  assert.equal(await t.locator('.screen.on').getAttribute('id'), 's-ads');
+  assert.deepEqual(await shown(t), []);
+  await step(t, 'push-open');
+  // Γράφει απάντηση και πατά ειδοποίηση για άλλο αίτημα: ανοίγει εκείνο, και η μισή απάντηση τον περιμένει.
+  await t.fill('#pjWhen', 'Αύριο στις 6'); await t.fill('#pjNote', 'Έχω <i>υλικά</i>');
+  const second = make('Κυψέλη'); assert.equal(await send(second), 200); assert.equal((await shown(t)).length, 1, 'δεν ήρθε η δεύτερη');
+  await tap(t); await text(t, '#s-ads', /Κυψέλη[^]*Πότε μπορείς;/);
+  assert.equal(await t.inputValue('#pjWhen'), '');
+  await t.click('#navBack'); await t.waitForSelector('#s-listen.on');
+  assert.match(await t.innerText('#transcript'), /μπαταρία/); assert.equal(await t.evaluate(() => window.before), true, 'η σελίδα ξαναφόρτωσε');
+  const third = make('Βύρωνας'); await send(third); assert.equal((await shown(t)).length, 1, 'δεν ήρθε η τρίτη'); drop(third);
+  // Έκλεισε στο μεταξύ: το λέει, και η λίστα δουλεύει. Ό,τι ανοίγει από τη λίστα, γυρίζει πρώτα στη λίστα.
+  await tap(t); await text(t, '#s-ads', /Αυτό το αίτημα δεν είναι πια διαθέσιμο/); await step(t, 'push-gone');
+  await t.locator('#s-ads article', {hasText: 'Παγκράτι'}).locator('[data-open]').click();
+  assert.deepEqual([await t.inputValue('#pjWhen'), await t.inputValue('#pjNote')], ['Αύριο στις 6', 'Έχω <i>υλικά</i>'], 'χάθηκε η μισή απάντηση');
+  await t.click('#navBack'); await t.waitForSelector('#s-ads.on [data-open]'); assert.doesNotMatch(await t.innerText('#s-ads'), /δεν είναι πια διαθέσιμο/);
+  await step(t, 'push-list');
+  await t.click('#navBack'); await t.waitForSelector('#s-listen.on');
+  // Τον διάλεξε πελάτης, και η μισή προσφορά είναι ακόμα ανοιχτή: ρωτά πριν τη σβήσει.
+  db.call(C, 'job_pick', {p_request: second, p_reply: db.call(T, 'job_reply', {p_request: second, p_name: 'Τεχνικός Ένα', p_available: 'Τώρα', p_price: '', p_note: ''})});
+  let asked = 0, yes = false; t.on('dialog', d => { asked++; void (yes ? d.accept() : d.dismiss()); });
+  const more = make('Νέα Σμύρνη'); await send(more); assert.equal((await shown(t)).length, 1, 'δεν ήρθε η τέταρτη'); await tap(t); await text(t, '#s-ads', /Νέα Σμύρνη[^]*Πότε μπορείς;/); drop(more);
+  await t.evaluate(id => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {data: {job: id}})), second); await t.waitForSelector('#s-ads [data-quote]');
+  await t.click('#s-ads [data-quote]'); assert.deepEqual([asked, await t.isVisible('#s-ads.on')], [1, true]);
+  yes = true; await t.click('#s-ads [data-quote]'); await t.waitForSelector('#s-start.on'); assert.deepEqual([asked, await t.inputValue('#client')], [2, 'Μαρία Δοκιμαστική']);
+  t.removeAllListeners('dialog'); drop(second);
+
+  // 4. Κλειστή εφαρμογή: η ειδοποίηση έρχεται, το πάτημα ανοίγει κατευθείαν το αίτημα, και το ξαναφόρτωμα δεν τον ξαναπηγαίνει.
+  await t.goto('about:blank'); const closed = make('Καλλιθέα'); await send(closed); assert.equal((await shown(t)).length, 1, 'δεν ήρθε με κλειστή εφαρμογή');
+  const url = await tap(t); assert.equal(url, PLAY + '&job=' + closed);
+  await t.goto(url); await text(t, '#s-ads', /Καλλιθέα[^]*Πότε μπορείς;/); assert.equal(t.url(), PLAY);
+  await t.click('#navBack'); await t.waitForSelector('#s-ads.on [data-open]'); await t.click('#navBack'); await t.waitForSelector('#s-start.on');
+  await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await quiet(t); assert.ok(await t.isVisible('#s-start.on'));
+
+  // 5. Ο διακόπτης: ίδιος στον λογαριασμό και στις δουλειές. Κλειστός: δεν φεύγει τίποτα.
+  const flip = '#pushBox [role=switch]', state = (p, sel = flip) => p.getAttribute(sel, 'aria-checked');
+  await t.click('#acctBtn'); await t.waitForSelector(flip); assert.equal(await state(t), 'true'); await text(t, '#pushBox', /Ανοιχτές σε αυτή τη συσκευή\. Για: Ηλεκτρολόγος, όπως στα στοιχεία σου/);
+  await t.locator('#pushBox').scrollIntoViewIfNeeded(); await step(t, 'push-switch-on');
+  await t.click(flip); await text(t, '#pushBox', /Κλειστές/); assert.equal(await state(t), 'false'); await until(() => !db.devices(T).length, 'έμεινε στη βάση'); assert.equal(t.push.sub, null);
+  assert.equal(await t.evaluate(() => document.activeElement?.getAttribute('role')), 'switch', 'χάθηκε η εστίαση'); await step(t, 'push-switch-off');
+  drop(closed); const off = make('Γκύζη'), before = t.push.got.length; assert.equal(await send(off), 200); await t.waitForTimeout(300); assert.equal(t.push.got.length, before); drop(off);
+  await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await quiet(t); await t.click('#adsOpen'); await t.waitForSelector('#s-ads [role=switch]'); assert.equal(await state(t, '#s-ads [role=switch]'), 'false');
+  await text(t, '#s-ads .play-push', /Κλειστές/);
+  await t.click('#s-ads [role=switch]'); await until(() => db.devices(T).length, 'δεν άνοιξε από τις δουλειές'); await t.waitForFunction(() => document.querySelector('#s-ads .play-push [role=status]').textContent === ''); assert.deepEqual(db.devices(T), [['Ηλεκτρολόγος']]); assert.equal(await state(t, '#s-ads [role=switch]'), 'true'); await step(t, 'push-list-on');
+
+  // 6. Αποσύνδεση: η συσκευή δεν λαμβάνει. Πάτημα σε παλιά ειδοποίηση: πρώτα σύνδεση, μετά το αίτημα, και οι ειδοποιήσεις ξανά ανοιχτές χωρίς ερώτηση.
+  await t.click('#acctBtn'); await t.click('#acctSignOut'); await t.waitForSelector('#s-roles.on, #s-login.on');
+  await until(() => !db.devices(T).length && !t.push.sub, 'λαμβάνει μετά την αποσύνδεση');
+  const late = make('Πετράλωνα'); await send(late); await t.waitForTimeout(300); assert.equal(t.push.got.length, before);
+  await t.goto(PLAY + '&job=' + late); await t.waitForSelector('#s-roles.on'); await role(t, '#playTech'); await login(t, 'tech');
+  await text(t, '#s-ads', /Πετράλωνα[^]*Πότε μπορείς;/); await until(() => db.devices(T).length, 'δεν ξανάνοιξαν'); await t.click('#navBack'); await t.click('#navBack'); await t.waitForSelector('#s-start.on'); await quiet(t); drop(late);
+
+  // 7. «Όχι» στο κινητό. «Πίσω» του κινητού στην ερώτηση: άλλη μία φορά και τέλος. Άγνωστη ειδικότητα: διαλέγει. iPhone: τα βήματα.
+  await Promise.all([
+    (async () => {
+      const p = await phone('tech', w, {push: {answer: 'denied'}, profile: me}); await role(p, '#playTech'); await asks(p); await press(p, '.play-ask [data-push=yes]'); await text(p, '.play-ask h2', /Δεν δόθηκε άδεια/); await step(p, 'push-blocked');
+      await p.click('.play-ask [data-no]'); await p.click('#acctBtn'); await text(p, '#pushBox', /είναι κλειστές στη συσκευή/); assert.equal(await p.locator(flip).count(), 0); assert.deepEqual(p.errors, []); await p.context().close();
+    })(),
+    (async () => {
+      const p = await phone('tech', w, {...on, profile: me}); await role(p, '#playTech');
+      for(const n of [1, 2]){ await asks(p); await p.waitForTimeout(300); await p.goBack(); await p.waitForTimeout(300); assert.equal(await p.locator('.play-ask').count(), 0); assert.ok(await p.isVisible('#s-start.on'), 'το «πίσω» έκανε και κάτι άλλο'); if(n === 1){ await p.goto(PLAY); await p.waitForSelector('#s-start.on'); } }
+      await p.goto(PLAY); await p.waitForSelector('#s-start.on'); await quiet(p); assert.equal(p.push.asks, 0); assert.deepEqual(p.errors, []); await p.context().close();
+    })(),
+    (async () => {
+      const p = await phone('tech', w, {...on, profile: {...me, trade: 'Μερεμέτια'}}); await role(p, '#playTech'); await asks(p); await step(p, 'push-pick'); await press(p, '.play-ask [data-push=yes]'); await text(p, '.play-ask [role=alert]', /Διάλεξε πρώτα/); assert.equal(p.push.asks, 0);
+      await p.goBack(); await p.waitForSelector('.play-ask', {state: 'detached'}); await p.goto(PLAY); await asks(p); await p.waitForTimeout(450);      // «ναι» χωρίς ειδικότητα δεν είναι απάντηση: ξαναρωτά
+      await p.click('.play-ask [data-for="Πλακάς"]'); await p.click('.play-ask [data-for="Βαψίματα"]'); assert.equal(await p.getAttribute('.play-ask [data-for="Πλακάς"]', 'aria-pressed'), 'true'); await p.click('.play-ask [data-push=yes]'); await text(p, '.play-ask h2', /^Έτοιμο$/);
+      assert.ok(db.devices(T).some(x => [...x].sort().join() === 'Βαψίματα,Πλακάς')); assert.deepEqual(p.errors, []); await p.context().close();
+    })(),
+    (async () => {
+      const p = await phone('tech', w, {push: {none: true}, profile: me, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1'}); await role(p, '#playTech'); await asks(p); assert.match(await p.innerText('.play-ask'), /οθόνη Αφετηρίας/); await step(p, 'push-iphone');
+      assert.match(await p.getAttribute('link[rel=manifest]', 'href'), /manifest-play/); await press(p, '.play-ask [data-no]'); await p.click('#acctBtn'); await text(p, '#pushBox', /Στο iPhone[^]*Κοινοποίηση/); assert.equal(await p.locator(flip).count(), 0); assert.deepEqual(p.errors, []); await p.context().close();
+    })()
+  ]);
+
+  // 8. «Από όλες τις συσκευές»: και οι δύο παύουν. Διαγραφή λογαριασμού: δεν μένει τίποτα στη συσκευή.
+  const O = USERS.other.id, o2 = await phone('other', w, {...on, profile: {...me, trade: 'Υδραυλικός'}}), kept = p => p.evaluate(() => Object.keys(JSON.parse(localStorage['ergolav.push'] || '{}')).length);
+  await role(o2, '#playTech'); await asks(o2); await press(o2, '.play-ask [data-push=yes]'); await text(o2, '.play-ask h2', /^Έτοιμο$/); assert.equal(db.devices(O).length, 2);
+  await o.goto(PLAY); await o.waitForSelector('#s-start.on'); await o.click('#acctBtn'); await o.click('#acctSignOutAll'); await o.waitForSelector('#s-roles.on, #s-login.on'); await until(() => !db.devices(O).length && !o.push.sub, 'λαμβάνει μετά την αποσύνδεση από παντού');
+  await o.goto(PLAY); await o.waitForSelector('#s-roles.on'); await role(o, '#playTech'); await login(o, 'other'); await until(() => db.devices(O).length === 1, 'δεν ξανάνοιξαν'); assert.equal(await kept(o), 1);
+  await o.click('#acctBtn'); await o.click('#acctDelete'); await o.fill('#acctDelPw', 'fixture'); await o.click('#acctDelYes'); await o.waitForSelector('#s-roles.on, #s-login.on');
+  await until(async () => !db.devices(O).length && !o.push.sub && !await kept(o), 'έμεινε κάτι μετά τη διαγραφή');
+  await o2.context().close();
+  for(const p of [c, t, o]){ assert.deepEqual(p.errors.filter(e => !/localStorage.*denied/.test(e)), []); await p.context().close(); }      // το «denied» είναι της κενής σελίδας
+  console.log('push', w, 'OK');
+}
+
+const parts = {journey, accounts, edges, photos, daily, back, push}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
-} finally { await browser.close(); }
+} finally { await browser.close(); await (await pushing)?.close(); server.close(); }

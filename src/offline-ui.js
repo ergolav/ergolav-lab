@@ -17,13 +17,11 @@ export const READY_MS = 8000;
 const flag = (win, k) => { try { return !!win.localStorage.getItem(k); } catch { return false; } };
 const setFlag = (win, k) => { try { win.localStorage.setItem(k, String(Date.now())); } catch {} };
 
+export const isIos = (win = globalThis) => /iPhone|iPad|iPod/.test(win.navigator?.userAgent || '') || (win.navigator?.platform === 'MacIntel' && win.navigator.maxTouchPoints > 1);
+/** Από το εικονίδιο στην αρχική οθόνη, όχι από τον browser. */
+export const standalone = (win = globalThis) => win.navigator?.standalone === true || !!win.matchMedia?.('(display-mode: standalone)')?.matches;
 /** iPhone/iPad στο Safari, ΟΧΙ από την αρχική οθόνη. */
-export function iosBrowser(win = globalThis){
-  const n = win.navigator || {};
-  const ios = /iPhone|iPad|iPod/.test(n.userAgent || '') || (n.platform === 'MacIntel' && n.maxTouchPoints > 1);
-  const standalone = n.standalone === true || !!win.matchMedia?.('(display-mode: standalone)')?.matches;
-  return ios && !standalone;
-}
+export const iosBrowser = (win = globalThis) => isIos(win) && !standalone(win);
 
 export function mountOfflineUi({win = globalThis, doc = win.document} = {}){
   const $ = id => doc.getElementById(id);

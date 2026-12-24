@@ -29,7 +29,8 @@ test('MAX_FLAGS: μόνο υπαρκτοί διακόπτες, ποτέ όσοι
   // Αιτήματα ανάμεσα σε συσκευές: ανοιχτά για την ομάδα ΜΟΝΟ αφού η migration τους έχει ✓ και στο prod (docs/migrations.md).
   if(CONFIG.MAX_FLAGS.REQUESTS_ENABLED) assert.match(read('docs/migrations.md'), /^\| \d+ \| `20261223000000_job_requests` \|.*\| ✓ \| ✓ \|/m);
   if(CONFIG.MAX_FLAGS.REQUEST_PHOTOS_ENABLED) assert.match(read('docs/migrations.md'), /^\| \d+ \| `20261224000000_job_photos` \|.*\| ✓ \| ✓ \|/m);
-  assert.deepEqual([CONFIG.REQUESTS_ENABLED, CONFIG.REQUEST_PHOTOS_ENABLED], [false, false], 'όχι ακόμα σε όλους');
+  if(CONFIG.MAX_FLAGS.REQUEST_PUSH_ENABLED) assert.match(read('docs/migrations.md'), /^\| \d+ \| `20261225000000_job_push` \|.*\| ✓ \| ✓ \|/m);
+  assert.deepEqual([CONFIG.REQUESTS_ENABLED, CONFIG.REQUEST_PHOTOS_ENABLED, CONFIG.REQUEST_PUSH_ENABLED], [false, false, false], 'όχι ακόμα σε όλους');
   // Καρτέλα πελάτη/υπογραφή στο /max/ ΜΟΝΟ όσο ο συγχρονισμός είναι κλειστός (αλλιώς θα ζητούσαν στήλες/πίνακες στη βάση).
   if(CONFIG.MAX_FLAGS.CLIENTS_ENABLED || CONFIG.MAX_FLAGS.SIGNATURE_ENABLED || CONFIG.MAX_FLAGS.MAP_ENABLED) assert.equal(CONFIG.QUOTES_SYNC_ENABLED, false);
   // Ο χάρτης θέλει την καρτέλα πελάτη (οι τοποθεσίες ανήκουν σε πελάτη).
@@ -80,6 +81,12 @@ test('build: /app/ όπως το repo, /max/ μόνο με INTERNAL_BUILD = true
     }
     assert.equal(JSON.parse(max('manifest.webmanifest')).name, 'ergolav max');
     assert.equal(JSON.parse(app('manifest.webmanifest')).name, 'ergolav');
+    // Το εικονίδιο της προεπισκόπησης ανοίγει τις δουλειές: στο iPhone οι ειδοποιήσεις έρχονται μόνο από εκεί (docs/push.md).
+    const {name, short_name, id, start_url, ...same} = JSON.parse(max('manifest-play.webmanifest')), plain = JSON.parse(max('manifest.webmanifest'));
+    assert.deepEqual([id, start_url, {...plain, ...same}], ['./?preview=play', './?preview=play', plain]);
+    assert.notEqual(name, plain.name, 'ξεχωρίζει από το εικονίδιο του απλού Max');
+    assert.equal(short_name, name);
+    assert.throws(() => app('manifest-play.webmanifest'), {code: 'ENOENT'});
     const v = js => js.match(/^const VERSION = '([^']+)';$/m)?.[1];
     if(v(app('sw.js'))) assert.match(v(max('sw.js')), new RegExp(`^${v(app('sw.js'))}-max[0-9a-f]{6}$`));
     else assert.equal(max('sw.js'), app('sw.js'), 'διακόπτης ανάγκης: ίδιο sw.js και στα δύο');

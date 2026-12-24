@@ -164,7 +164,7 @@ try {
   const ctx1 = await b.newContext({serviceWorkers: 'block', viewport: {width: 390, height: 844}});
   const p1 = await page({ctx: ctx1});
   await seed(p1, {...APP, 'ergolav.profile': JSON.stringify({name: 'Παλιά Συσκευή ΟΕ', trade: 'Ηλεκτρολόγος'})});
-  await p1.goto(BASE); await p1.waitForSelector('#s-login.on');
+  await p1.goto(BASE + 'legal/privacy.html'); await p1.goto(BASE); await p1.waitForSelector('#s-login.on');
   ok('χωρίς συνεδρία: ανοίγει ΠΡΩΤΑ η οθόνη σύνδεσης (μόνο αυτή)', await onScreens(p1) === 's-login');
   ok('κεφαλίδα: χωρίς κουμπί λογαριασμού, χωρίς «‹ Πίσω», χωρίς τα στοιχεία της επιχείρησης', !(await visible(p1, '#acctBtn')) && !(await visible(p1, '#navBack')) &&
     await text(p1, '#brandName') === 'ergolav' && !(await visible(p1, '#brandLogo')));
@@ -178,7 +178,7 @@ try {
     ['μικρόφωνο', () => p1.evaluate(() => document.getElementById('mic').click())],
     ['αλλαγή # στη διεύθυνση', () => p1.evaluate(() => { location.hash = '#s-start'; window.dispatchEvent(new HashChangeEvent('hashchange')); })],
     ['«‹ Πίσω» (κρυφό)', () => p1.evaluate(() => document.getElementById('navBack').click())],
-    ['πίσω στο ιστορικό του browser', () => p1.goBack().catch(() => {})],
+    ['πίσω στο ιστορικό του browser (βγαίνει από την εφαρμογή) και ξανά μπροστά', async () => { await p1.goBack(); if(await onScreens(p1)) return; await p1.goForward(); await p1.waitForSelector('#s-login.on'); }],
   ]){
     await act(); await p1.waitForTimeout(250);
     ok(`χωρίς σύνδεση, ${what}: καμία άλλη οθόνη`, await onScreens(p1) === 's-login' && !(await visible(p1, '#cta')), await onScreens(p1));

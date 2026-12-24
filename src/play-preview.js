@@ -1,6 +1,6 @@
 // Προεπισκόπηση της δημόσιας έκδοσης (/max/?preview=play), μόνο για την ομάδα. Στηρίζεται στην προβολή του pilot και
-// αλλάζει μόνο κείμενα, σειρά και εμφάνιση. Καμία κλήση στο δίκτυο και καμία νέα αποθήκευση, εκτός από το «το είδα»
-// του καλωσορίσματος στην καρτέλα (sessionStorage).
+// αλλάζει μόνο κείμενα, σειρά και εμφάνιση. Καμία νέα αποθήκευση, εκτός από το «το είδα» του καλωσορίσματος στην καρτέλα
+// (sessionStorage). Από το δίκτυο μόνο οι δικές μας σελίδες Όρων και Απορρήτου, όταν πατηθούν.
 import { mountFind } from './play-find.js';
 import { mountJobsNear } from './play-jobs.js';
 import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, sameQuote, leaveForGoogle, leftForGoogle, dropUnclaimed, readDraft, ago } from './play-request.js';
@@ -59,6 +59,12 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
     <p class="play-free">Δωρεάν όσο είμαστε σε δοκιμή. Αργότερα θα έχει συνδρομή.</p>`);
   welcome.querySelector('#playBegin').onclick = () => { remember(); begin(); };
 
+  // Όροι και Απόρρητο ανοίγουν πάνω από τη σύνδεση: όποιος έφευγε από τη σελίδα για να τα διαβάσει έχανε το αίτημά του.
+  $('s-login').addEventListener('click', e => {
+    const a = e.target.closest('a[href^="legal/"]');
+    if(a){ e.preventDefault(); void readLegal(a); }
+  });
+
   const wait = screen('s-wait', '');
   // Μετά τη σύνδεση με Google γυρίζει εδώ, με το αίτημα συμπληρωμένο.
   if(live) $('lgGoogle').addEventListener('click', () => leaveForGoogle(), true);
@@ -81,6 +87,33 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
     /** «Πίσω» στις οθόνες της προεπισκόπησης. */
     back(id){ if(id !== 's-wait' || !find.back()) choose(); }
   };
+}
+
+/** Το κείμενο της σελίδας (legal/) σε παράθυρο. Αν δεν φορτώσει, ανοίγει η ίδια η σελίδα. */
+async function readLegal(from){
+  const box = document.createElement('dialog');
+  box.className = 'pj-view play-legal';
+  box.innerHTML = '<div tabindex="-1"></div><button type="button" class="primary">Κλείσιμο</button>';
+  const text = box.firstChild;
+  const load = async href => {
+    try {
+      const r = await fetch(href), main = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('main');
+      if(!r.ok) throw 0;
+      main.querySelector('.back')?.remove();
+      box.setAttribute('aria-label', main.querySelector('h1').textContent);
+      text.replaceChildren(...main.childNodes); text.scrollTop = 0;
+      return true;
+    } catch { location.href = href; }
+  };
+  box.onclick = e => {
+    const a = e.target.closest('a[href$=".html"]');
+    if(a){ e.preventDefault(); void load('legal/' + a.getAttribute('href')); }
+    else if(e.target === box || e.target.closest('button')) box.close();
+  };
+  box.onclose = () => { box.remove(); from.focus({preventScroll: true}); };
+  if(!await load(from.getAttribute('href')) || document.querySelector('.play-legal')) return;
+  $('app').append(box);
+  box.showModal(); text.focus({preventScroll: true});
 }
 
 /** Η αρχική του τεχνικού. */

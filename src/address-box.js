@@ -2,7 +2,8 @@
 // καρτέλα πελάτη. Οι προτάσεις βοηθούν, δεν μπλοκάρουν ποτέ: χωρίς υπηρεσία, χωρίς σήμα ή χωρίς αποτελέσματα απλώς δεν φαίνονται,
 // και το κείμενο μένει όπως γράφτηκε. Στην αναζήτηση φεύγει ΜΟΝΟ το κείμενο της διεύθυνσης (src/geocode.js).
 import { typeahead, CREDIT_HTML } from './geocode.js';
-import { houseNumber, knownArea } from './places.js';
+import { houseNumber, knownArea, areaOf } from './places.js';
+export { areaOf };
 import { esc } from './html.js';
 
 const PAUSE = 10 * 60e3;
@@ -29,8 +30,8 @@ export function pickStatus(r, typed = ''){
 export function fromPick(r, typed = ''){
   const geo_status = pickStatus(r, typed), text = splitAddress(typed).address_text, low = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   // Έγραφε την ίδια την περιοχή («Χαλάν»): δεν είναι οδός.
-  const own = r.area && low(r.area).startsWith(low(text)) ? '' : text;
-  return {address_text: streetOf(r, typed) || own, area: r.area || '', postal_code: r.postal_code || '',
+  const own = [r.area, areaOf(r)].some(x => x && low(x).startsWith(low(text))) ? '' : text;
+  return {address_text: streetOf(r, typed) || own, area: areaOf(r), postal_code: r.postal_code || '',
     ...(geo_status === 'none' ? {geo_status, lat: null, lng: null} : {geo_status, lat: r.lat, lng: r.lng})};
 }
 /** Κείμενο που έγραψε, χωρίς πρόταση: «Ολύμπου 15, Κυψέλη» → οδός και περιοχή χωριστά, αν η περιοχή είναι γνωστή. */
@@ -53,7 +54,7 @@ export function mountAddressBox({input, box, geocoder, bias, query = () => input
       if(list.length) markSearch(null);
       if(document.activeElement !== input && !box.contains(document.activeElement)) return hide();
       const typed = input.value;
-      box.innerHTML = list.map((r, i) => `<button type="button" class="sug" role="option" data-r="${i}"><b>${esc(streetOf(r, typed) || r.area || r.label)}</b><small>${esc([r.street ? r.area : '', r.postal_code].filter(Boolean).join(', '))}${pickStatus({...r, approx}, typed) === 'confirmed' ? '' : ' · περίπου'}</small></button>`).join('') + (list.length ? CREDIT_HTML : '');
+      box.innerHTML = list.map((r, i) => `<button type="button" class="sug" role="option" data-r="${i}"><b>${esc(streetOf(r, typed) || r.area || r.label)}</b><small>${esc([r.street ? r.area : '', r.city && r.city !== r.area ? r.city : '', r.postal_code].filter(Boolean).join(', '))}${pickStatus({...r, approx}, typed) === 'confirmed' ? '' : ' · περίπου'}</small></button>`).join('') + (list.length ? CREDIT_HTML : '');
       box.hidden = !list.length;
       box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
         const r = {...list[+b.dataset.r], approx};

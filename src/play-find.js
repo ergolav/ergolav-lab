@@ -79,8 +79,8 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   let d = blank(), step = 0, photos = [], done = !live && !!readRequest();
   // live: ποιο αίτημα δείχνει, τι στέλνεται τώρα, μήνυμα, «σίγουρα;», το id της τωρινής φόρμας και όσα δοκιμάστηκαν χωρίς απάντηση.
   let sel = null, busy = '', note = '', sure = '', id = null, sentAs = '', tried = [];
-  // edit: πάτησε «Άλλαξε» στη σύνοψη, άρα γυρίζει εκεί. again: η αποστολή απέτυχε, άρα «Δοκίμασε ξανά».
-  let edit = false, again = false;
+  // edit: πάτησε «Άλλαξε» στη σύνοψη, άρα γυρίζει εκεί. again: η αποστολή απέτυχε, άρα «Δοκίμασε ξανά». resent: ποιο αίτημα που έληξε ξαναστέλνει.
+  let edit = false, again = false, resent = '', taps = 0;
   // Με REQUEST_PHOTOS_ENABLED οι φωτογραφίες φεύγουν: photos = έτοιμες εικόνες (base64), up = όσες ανεβαίνουν τώρα.
   const ph = !!live?.photos;
   const refused = new Set();      // αιτήματα με φωτογραφία που δεν δέχτηκε η βάση
@@ -141,9 +141,11 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   }
 
   // ── Με τη βάση ──
-  const isOpen = r => r.status === 'open' && !r.expired, waits = r => (r.quote && r.status !== 'won') || (isOpen(r) && r.replies.length > 0);
-  // Χωρίς επιλογή, πρώτα όποιο περιμένει τον πελάτη: προσφορά για αποδοχή, μετά απαντήσεις, μετά το πιο νέο.
-  const cur = () => { const all = live.mine(); return all.find(r => r.id === sel) || all.find(r => r.quote && r.status !== 'won') || all.find(waits) || all[0]; };
+  const isOpen = r => r.status === 'open' && !r.expired, full = () => live.mine().filter(isOpen).length >= MAX_OPEN;
+  /** Πόσο περιμένει τον πελάτη: 2 προσφορά για αποδοχή, 1 απαντήσεις, 0 τίποτα. */
+  const need = r => r.quote && r.status !== 'won' ? 2 : isOpen(r) && r.replies.length ? 1 : 0;
+  // Χωρίς επιλογή, πρώτα όποιο τον περιμένει περισσότερο, μετά το πιο νέο.
+  const cur = () => { const all = live.mine(); return all.find(r => r.id === sel) || all.reduce((a, r) => a && need(a) >= need(r) ? a : r, undefined); };
   // Ποιο ποσό έχει ήδη δει, ανά προσφορά: στην καρτέλα, ώστε να το θυμάται και μετά από ξαναφόρτωμα. Μόνο κωδικοί και ποσά.
   const SEEN = 'ergolav.play.quotes';
   const seenAll = () => { try { return JSON.parse(sessionStorage.getItem(SEEN)) || {}; } catch { return {}; } };
@@ -159,6 +161,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     if(!live.member()) return `<h1 tabindex="-1">Το αίτημά σου</h1><div class="card"><b>Σύντομα κοντά σου</b><p>${jobError({message: 'job_not_member'})}</p></div>`;
     if(!r) return `<h1 tabindex="-1">Το αίτημά σου</h1><div class="card"><b>Δεν έχεις ανοιχτό αίτημα</b></div><button type="button" class="linkbtn fd-new" data-new>Νέο αίτημα</button>`;
     sel = r.id;                                   // ό,τι φαίνεται είναι αυτό που αλλάζουν τα κουμπιά
+    if(note === JOB_MSG.job_limit_open && !full()) note = '';      // έκλεισε κάποιο, ίσως από άλλο κινητό
     const q = r.quote, won = r.status === 'won', chosen = r.replies.find(y => y.id === r.picked), dead = r.status === 'open' && r.expired;
     const at = won ? 4 : q ? 3 : chosen ? 2 : r.replies.length ? 1 : 0;
     // Η προσφορά άλλαξε ενώ την κοιτά: το λέμε, και το κουμπί περιμένει 2″ ώστε να μην πατηθεί για το παλιό ποσό.
@@ -177,7 +180,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       ${q ? quoteCard(q, won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός το βλέπει στις προσφορές του.</strong>' : changed + b('primary', `data-yes="${+q.version}" ${hold ? 'disabled' : ''}`, busy === 'yes' ? 'Περίμενε…' : 'Αποδέχομαι την προσφορά')) : ''}
       ${person(r, chosen.name, chosen.when, chosen.price, chosen.note, q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>')}`;
     const pickOne = live.mine().length > 1 ? `<div class="fd-chips pj-filter" role="group" aria-label="Τα αιτήματά σου">${live.mine().map(x =>
-      `<button type="button" class="fd-chip" data-sel="${esc(x.id)}" aria-pressed="${x === r}">${esc([x.jobs[0] || x.trade, x.area].join(', '))}${x.quote && x.status !== 'won' ? ' · προσφορά' : isOpen(x) && x.replies.length ? ` (${x.replies.length})` : ''}</button>`).join('')}</div>` : '';
+      `<button type="button" class="fd-chip" data-sel="${esc(x.id)}" aria-pressed="${x === r}">${esc([x.jobs[0] || x.trade, x.area].join(', '))}${['', ` (${x.replies.length})`, ' · προσφορά'][need(x)]}</button>`).join('')}</div>` : '';
     return `<h1 tabindex="-1">Το αίτημά σου</h1>${pickOne}<p class="lede">${esc([r.jobs[0] || r.trade, r.area, r.when].join(' · '))}</p>${track(at)}${old}${ph ? uploadLine(r) + photoStrip(live, r) : ''}
       ${note ? `<div class="fd-next"><p role="alert">${esc(note)}</p></div>` : ''}${body}
       ${sure === r.id ? `<div class="card"><b>Να κλείσει το αίτημα;</b><p>Δεν θα δέχεται πια απαντήσεις. ${ph && r.photos?.length ? 'Το τηλέφωνό σου και οι φωτογραφίες σβήνονται.' : 'Το τηλέφωνό σου σβήνεται.'}</p>${b('primary', 'data-end', busy === 'close' ? 'Περίμενε…' : 'Ναι, κλείσ’ το')}<button type="button" class="ghost wide" data-keep>Όχι, κράτα το</button></div>` : ''}
@@ -252,12 +255,12 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     const shots = ph ? photos : [];
     reset(); sel = mine; done = true; startUpload(mine, shots); render();
   }
-  const reset = () => { drop(); dropDraft(); d = blank(); step = 0; id = null; sentAs = ''; tried = []; note = ''; sure = ''; edit = again = false; };
+  const reset = () => { drop(); dropDraft(); d = blank(); step = 0; id = null; sentAs = ''; tried = []; note = ''; sure = resent = ''; edit = again = false; };
   /** Έληξε: η ίδια φόρμα, συμπληρωμένη. Λείπει μόνο η συγκατάθεση, που δίνεται κάθε φορά, και οι φωτογραφίες. Μόλις φύγει το νέο, το παλιό κλείνει (tried). */
   function sendAgain(r){
     reset();
     d = {...blank(), ...Object.fromEntries(Object.entries(publicPart(r)).filter(([, v]) => v)), ...(r.contact && {name: r.contact.name || '', phone: r.contact.phone || '', contact: r.contact.contact || 'Τηλέφωνο'})};
-    tried = [r.id]; done = false; sel = null; edit = true;
+    tried = [r.id]; resent = r.id; done = false; sel = null;
     go(4);
     if(ph && r.photos?.length) alertBox().textContent = 'Οι φωτογραφίες δεν μεταφέρονται. Τις προσθέτεις από τη σύνοψη, στο «Δουλειά».';
   }
@@ -296,6 +299,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     if(!b) return;
     const s = b.dataset;
     if(busy) return;
+    taps++;
     if(live && done) return void (tapPhoto(live, b) || liveClick(s));
     if(s.trade){ if(d.trade !== s.trade){ d.trade = s.trade; d.jobs = []; return go(1); } return edit ? advance() : go(1); }
     if(s.key){
@@ -362,18 +366,18 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     if('end' in s){ const r = sure; if(!r || r !== sel) return; return doing('close', () => live.close(r)).then(ok => { if(ok){ sure = ''; sel = null; done = live.mine().length > 0; render(); } }); }
     if('new' in s || 'again' in s) return void start('again' in s);
   }
-  /** Νέο αίτημα, ή ξανά αυτό που έληξε. Το όριο το λέμε εδώ, όχι αφού γράψει όλο το αίτημα· και αν φαίνεται γεμάτο, ρωτάμε πρώτα
-   *  τη βάση, γιατί μπορεί να έκλεισε κάποιο από άλλο κινητό. */
+  /** Νέο αίτημα, ή ξανά αυτό που έληξε. Το όριο το λέμε εδώ και αμέσως, όχι αφού γράψει όλο το αίτημα. Μπορεί όμως να έκλεισε κάποιο
+   *  από άλλο κινητό: ρωτάμε ξανά τη βάση, και αν χωράει συνεχίζει μόνο του, εκτός αν άργησε ή πάτησε στο μεταξύ κάτι άλλο. */
   async function start(again){
-    const full = () => live.mine().filter(isOpen).length >= MAX_OPEN, me = live.user();
+    const r = again ? cur() : null, me = live.user(), my = taps, until = Date.now() + 2000;
     if(full()){
-      busy = 'new';
+      note = JOB_MSG.job_limit_open; render(false);
+      root.querySelector('[role=alert]').scrollIntoView({block: 'nearest'});
       await live.refresh();
-      if(me !== live.user()) return;
-      busy = '';
-      if(full()){ note = JOB_MSG.job_limit_open; render(false); return root.querySelector('[role=alert]').scrollIntoView({block: 'nearest'}); }
+      if(my !== taps || me !== live.user() || !done || busy || full() || Date.now() > until || !root.classList.contains('on')) return;
+      if(r && !live.mine().some(x => x.id === r.id)) return;      // έκλεισε κι αυτό: δεν πιάνουμε άλλο στη θέση του
     }
-    if(again) return sendAgain(cur());
+    if(r) return sendAgain(r);
     reset(); done = false; go(0);
   }
   root.addEventListener('input', e => {
@@ -406,9 +410,13 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   });
   return {
     open(){
+      taps++;
       if(!live) done = !!readRequest();
       // Μισογραμμένη φόρμα: μένει όπως ήταν. Αλλιώς τα αιτήματά του, αν έχει.
       else if(!step && !d.trade){
+        // Άλλο αίτημα τον περιμένει περισσότερο από αυτό που είδε τελευταίο: ανοίγει εκείνο, όπως λέει και η επιλογή ρόλου.
+        const all = live.mine(), last = all.find(r => r.id === sel);
+        if(last && all.some(r => need(r) > need(last))) sel = null;
         // Ξέρουμε ήδη ότι δεν έχει κανένα: κατευθείαν η φόρμα, χωρίς να περάσει από το «Δεν έχεις ανοιχτό αίτημα».
         const has = () => !!live.user() && !(live.loaded() && live.member() && !live.mine().length), was = done = has();
         if(live.user()) live.refresh().then(() => { if(done !== was || has() === was || busy || step || d.trade) return; done = has(); if(root.classList.contains('on')) render(); });
@@ -421,14 +429,15 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     /** Τι περιμένει τον πελάτη, για την επιλογή ρόλου. '' αν τίποτα. */
     news(){
       if(!live?.user()) return '';
-      const all = live.mine(), q = all.find(r => r.quote && r.status !== 'won'), n = all.filter(isOpen).reduce((sum, r) => sum + r.replies.length, 0);
-      return q ? `Έχεις προσφορά ${eur(q.quote.total)}: δες την` : n ? `${n === 1 ? '1 απάντηση' : n + ' απαντήσεις'} στο αίτημά σου` : '';
+      const all = live.mine(), q = all.find(r => need(r) === 2), some = all.filter(r => need(r) === 1), n = some.reduce((sum, r) => sum + r.replies.length, 0);
+      return q ? `Έχεις προσφορά ${eur(q.quote.total)}: δες την` : n ? `${n === 1 ? '1 απάντηση' : n + ' απαντήσεις'} ${some.length === 1 ? 'στο αίτημά' : 'στα αιτήματά'} σου` : '';
     },
     /** «Πίσω»: ένα βήμα πίσω. false στο πρώτο βήμα ή αφού ολοκληρωθεί: γυρίζει στην επιλογή ρόλου. */
     back(){
       if(busy) return true;
       if(!done && edit && step !== 5){ go(5); return true; }
-      if(live && !done && !step && live.mine().length){ reset(); done = true; render(); return true; }
+      // Από την αρχή της φόρμας, ή από εκεί όπου ανοίγει το «Στείλ’ το ξανά»: πίσω στα αιτήματά του.
+      if(live && !done && live.mine().length && (!step || (resent && step === 4))){ sel = resent || sel; reset(); done = true; render(); return true; }
       if(done || !step) return false; go(step - 1); return true;
     }
   };

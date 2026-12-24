@@ -19,7 +19,7 @@ export const SAMPLES = [
 const plain = s => String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ς/g, 'σ');
 // Πώς αλλιώς γράφει ένας τεχνικός την ειδικότητά του. Αρχές λέξεων, χωρίς τόνους.
 const ALSO = {'Κλιματισμός': ['ψυκτικ'], 'Βαψίματα': ['βαφε', 'βαφη', 'ελαιοχρωμ', 'μπογι'], 'Πλακάς': ['πλακακ', 'πλακαδ', 'πλακατζ', 'πλακιδ'], 'Ξυλουργός': ['μαραγκ', 'επιπλοπ'],
-  'Κουφώματα': ['αλουμιν', 'τζαμ'], 'Μονώσεις': ['μονωτ', 'στεγανοπ'], 'Κλειδαράς': ['κλειθρ']};
+  'Κουφώματα': ['αλουμιν', 'τζαμ'], 'Μονώσεις': ['μονωσ', 'μονωτ', 'στεγανοπ'], 'Κλειδαράς': ['κλειθρ']};
 /** Η ειδικότητα του προφίλ είναι ελεύθερο κείμενο, και συχνά περισσότερες από μία: «Υδραυλικός - Ηλεκτρολόγος», «Ψυκτικός». */
 export function tradesOf(text){
   const all = plain(text), words = all.split(/[^\p{L}]+/u);
@@ -51,7 +51,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
   const quoteOf = id => live ? one(id)?.quote : id === 'own' ? readRequest()?.quote : null;
   // Πρώτα ό,τι περιμένει τον τεχνικό (τον διάλεξαν, ή μόλις αποδέχτηκαν), τελευταίες όσες έκλεισαν. Οι υπόλοιπες με τη σειρά τους.
   const rank = a => !live || !picked(a.id) ? 1 : !a.quote || news.has(a.id) ? 0 : a.quote.status === 'won' ? 2 : 1;
-  const accepted = () => live ? live.near().filter(a => a.rel === 'picked' && a.quote?.status === 'won' && !told(a.id) && Date.now() - Date.parse(a.at) < 14 * 864e5) : [];
+  const accepted = () => live ? live.near().filter(a => a.rel === 'picked' && a.quote?.status === 'won' && !told(a.id) && Date.now() - Date.parse(a.pickedAt || a.at) < 14 * 864e5) : [];
   const list = () => all().filter(a => !live || filter === 'sent' || !lost(a.id)).filter(a => filter === 'sent' ? !!reply(a.id) : filter === 'urgent' ? /Επείγον/.test(a.when) : filter === 'all' || mine(a)).sort((a, b) => rank(a) - rank(b));
   const tag = a => (a.live && (a.rel || a.status !== 'open' || a.expired)) || (a.own && (reply(a.id) || lost(a.id))) ? '' : `<small class="fd-tag">${a.own || a.live ? 'Νέο αίτημα' : 'Παράδειγμα'}</small>`;
   const head = a => `<div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === a.trade)?.[1] || '')}</span><div><b>${esc(a.jobs[0] || a.trade)}</b><p>${esc(a.area)} · <span${a.live ? ` data-ago="${esc(a.at)}"` : ''}>${esc(a.ago)}</span></p></div></div>`;

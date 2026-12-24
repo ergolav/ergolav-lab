@@ -159,6 +159,16 @@ test('κανένας χρήστης δεν βλέπει θέσεις άλλου 
   assert.match(read('supabase/tests/run-local.sh'), /locations-rls\.sql/);
 });
 
+test('κοινή συσκευή: τοποθεσία που γράφτηκε σε λάθος λογαριασμό γυρίζει στον λογαριασμό του πελάτη της', () => {
+  who = B; const l = newLoc(), own = newLoc({client_id: C2});
+  L.repairOwners(new Map([[C1, A], [C2, B]]));
+  assert.equal(L.getLocation(l.id), null); assert.ok(L.getLocation(own.id));
+  who = A; assert.equal(L.getLocation(l.id).address_text, 'Αγ. Παρασκευής 12');
+  L.repairOwners(new Map([[C1, null]])); assert.ok(L.getLocation(l.id), 'πελάτης χωρίς λογαριασμό: τίποτα δεν αλλάζει');
+  // Η μετατροπή των παλιών διευθύνσεων τρέχει μόνο αφού ξέρουμε ποιος είναι συνδεδεμένος.
+  const app = read('src/app.js'); assert.equal([...app.matchAll(/migrateLegacy\(listClients\(\)\)/g)].length, 2); assert.ok(app.indexOf('else if(MAP_ENABLED) migrateLegacy(') > app.indexOf('setLocationViewer(() =>'));
+});
+
 test('οι σημειώσεις πρόσβασης ΔΕΝ στέλνονται ποτέ στη function (ούτε ετικέτα ή όνομα)', async () => {
   const l = newLoc();
   assert.equal(L.searchText(l), 'Αγ. Παρασκευής 12, Χαλάνδρι');

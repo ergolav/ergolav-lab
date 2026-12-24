@@ -28,7 +28,7 @@ const quote = (n, title, o = {}) => ({id: id('b', n), uid, no: n, client: ['', '
   at: Date.now() - 864e5, updated: Date.now() - 864e5, rows: [{name: 'Λεκάνη', qty: 1, unit: 'τεμ.', mat: 18000}], sum: {mat: 18000, lab: 5000, net: 23000, vat: 5520, total: 28520}, vatRate: 24,
   profile, status: 'sent', duration_days: 1, scheduled_date: day, ...o});
 const seed = ({shop = null, city = 'athens', onlyTomorrow = false} = {}) => ({
-  'ergolav.clients': JSON.stringify([1, 2, 3, 4].map(n => client(n, quote(n).client))),
+  'ergolav.clients': JSON.stringify([...[1, 2, 3, 4].map(n => client(n, quote(n).client)), {...client(5, 'Άννα Δοκιμή'), address: 'Ακαδημίας 1', area: 'Αθήνα'}]),
   'ergolav.locations': JSON.stringify([loc(1, 'Πρατίνου 10', 'Παγκράτι', 37.9688, 23.7480), loc(2, 'Νίκης 5', 'Σύνταγμα', 37.9752, 23.7331, 'auto'), loc(3, 'Δράκου 8', 'Κουκάκι', 37.9645, 23.7247), loc(4, 'Σκουφά 3', 'Κολωνάκι', null, null, 'none')]),
   'ergolav.quotes': JSON.stringify([...(onlyTomorrow ? [] : [quote(1, 'Διαρροή', {scheduled_time: '09:30'}), quote(2, 'Αλλαγή μπαταρίας', {scheduled_time: '11:00'}), quote(3, 'Θερμοσίφωνας', {scheduled_time: '13:15'}), quote(4, 'Νέο μπάνιο', {scheduled_time: '17:00'})]),
     {...quote(1, 'Αύριο'), id: id('b', 9), no: 9, scheduled_date: addDays(day, 1)}]),
@@ -193,7 +193,8 @@ const cases = {
     // Άλλος λογαριασμός στην ίδια συσκευή, με τον χάρτη ανοιχτό: τίποτα από τον προηγούμενο.
     const p = await open('?preview=play', {clock: at('08:10'), seeds: seed({shop: {address: '', area: '', lat: 37.99, lng: 23.77}})}); await start(p); await openMap(p);
     await p.evaluate(() => { localStorage['test.uid'] = '00000000-0000-4000-8000-000000000002'; }); await p.reload(); await p.waitForSelector('#playTech:visible, #playBegin:visible, #s-start.on, #s-profile.on'); if(!await p.locator('#s-start.on').count()) await start(p); await p.click('#mapOpen'); await p.waitForSelector('#mapEmpty:not([hidden])');
-    assert.doesNotMatch(await p.innerText('#s-map'), /Δοκιμή|Παγκράτι/); assert.equal(await p.locator('.map-pin,.map-shop').count(), 0); assert.deepEqual(p.errors, []);
+    assert.doesNotMatch(await p.innerText('#s-map'), /Δοκιμή|Παγκράτι/);
+    const owner = await p.evaluate(() => JSON.parse(localStorage['ergolav.locations']).map(l => l.uid)); assert.deepEqual([...new Set(owner)], [uid], 'καμία διεύθυνση δεν πέρασε στον δεύτερο λογαριασμό'); assert.equal(owner.length, 5, 'και του πέμπτου πελάτη, που είχε μόνο κείμενο'); assert.equal(await p.locator('.map-pin,.map-shop').count(), 0); assert.deepEqual(p.errors, []);
   },
   async profile(){
     // Στη δημιουργία προφίλ: πόλη, βάση στον χάρτη, αποθήκευση → το σπιτάκι είναι στον Χάρτη χωρίς άλλο βήμα.

@@ -26,8 +26,8 @@ import { mountProductCatalog } from './product-catalog-ui.js';
 import { makeSignature, signatureState, acceptanceHtml, signedWhen } from './signature.js';
 import { mountSignaturePad } from './signature-ui.js';
 import { mountClients } from './clients-ui.js';
-import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients, listClients, saveClient } from './clients.js';
-import { setViewer as setLocationViewer, claimUnowned as claimLocations, wipeLocations, migrateLegacy, deleteLocationsOf, listLocations,
+import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients, listClients, clientOwners, saveClient } from './clients.js';
+import { setViewer as setLocationViewer, claimUnowned as claimLocations, wipeLocations, migrateLegacy, repairOwners, deleteLocationsOf, listLocations,
   getLocation, placeText } from './locations.js';
 import { syncLocations, pendingCount as locationsPending, forgetLocationSync } from './locations-sync.js';
 import { createGeocoder, typeahead } from './geocode.js';
@@ -1337,7 +1337,6 @@ if(MAP_ENABLED){
   }});
   locationsUi = mountLocations({geocoder, fix: openMapFix, getClient, saveClient, online, bias: () => reference(),
     onChange: () => { quoteSync?.changed(); if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false}); }});
-  migrateLegacy(listClients());                // οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση»
   mapSection = mountMapSection({show, cta, quotes: () => listQuotes(), clients: () => listClients(),
     deps: {getLocation, locationsOf: id => listLocations(id), getClient}, city: () => reference(), shop: () => getWorkArea().shop,
     askCity, mapUi: () => loadMap(), navigate: i => i.loc ? locationsUi.navigate(i.loc) : locationsUi.navigateText(i.address),
@@ -1731,7 +1730,7 @@ function viewerChanged(how = ''){
   if(MAP_ENABLED && document.querySelector('.screen.on')?.id === 's-map'){ mapSection?.leave(); queueMicrotask(() => mapSection?.open()); }      // άλλος λογαριασμός: τίποτα από τον προηγούμενο στην οθόνη
   if(!authUi?.enabled) return;
   const uid = authUi.userId?.() ?? storedSession()?.user?.id ?? null;
-  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); migrateLegacy(listClients()); } }
+  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); repairOwners(clientOwners()); migrateLegacy(listClients()); }      // οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση», ΜΟΝΟ του συνδεδεμένου }
   syncHistoryButton();
   clientsUi?.refresh();
 }
@@ -1741,7 +1740,7 @@ if(account.enabled){
   if(MAP_ENABLED || PILOT){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
   if(SIGNATURE_ENABLED) setStampViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   viewerChanged('boot');
-}
+} else if(MAP_ENABLED) migrateLegacy(listClients());      // χωρίς λογαριασμούς (τεστ)
 
 // ─── Συγχρονισμός προσφορών (Φάση 3, μόνο με QUOTES_SYNC_ENABLED· docs/sync.md) ───
 // Η οθόνη διαβάζει πάντα το localStorage· εδώ μόνο το παρασκήνιο: στο άνοιγμα, όταν γυρίσει το σήμα, όταν ο τεχνίτης

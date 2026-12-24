@@ -161,6 +161,11 @@ export function legacyLocationId(clientId){
   const h = sha256(`ergolav-location:${clientId}`);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
+/** Τοποθεσία που γράφτηκε σε άλλον λογαριασμό από τον πελάτη της (παλιό λάθος, κοινή συσκευή): γυρίζει στον δικό του. */
+export function repairOwners(owners){
+  const list = stored(), wrong = l => owners.get(l.client_id) && owners.get(l.client_id) !== l.uid;
+  if(list.some(wrong)) write(list.map(l => wrong(l) ? {...l, uid: owners.get(l.client_id)} : l));
+}
 /** Για κάθε πελάτη με διεύθυνση και καμία τοποθεσία: μία, χωρίς θέση. Ξανατρέξιμο. Επιστρέφει πόσες έφτιαξε. */
 export function migrateLegacy(clients, now = Date.now()){
   const have = new Set(stored().map(l => l.client_id)), del = new Set(listDeleted().map(d => d.id));

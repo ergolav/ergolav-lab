@@ -26,13 +26,19 @@ export function knownArea(area){
 }
 // Ό,τι κόβει τη διεύθυνση στα δύο: κόμμα, παρένθεση, κάθετος, παύλα με κενά…
 const SEP = /[,;|()/\n:+*_"«»[\]{}]+|\s[-–—]+\s/u;
-const ORDINAL = /^(?:ης|ησ|ας|ου|ος|οσ|η|ο)(?!\p{L})/iu;      // «28ης Οκτωβρίου», «3η Σεπτεμβρίου»: όνομα δρόμου, όχι αριθμός
+// Αριθμός μέσα στο ΟΝΟΜΑ του δρόμου, μόνο αν ακολουθεί μήνας ή τέτοια λέξη: «28ης Οκτωβρίου», «25 Μαρτίου», «7ης Μεραρχίας».
+const IN_NAME = /^\s?(?:(?:ησ|ασ|ου|οσ|η|α|ο)(?!\p{L})\.?)?\s?(?:ιανουαριου|φεβρουαριου|μαρτιου|απριλιου|μαιου|ιουνιου|ιουλιου|αυγουστου|σεπτεμβριου|σεπτεμβρη|οκτωβριου|οκτωβρη|νοεμβριου|νοεμβρη|δεκεμβριου|μεραρχιασ|ταξιαρχιασ|στρατιασ|σωματοσ|συνταγματοσ|μαη)(?!\p{L})/u;
+const FLOOR = /^\s?(?:ησ|ασ|ου|οσ|οι)(?!\p{L})/u;      // «2ος όροφος»
 /**
  * Οδός ως και τον αριθμό της: διαβάζει από αριστερά και σταματά στον πρώτο αριθμό που είναι αριθμός σπιτιού, ή στο πρώτο χώρισμα.
  * Ό,τι ακολουθεί (όροφος, κουδούνι, όνομα, τηλέφωνο) δεν επιστρέφεται ποτέ. Αριθμός με πάνω από 4 ψηφία, ή που συνεχίζει σαν
  * τηλέφωνο, δεν είναι αριθμός σπιτιού. → {road, rest}
  */
-function readRoad(text){
+function readRoad(whole){
+  // Τηλέφωνο ή ΤΚ γραμμένο πριν από την οδό: φεύγει πριν διαβαστεί οτιδήποτε.
+  const lead = whole.match(/^[^\p{L}]*/u)[0], own = /(?<!\d)\d{1,2}\s?$/.exec(lead);
+  const keep = own && IN_NAME.test(norm(whole.slice(lead.length))) ? own.index : lead.length;      // «… 7ης Μεραρχίας»: το 7 είναι της οδού
+  const text = lead.replace(/\D/g, '').length > 4 ? whole.slice(keep) : whole;
   const cut = text.search(SEP), head = cut < 0 ? text : text.slice(0, cut), runs = /\d+/g;
   const house = (at, name) => {
     const cluster = text.slice(at).match(/^\d+(?:[^\p{L}\d]{1,3}\d+)*/u)[0], one = /^(\d{1,4})(?!\d)(\s?[-–]\s?(\d{1,3})(?!\d))?/.exec(cluster);
@@ -40,14 +46,16 @@ function readRoad(text){
     // «241-43»: δεύτερος αριθμός μόνο αν είναι του ίδιου κτιρίου, όχι η αρχή τηλεφώνου.
     if(one[2]){ const a = +one[1], b = +(one[3].length < one[1].length ? one[1].slice(0, -one[3].length) + one[3] : one[3]); if(b <= a || b - a > 60) one[0] = one[1]; }
     const all = cluster.replace(/\D/g, ''), tail = all.slice(one[0].replace(/\D/g, '').length);
-    if(all.length >= 8 && all.length <= 10 && /^(?:69|2)/.test(all) && tail.length !== 5) return {road: name, rest: ''};
+    const tk = tail.length === 5 || /^\D{1,3}[1-8]\d{2}\s?\d{2}(?!\d)/.test(cluster.slice(one[0].length));
+    if(all.length >= 8 && all.length <= 10 && /^(?:69|2)/.test(all) && !tk) return {road: name, rest: ''};
     const letter = text.slice(at + one[0].length).match(/^\s?\p{L}(?!\p{L})/u)?.[0] ?? '';
     return {road: `${name} ${one[0]}${letter}`, rest: text.slice(at + one[0].length + letter.length)};
   };
   for(let m; m = runs.exec(head);){
     const before = head.slice(0, m.index), named = /\p{L}/u.test(before);
-    if(m[0].length <= 4 && ORDINAL.test(head.slice(m.index + m[0].length)) && /\p{L}{3}/u.test(head.slice(m.index + m[0].length + 2))) continue;
-    if(named) return house(m.index, before);
+    const after = norm(head.slice(m.index + m[0].length).replace(/^(?=\s)/, '·')).replace(/^·/, '');
+    if(m[0].length <= 2 && IN_NAME.test(after)) continue;
+    if(named) return FLOOR.test(after) ? {road: before, rest: ''} : house(m.index, before);
     if(m[0].length > 4) return {road: '', rest: ''};
   }
   // «Νίκης, 5»: ο αριθμός μετά το πρώτο χώρισμα.

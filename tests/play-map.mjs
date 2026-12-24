@@ -183,6 +183,42 @@ const cases = {
       await p.evaluate(() => { const c = document.getElementById('mapCards'); c.scrollTo({left: c.children[3].offsetLeft}); }); await p.waitForTimeout(300); await p.click('#mapShowAll'); await p.waitForSelector('.map-dot'); assert.equal(await p.innerText('#mapLabel'), '3 πελάτες στον χάρτη'); for(let k = 0; k < 3 && !await p.locator('.job').count(); k++){ await p.locator('.map-dot').last().dispatchEvent('click'); await p.waitForTimeout(900); } assert.equal(await p.locator('.job').count(), 1); await p.waitForTimeout(400); await p.click('#mapFull'); assert.ok((await p.innerText('#mapBar')).includes((await p.locator('.job .job-who b').innerText())), 'πλήρης οθόνη: ο πελάτης που πατήθηκε'); await p.click('#mapFull'); await p.click('#mapEveryone'); await p.waitForSelector('.map-pin'); assert.deepEqual(p.errors, []);
     }
   },
+  async day(){
+    // Όλη η μέρα στο Google Maps: λέει πόσες και ποιες διευθύνσεις, τι μένει έξω, και ανοίγει μόνο με «Ναι».
+    const s = seed(), Q = JSON.parse(s['ergolav.quotes']); Q.push({...quote(3, 'Πέμπτη', {scheduled_time: '18:00'}), id: id('b', 20), no: 20, location_id: undefined, client_id: undefined, client: 'Άννα Δοκιμή, Μαρούσι', client_address: 'Ερμού 8, κουδούνι Δοκιμή'}, {...quote(3, 'Έκτη', {scheduled_time: '19:00'}), id: id('b', 21), no: 21, location_id: undefined, client_id: undefined, client: 'Ζωή Δοκιμή'}); s['ergolav.quotes'] = JSON.stringify(Q);
+    const p = await open('?preview=play', {width: 360, height: 640, clock: at('08:10'), seeds: s, mobile: true}); await start(p); await openMap(p);
+    assert.equal(await p.innerText('#mapDayGo'), 'Όλη η μέρα στο Google Maps'); await p.click('#mapDayGo'); await shot(p, 'route', false);
+    assert.equal(await p.innerText('#goAskWhere'), '4 διευθύνσεις, με αυτή τη σειρά'); assert.deepEqual(await p.$$eval('#goAskStops li', e => e.map(x => x.textContent)), ['Πρατίνου 10, Παγκράτι', 'Νίκης 5, Σύνταγμα · περίπου', 'Δράκου 8, Κουκάκι', 'Σκουφά 3, Κολωνάκι']);
+    assert.equal(await p.innerText('#goAskNote'), 'Το Google Maps παίρνει έως 4 στάσεις στο κινητό. Μένει έξω η τελευταία. Όπου γράφει «περίπου», η θέση είναι κατά προσέγγιση. Μία δουλειά δεν έχει διεύθυνση και μένει έξω.');
+    await p.click('#goAskNo'); assert.deepEqual(await p.evaluate(() => window.__opened), []); await p.click('#mapDayGo'); await p.click('#goAskYes');
+    const u = new URL((await p.evaluate(() => window.__opened))[0]); assert.equal(u.searchParams.get('destination'), 'Σκουφά 3, Κολωνάκι'); assert.equal(u.searchParams.get('waypoints'), '37.968800,23.748000|37.975200,23.733100|37.964500,23.724700'); assert.doesNotMatch(decodeURIComponent(u.href), /Δοκιμή|690|κουδούνι|όροφος/);
+    // Μετά από μονή πλοήγηση, η ερώτηση δεν κρατά τίποτα από τη διαδρομή.
+    await p.locator('.job [data-act=nav]').first().click(); assert.equal(await p.locator('#goAskStops').isHidden(), true); assert.equal(await p.locator('#goAskNote').isHidden(), true); await p.click('#goAskNo');
+    const q = await open('?preview=play', {clock: at('12:10'), seeds: s}); await start(q); await openMap(q); assert.equal(await q.innerText('#mapDayGo'), 'Οι υπόλοιπες στο Google Maps');
+    // Η οθόνη έμεινε ανοιχτή ως το βράδυ: δεν στέλνει ό,τι πέρασε.
+    await q.clock.setFixedTime(at('19:30')); await q.click('#mapDayGo'); await q.waitForTimeout(400); assert.equal(await q.locator('#goAsk').isHidden(), true); assert.equal(await q.locator('#mapDayGo').isHidden(), true); await q.click('#mapDays [data-day]:nth-child(2)'); assert.equal(await q.locator('#mapDayGo').isHidden(), true, 'μία δουλειά: δεν χρειάζεται'); assert.deepEqual([...p.errors, ...q.errors], []);
+  },
+  async undated(){
+    // Κλεισμένες χωρίς μέρα: μία μία, επιτόπου, και η τελευταία φαίνεται στη μέρα της.
+    const s = seed(), Q = JSON.parse(s['ergolav.quotes']); Q.push({...quote(3, 'Καζανάκι', {status: 'won', scheduled_date: null, scheduled_time: null}), id: id('b', 30), no: 30}, {...quote(1, 'Βρύση', {status: 'won', scheduled_date: null, scheduled_time: null}), id: id('b', 31), no: 31}); s['ergolav.quotes'] = JSON.stringify(Q);
+    const p = await open('?preview=play', {width: 360, height: 740, clock: at('08:10'), seeds: s}); await start(p); await openMap(p); await shot(p, 'wave2');
+    assert.equal(await p.innerText('#mapNoDay'), '2 κλεισμένες δουλειές χωρίς μέρα'); await p.click('#mapNoDay'); assert.equal(await p.innerText('#mapPlanWho'), 'Ελένη Δοκιμή · Καζανάκι (1 από 2)'); assert.equal(await p.locator('#mapPlanSave').isDisabled(), true); 
+    await p.click('#mapPlanDays [data-day]:nth-child(2)'); await p.fill('#mapPlanTime', '10:30'); await shot(p, 'plan', false); await p.click('#mapPlanSave');
+    assert.equal(await p.innerText('#mapPlanWho'), 'Μαρία Δοκιμή · Βρύση (2 από 2)'); assert.equal(await p.inputValue('#mapPlanTime'), ''); assert.equal(await p.locator('#mapPlanSkip').isHidden(), true);
+    await p.click('#mapPlan [data-close]'); await p.waitForTimeout(300); assert.equal(await p.innerText('#mapNoDay'), '1 κλεισμένη δουλειά χωρίς μέρα'); assert.equal(await p.innerText('#mapDays [data-day]:nth-child(2) small'), '2');
+    await p.click('#mapNoDay'); await p.fill('#mapPlanDay', addDays(day, 9)); assert.equal(await p.locator('#mapPlanDays .map-pick.on').count(), 1); await p.click('#mapPlanSave'); await p.waitForTimeout(500);
+    assert.equal(await p.locator('#mapNoDay').isHidden(), true); assert.equal(await p.locator('#mapPlan').isHidden(), true); assert.match(await cardText(p), /Βρύση/, 'πήγε στη μέρα της');
+    const saved = await p.evaluate(() => JSON.parse(localStorage['ergolav.quotes']).filter(x => x.no >= 30).map(x => [x.no, x.scheduled_date, x.scheduled_time, x.status, x.sum.total])); assert.deepEqual(saved.sort((a, b) => a[0] - b[0]), [[30, addDays(day, 1), '10:30', 'won', 28520], [31, addDays(day, 9), null, 'won', 28520]]);
+    // Άλλαξε ή σβήστηκε από αλλού όσο ήταν ανοιχτό το φύλλο: δεν γράφεται από πάνω. Μετά τα μεσάνυχτα, η «σημερινή» δεν γράφεται στη χθεσινή.
+    const c = await open('?preview=play', {width: 360, height: 740, clock: at('23:50'), seeds: s}); await start(c); await openMap(c); await c.click('#mapNoDay'); await c.click('#mapPlanDays [data-day]:nth-child(1)');
+    await c.evaluate(d => { const q = JSON.parse(localStorage['ergolav.quotes']); Object.assign(q.find(x => x.no === 30), {scheduled_date: d, scheduled_time: '10:00', status: 'lost'}); localStorage['ergolav.quotes'] = JSON.stringify(q); }, addDays(day, 3)); await c.click('#mapPlanSave');
+    assert.equal(await c.innerText('#mapPlanWho'), 'Μαρία Δοκιμή · Βρύση (2 από 2)'); assert.equal(await c.evaluate(() => document.activeElement.dataset.day != null), true, 'η εστίαση στη νέα δουλειά');
+    await c.click('#mapPlanDays [data-day]:nth-child(1)'); await c.clock.setFixedTime(at('23:50') + 20 * 60e3); await c.click('#mapPlanSave'); assert.equal(await c.innerText('#mapPlanErr'), 'Άλλαξε η μέρα. Διάλεξε ξανά.'); await c.click('#mapPlanDays [data-day]:nth-child(1)'); await c.click('#mapPlanSave'); await c.waitForTimeout(500);
+    const kept = await c.evaluate(() => JSON.parse(localStorage['ergolav.quotes']).filter(x => x.no >= 30).map(x => [x.no, x.scheduled_date, x.scheduled_time, x.status])); assert.deepEqual(kept.sort((a, b) => a[0] - b[0]), [[30, addDays(day, 3), '10:00', 'lost'], [31, addDays(day, 1), null, 'won']]); assert.equal(await c.evaluate(() => !!document.activeElement.closest('#mapDays')), true); assert.deepEqual(c.errors, []);
+    // Και σε μέρα χωρίς δουλειές· στα 320 χωράει.
+    const e = seed(); e['ergolav.quotes'] = JSON.stringify([{...quote(3, 'Καζανάκι', {status: 'won', scheduled_date: null}), id: id('b', 30), no: 30}]); const q = await open('?preview=play', {width: 320, height: 568, colorScheme: 'dark', clock: at('08:10'), seeds: e}); await start(q); await q.click('#mapOpen'); await q.click('#mapNoDay'); await shot(q, 'plan320', false);
+    assert.equal(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('mapPlan').scrollWidth <= innerWidth), true); assert.deepEqual([...p.errors, ...q.errors], []);
+  },
   async rough(){
     // Δώδεκα δουλειές, τεράστιες σημειώσεις και περιοχές, όνομα στη θέση της περιοχής, πλήρης οθόνη στη μέση του φορτώματος.
     const s = seed(), L = JSON.parse(s['ergolav.locations']), one = {...L[0], access_notes: 'κωδικός 1234, '.repeat(30).trim(), area: 'Άγιος Κωνσταντίνος Περιστερίου δίπλα στο μεγάλο πάρκο με τις λεύκες'};

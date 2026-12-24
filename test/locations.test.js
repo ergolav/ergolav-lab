@@ -140,7 +140,7 @@ test('πλοήγηση: με πινέζα lat,lng, χωρίς πινέζα το 
   assert.equal(a.url, 'https://www.google.com/maps/dir/?api=1&destination=38.041200,23.799900');
   assert.doesNotMatch(a.url, /Παρασκευ|%CE/);
   const html = read('index.html'), ui = read('src/locations-ui.js');
-  assert.match(html, /Σίγουρα θες να πας στο Google Maps;/); assert.match(html, /Θα σταλεί μόνο: <strong id="goAskWhere">/); assert.match(html, /Η θέση είναι κατά προσέγγιση\./);
+  assert.match(html, /Σίγουρα θες να πας στο Google Maps;/); assert.match(html, /Θα σταλεί μόνο:<\/span> <strong id="goAskWhere">/); assert.match(html, /Η θέση είναι κατά προσέγγιση\./);
   // Το Google Maps ανοίγει σε ΕΝΑ σημείο: στο «Ναι».
   assert.equal([...ui.matchAll(/openUrl\(url\);/g)].length, 1); assert.match(ui, /goAskYes'\)\.onclick = \(\) => \{ close\(\); openUrl\(url\); \}/);
 });

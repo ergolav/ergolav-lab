@@ -1,7 +1,8 @@
 // Οι δουλειές της μέρας στον Χάρτη: μέρες, σειρά, ποια είναι η επόμενη, η ετικέτα. Ώρα Ελλάδας.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayTabs, dayItems, dayName, nextJob, nextBusyDay, mapLabel, clock } from '../src/day-jobs.js';
+import { dayTabs, dayItems, dayName, nextJob, nextBusyDay, mapLabel, clock, dayRoute, withoutDay } from '../src/day-jobs.js';
+import { navUrlStops } from '../src/nav.js';
 import { clientDots } from '../src/map-section.js';
 
 const D = '2026-12-24', NEXT = '2026-12-25';
@@ -51,4 +52,22 @@ test('επτά μέρες με τις δουλειές τους, και η επ�
 test('όλοι οι πελάτες: μία κουκίδα ανά θέση', () => {
   const dots = clientDots([{id: 'c1', name: 'Α', phone: '1'}, {id: 'c2', name: 'Β'}, {id: 'c3', name: 'Γ'}], deps.locationsOf);
   assert.deepEqual(dots.map(d => [d.name, d.faint, d.address, d.phone]), [['Α', false, 'Α 1, Μαρούσι', '1'], ['Β', true, 'Β 2', '']]);
+});
+test('όλη η μέρα στο Google Maps: από την επόμενη και μετά, με τη σειρά, μόνο θέση ή διεύθυνση', () => {
+  const list = [q(1, {scheduled_time: '09:00', location_id: 'l1'}), q(2, {scheduled_time: '11:00', client: 'Παππάς, Γιάννης 6971234567', client_phone: '6971234567', client_address: 'Νίκης 5, κουδούνι Παππά'}), q(3, {scheduled_time: '12:00', client_address: 'Νίκης 5'}), q(4, {scheduled_time: '13:00'}), q(5, {scheduled_time: '17:00', client_address: 'Ερμού 8'})];
+  const items = dayItems(list, D, deps), all = dayRoute(items, D, at(8));
+  assert.deepEqual([all.stops.map(s => s.to), all.missing, all.rest], [['38.000000,23.800000', 'Νίκης 5', 'Νίκης 5, Χαλάνδρι', 'Ερμού 8, Χαλάνδρι'], 1, false]);
+  assert.deepEqual([dayRoute(items, D, at(11, 30)).stops.map(s => s.to), dayRoute(items, D, at(11, 30)).rest], [['Νίκης 5', 'Νίκης 5, Χαλάνδρι', 'Ερμού 8, Χαλάνδρι'], true]);
+  assert.deepEqual(dayRoute(items, D, at(19)).stops, [], 'πέρασαν όλες'); assert.equal(dayRoute(items, NEXT, at(19)).stops.length, 4, 'άλλη μέρα: όλες');
+  assert.equal(dayRoute([items[2], items[2]], D, at(8)).stops.length, 1, 'ίδια στάση μία φορά');
+});
+test('όρια της Google: 3 ενδιάμεσες στο κινητό, 9 αλλού, 2.048 χαρακτήρες', () => {
+  const stops = Array.from({length: 12}, (_, i) => `38.${100000 + i},23.${100000 + i}`), parts = u => { const p = new URL(u).searchParams; return [p.get('waypoints').split('|').length, p.get('destination')]; };
+  assert.deepEqual([navUrlStops(stops).n, ...parts(navUrlStops(stops).url)], [4, 3, stops[3]]); assert.deepEqual([navUrlStops(stops, 10).n, ...parts(navUrlStops(stops, 10).url)], [10, 9, stops[9]]);
+  assert.equal(navUrlStops(stops.slice(0, 1)), null);
+  const long = Array.from({length: 10}, (_, i) => `Λεωφόρος Βασιλέως Κωνσταντίνου ${i}, Παλαιό Φάληρο`), r = navUrlStops(long, 10); assert.ok(r.url.length <= 2048 && r.n >= 2 && r.n < 10, `${r.n} στάσεις, ${r.url.length}`);
+  assert.doesNotMatch(r.url, /origin/, 'ξεκινά από εκεί που είναι');
+});
+test('κλεισμένες χωρίς μέρα: μόνο οι «Κλείστηκε»', () => {
+  assert.deepEqual(withoutDay([q(3, {status: 'won', scheduled_date: null}), q(1, {status: 'won', scheduled_date: null}), q(2, {status: 'won'}), q(4, {scheduled_date: null})]).map(x => x.no), [1, 3]);
 });

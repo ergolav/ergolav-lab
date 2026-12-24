@@ -165,7 +165,8 @@ cascade`). Το κείμενο του παραθύρου λέει ό,τι και
 > **Για τον συγχρονισμό όλων των δεδομένων (3/12):** πριν από το βήμα 6 χρειάζεται και η migration
 > `supabase/migrations/20261203000000_user_settings.sql` (εφαρμόζει ο Φίλιππος, πρώτα dev, μετά prod, `docs/migrations.md`)
 > με έλεγχο `supabase/tests/settings-rls.sql` → «SETTINGS RLS OK», και νέο deploy της `delete-account` (σβήνει και το
-> `user_settings`). Η σημαία ανοίγει μόνο μετά τους 4 ελέγχους του `docs/launch.md` και το «ναι» του Άγγελου.
+> `user_settings`). **Έγιναν και τα δύο**, dev 24/12 και prod 25/12. Η σημαία ανοίγει μόνο μετά τους 4 ελέγχους του
+> `docs/launch.md` και το «ναι» του Άγγελου.
 
 Η migration εφαρμόζεται στη Supabase **μόνο από τον Άγγελο**, αφού γίνει review αυτό το PR.
 

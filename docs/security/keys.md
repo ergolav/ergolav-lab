@@ -15,6 +15,7 @@
 | Εφαρμογή (browser) | `anon` JWT στο `src/config.js` (δημόσιο) | `sb_publishable_…` (δημόσιο) | `src/config.js`, με PR | Όλοι: το προστατεύει το RLS |
 | Workflow τιμών | `service_role` JWT, secret `SUPABASE_SERVICE_ROLE_KEY` | secret key **`github_prices`** | GitHub → Environments → `prices` → **`SUPABASE_SECRET_KEY`** (από 4/12· πριν: `SUPABASE_SERVICE_ROLE_KEY`, βλ. βήμα 3) | `tools/prices/run.mjs` (`serverKey`) |
 | Edge Function `delete-account` | `service_role` (αυτόματα) | secret key **`edge_functions`** | Αυτόματα στο `SUPABASE_SECRET_KEYS` της function | `adminKey` στο `handler.ts` |
+| Edge Function `job-push` (από 24/12) | — | ίδιο `edge_functions`, και **`PUSH_KEY`**: υπογράφει τις ειδοποιήσεις | Secret της function, με `node tools/push/make-key.mjs dev` ή `prod`. Δεν το βλέπει κανείς και δεν θέλει αντίγραφο | `webpush.ts` |
 | Το `default` secret key | δημιουργείται μαζί με τα νέα | **ανακαλείται** | — | κανείς |
 | Αντίγραφα | — | όλα τα παραπάνω + κωδικός βάσης | Bitwarden, οργανισμό «ergolav», συλλογή «Κλειδιά» | Φίλιππος, Άγγελος |
 
@@ -81,6 +82,7 @@
 |---|---|---|
 | `github_prices` | Νέο secret key `github_prices_2` → GitHub secret του workflow → διαγραφή του παλιού | Τίποτα, αν γίνει με αυτή τη σειρά |
 | `edge_functions` | Νέο key με όνομα `edge_functions`, αφού σβηστεί πρώτα το παλιό (το όνομα πρέπει να μείνει ίδιο) → redeploy | Η διαγραφή λογαριασμού, για λίγα λεπτά |
+| `PUSH_KEY` | `node tools/push/make-key.mjs prod --replace` (`docs/push.md`) | Οι ειδοποιήσεις, σε κάθε κινητό μέχρι να ξανανοίξει την εφαρμογή (το πολύ μία μέρα μετά) |
 | Παλιό `service_role` | Disable legacy keys (πέφτουν **και** τα δύο παλιά). Αν η εφαρμογή χρησιμοποιεί ακόμα `anon`, πρώτα το βήμα 5 | Ό,τι δεν έχει περάσει στα νέα |
 | `sb_publishable` / `anon` | Τίποτα επείγον: είναι δημόσια. Έλεγχος ότι το RLS κρατά (`supabase/tests/*-rls.sql`) | — |
 | Κωδικός βάσης | Settings → Database → Reset password → Bitwarden | Ό,τι συνδέεται απευθείας (κανένα σήμερα) |

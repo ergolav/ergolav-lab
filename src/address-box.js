@@ -27,8 +27,10 @@ export function pickStatus(r, typed = ''){
 }
 /** Μια πρόταση → ό,τι αποθηκεύεται για τη διεύθυνση. */
 export function fromPick(r, typed = ''){
-  const geo_status = pickStatus(r, typed);
-  return {address_text: streetOf(r, typed) || String(typed).replace(/\s+/g, ' ').trim(), area: r.area || '', postal_code: r.postal_code || '',
+  const geo_status = pickStatus(r, typed), text = splitAddress(typed).address_text, low = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  // Έγραφε την ίδια την περιοχή («Χαλάν»): δεν είναι οδός.
+  const own = r.area && low(r.area).startsWith(low(text)) ? '' : text;
+  return {address_text: streetOf(r, typed) || own, area: r.area || '', postal_code: r.postal_code || '',
     ...(geo_status === 'none' ? {geo_status, lat: null, lng: null} : {geo_status, lat: r.lat, lng: r.lng})};
 }
 /** Κείμενο που έγραψε, χωρίς πρόταση: «Ολύμπου 15, Κυψέλη» → οδός και περιοχή χωριστά, αν η περιοχή είναι γνωστή. */
@@ -55,13 +57,14 @@ export function mountAddressBox({input, box, geocoder, bias, query = () => input
       box.hidden = !list.length;
       box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
         const r = {...list[+b.dataset.r], approx};
-        got = fromPick(r, typed); input.value = text = show(got); hide(); onPick(got, r);
+        ta.cancel(); got = fromPick(r, input.value); input.value = text = show(got); hide(); onPick(got, r);
       });
     },
     onError(code){ markSearch(code); hide(); },
   }) : null;
   input.addEventListener('input', () => {
     if(input.value !== text) got = null;
+    hide();      // οι προτάσεις ήταν για το προηγούμενο κείμενο
     if(!ta || searchDown() || !online()){ ta?.cancel(); return hide(); }
     if(!input.value.trim()){ ta.cancel(); return hide(); }
     ta.input(query());

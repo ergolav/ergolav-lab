@@ -19,6 +19,16 @@ test('σίγουρη θέση μόνο όταν βρέθηκε ο ίδιος ο 
   assert.equal(B.pickStatus(R({housenumber: '7'}), 'Ερμού 5'), 'auto'); assert.equal(B.pickStatus(R({housenumber: '5', approx: true}), 'Ερμού 5'), 'auto'); assert.equal(B.pickStatus(R(), 'Ερμού'), 'auto');
   const only = B.fromPick(R({street: '', area: 'Χαλάνδρι'}), 'Αγίας Παρασκευής 999'); assert.deepEqual([only.address_text, only.area, only.geo_status, only.lat], ['Αγίας Παρασκευής 999', 'Χαλάνδρι', 'none', null], 'το κέντρο ενός δήμου δεν είναι η πόρτα του πελάτη');
 });
+test('στην αναζήτηση φεύγει μόνο διεύθυνση, από κάθε πεδίο', async () => {
+  const { payload } = await import('../src/geocode.js');
+  for(const [text, out] of [['Ολύμπου 15, 2ος όροφος, κουδούνι Παπαδόπουλος 6971234567', 'Ολύμπου 15'], ['Ολύμπου 15, Κυψέλη', 'Ολύμπου 15, Κυψέλη'], ['Ολύμπου 15, Κυψέλη, 11361', 'Ολύμπου 15, Κυψέλη, 11361'], ['Ολύμπου 15, 113 61', 'Ολύμπου 15, 113 61'], ['Ολύμπου 15 Παππάς', 'Ολύμπου 15'], ['6971234567', ''], ['Χαλάνδρι', 'Χαλάνδρι'], ['Ολύμπου', 'Ολύμπου'], ['Ολύμπου 15, 697 12345 67', 'Ολύμπου 15']])
+    assert.equal(payload(text).q, out, text);
+});
+test('αυτόματη θέση μόνο αν βρέθηκε οδός', async () => {
+  const L = await import('../src/locations.js'), l = L.saveLocation({client_id: '11111111-1111-4111-8111-111111111111', address_text: 'Αγίας Παρασκευής 999', geo_status: 'none'});
+  assert.deepEqual([L.applyAuto(l.id, [R({street: '', area: 'Χαλάνδρι'})]).geo_status, L.getLocation(l.id).lat], ['needs_choice', null]);
+  assert.equal(B.fromPick(R({street: '', area: 'Χαλάνδρι'}), 'Χαλάν').address_text, '');
+});
 test('κείμενο χωρίς πρόταση: μένει όπως γράφτηκε, η γνωστή περιοχή χωρίζεται', () => {
   assert.deepEqual(B.splitAddress('  Ολύμπου 15,  Κυψέλη 113 61 '), {address_text: 'Ολύμπου 15', area: 'Κυψέλη', postal_code: '11361'});
   assert.deepEqual(B.splitAddress('Ολύμπου 15, κουδούνι Χ'), {address_text: 'Ολύμπου 15, κουδούνι Χ', area: '', postal_code: ''}); assert.deepEqual(B.splitAddress('Ολύμπου 15'), {address_text: 'Ολύμπου 15', area: '', postal_code: ''});

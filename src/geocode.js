@@ -2,6 +2,8 @@
 // (supabase/functions/geocode). Κανένας πάροχος και κανένα κλειδί εδώ. Το SUPABASE_URL είναι ήδη στο connect-src.
 // Στη function φεύγει ΜΟΝΟ: το κείμενο της διεύθυνσης (οδός, αριθμός, περιοχή, ΤΚ) και, προαιρετικά, ένα στρογγυλεμένο
 // κέντρο προτίμησης. ΠΟΤΕ όνομα, τηλέφωνο, σημειώσεις πρόσβασης ή ετικέτα. Κανένα log με αναζήτηση ή θέση.
+import { searchable } from './places.js';
+
 export const DEBOUNCE_MS = 400;
 export const MIN_CHARS = 3;
 export const MAX_CHARS = 200;
@@ -10,7 +12,7 @@ export const CREDIT_HTML = '<small class="geo-credit">Δεδομένα © <a hre
 
 /** Το σώμα του αιτήματος: {q} ή {q, bias:{lat, lng}}. Τίποτα άλλο, ό,τι κι αν δοθεί. */
 export function payload(text, bias = null){
-  const q = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_CHARS);
+  const q = searchable(String(text ?? '').replace(/\s+/g, ' ').trim()).slice(0, MAX_CHARS);
   const ok = bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng);
   return ok ? {q, bias: {lat: Math.round(bias.lat * 100) / 100, lng: Math.round(bias.lng * 100) / 100}} : {q};
 }

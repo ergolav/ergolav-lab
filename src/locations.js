@@ -123,7 +123,7 @@ export function statusFor(results){
 export function applyAuto(id, results, {approx = false} = {}, now = Date.now()){
   const l = getLocation(id);
   if(!l || l.geo_status === 'confirmed') return l;
-  const s = approx && results?.length === 1 ? {geo_status: 'needs_choice', lat: null, lng: null} : statusFor(results);   // μόνο περιοχή: όχι πινέζα στα τυφλά
+  const s = (approx || !results?.[0]?.street) && results?.length === 1 ? {geo_status: 'needs_choice', lat: null, lng: null} : statusFor(results);   // μόνο περιοχή: όχι πινέζα στα τυφλά
   const one = s.geo_status === 'auto' ? results.find(r => r.lat === s.lat && r.lng === s.lng) : null;
   return saveLocation({id, ...s, ...(one && !l.area && one.area && {area: one.area}), ...(one && !l.postal_code && one.postal_code && {postal_code: one.postal_code})}, now);
 }

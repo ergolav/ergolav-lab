@@ -72,6 +72,14 @@ export function mapText(street, area = ''){
   const a = [String(area ?? '').replace(/\s+/g, ' ').trim(), ...rest.split(SEP).map(x => x.trim())].find(x => x && knownArea(x));
   return a ? `${road}, ${a}` : road;
 }
+/**
+ * Τι φεύγει στην αναζήτηση διεύθυνσης: το ίδιο με την πλοήγηση, και ο ΤΚ αν στέκεται μόνος του. Ό,τι άλλο γράφτηκε στο πεδίο (όροφος,
+ * κουδούνι, όνομα, τηλέφωνο) δεν φεύγει από τη συσκευή. Περνά από εδώ ΚΑΘΕ αναζήτηση (payload στο src/geocode.js).
+ */
+export function searchable(text){
+  const t = String(text ?? ''), q = mapText(t), tk = readRoad(t.replace(/[ \t]+/g, ' ').trim()).rest.split(SEP).map(x => x.trim()).find(x => /^[1-8]\d{2} ?\d{2}$/.test(x));
+  return q && tk && !q.includes(tk) ? `${q}, ${tk}` : q;
+}
 /** Ο αριθμός σπιτιού που έγραψε («Ολύμπου 15Α, Κυψέλη» → «15Α»), ή ''. */
 export const houseNumber = street => readRoad(String(street ?? '').replace(/[ \t]+/g, ' ').trim()).number ?? '';
 /** Ένας αριθμός για κλήση: ο πρώτος, αν έχουν γραφτεί δύο. '' αν δεν υπάρχει. */

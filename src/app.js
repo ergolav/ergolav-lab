@@ -1332,6 +1332,7 @@ syncHistoryButton();
 // μόνο όταν ανοίξει (import του src/map-ui.js). Χωρίς σήμα: λίστα και πλοήγηση κανονικά, χωρίς χάρτη, χωρίς σφάλμα.
 const loadMap = () => import('./map-ui.js' + new URL(import.meta.url).search);      // ίδια έκδοση με την εφαρμογή (?v του Pages)
 var locationsUi = null, geocoder = null;      // var: η show()/clientsUi μπορεί να τα ζητήσουν πριν από αυτή τη γραμμή
+let mapSoon = 0;
 if(MAP_ENABLED){
   geocoder = createGeocoder({session: async () => {
     const db = await authUi?.db?.();
@@ -1340,11 +1341,12 @@ if(MAP_ENABLED){
     return {url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, token: data?.session?.access_token};
   }});
   locationsUi = mountLocations({geocoder, fix: openMapFix, getClient, saveClient, online, bias: () => reference(),
-    onChange: () => { quoteSync?.changed(); if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false}); }});
+    onChange: () => { quoteSync?.changed(); if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false}); clearTimeout(mapSoon); mapSoon = setTimeout(() => mapSection?.refresh(), 60); }});
   mapSection = mountMapSection({show, cta, quotes: () => listQuotes(), clients: () => listClients(),
     deps: {getLocation, locationsOf: id => listLocations(id), getClient}, city: () => reference(), shop: () => getWorkArea().shop,
     askCity, mapUi: () => loadMap(), navigate: i => i.loc ? locationsUi.navigate(i.loc) : locationsUi.navigateText(i.address), navigateDay: r => locationsUi.navigateDay(r),
     placeJob(i, fields, name){
+      if(!getQuote(i.q.id ?? i.q.no)) return false;      // δεν είναι (πια) του συνδεδεμένου
       const r = locationsUi.placeJob(i.q, i.loc, fields, name);
       if(!r || ((r.location_id !== i.q.location_id || r.client_id !== i.q.client_id) && !linkQuote(i.q.id ?? i.q.no, r))) return false;
       clientsUi?.refresh(); quoteSync?.changed();
@@ -1745,11 +1747,16 @@ function liveViewer(how = ''){
   }
   return document.hidden || document.body.hidden ? null : me;
 }
+var mapUid;      // ποιος ήταν συνδεδεμένος την τελευταία φορά
 function viewerChanged(how = ''){
   playModule?.ownTab(authUi?.userId?.() ?? storedSession()?.user?.id);
   liveViewer(how);
   sends?.reset();
   jobs?.reset();
+  // Ανοιχτό σταυρόνημα (βάση, θέση πελάτη) με άλλον λογαριασμό: κλείνει χωρίς να γράψει.
+  const who = authUi?.userId?.() ?? storedSession()?.user?.id ?? null;
+  if(MAP_ENABLED && mapUid !== undefined && who !== mapUid && !$('mapFix').hidden){ mapSection?.leave(); $('mapFix').querySelector('[data-fix-cancel]').click(); }
+  mapUid = who;
   if(MAP_ENABLED && document.querySelector('.screen.on')?.id === 's-map'){ mapSection?.leave(); queueMicrotask(() => mapSection?.open()); }      // άλλος λογαριασμός: τίποτα από τον προηγούμενο στην οθόνη
   if(!authUi?.enabled) return;
   const uid = authUi.userId?.() ?? storedSession()?.user?.id ?? null;

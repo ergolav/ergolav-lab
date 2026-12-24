@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
  */
 export function mountWhereSheet({place, fixOnMap, onDone, geocoder, bias, online = () => true, env = globalThis}){
   const sheet = $('mapWhere');
-  let item = null, spot = null, turn = 0;
+  let item = null, spot = null, turn = 0, session = 0;      // session: άλλαξε οθόνη ή λογαριασμός → ό,τι ήταν ανοιχτό δεν γράφει πια
   const box = mountAddressBox({input: $('mapWhereText'), box: $('mapWhereSug'), geocoder, bias, online, onPick: f => { if(f.geo_status === 'none'){ say('Βρέθηκε μόνο η περιοχή. Γράψε και αριθμό, ή δείξε το σημείο στον χάρτη.'); return sync(); } save(f); }});
   const say = t => { $('mapWhereMsg').textContent = t; $('mapWhereMsg').hidden = !t; };
   const typed = () => $('mapWhereText').value.trim(), named = () => $('mapWhereNameRow').hidden || !!$('mapWhereName').value.trim();
@@ -47,9 +47,11 @@ export function mountWhereSheet({place, fixOnMap, onDone, geocoder, bias, online
   function onMap(at){
     if(!named()){ say('Γράψε πρώτα το όνομα του πελάτη.'); return $('mapWhereName').focus(); }
     const i = item, text = $('mapWhereText').value, name = $('mapWhereName').value, w = words();
+    const mine = ++session, live = f => (...a) => { if(mine === session) f(...a); };
     sheet.close();
     // «Άκυρο» στον χάρτη: γυρίζει στο φύλλο, με ό,τι είχε γράψει.
-    fixOnMap(i, {at, text, onCancel(){ open(i, {text, name}); }, onSaved(pos){ if(place(i, {...w, ...pos}, name.trim())) onDone(i); else { open(i, {text, name}); say('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); } }});
+    fixOnMap(i, {at, text, onCancel: live(() => open(i, {text, name})),
+      onSaved: live(pos => { if(place(i, {...w, ...pos}, name.trim())) onDone(i); else { open(i, {text, name}); say('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); } })});
   }
   $('mapWhereMap').onclick = () => onMap(null);
   $('mapWhereFix').onclick = () => onMap(spot);
@@ -65,5 +67,5 @@ export function mountWhereSheet({place, fixOnMap, onDone, geocoder, bias, online
     sync(); sheet.showModal();
     ($('mapWhereNameRow').hidden ? $('mapWhereText') : $('mapWhereName')).focus();
   }
-  return {open, get isOpen(){ return sheet.open; }, close(){ if(sheet.open) sheet.close(); }};
+  return {open, get isOpen(){ return sheet.open; }, close(){ session++; if(sheet.open) sheet.close(); }};
 }

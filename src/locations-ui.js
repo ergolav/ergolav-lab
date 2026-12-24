@@ -106,7 +106,7 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
 
   // ── Φόρμα ──
   const box = mountAddressBox({input: $('locAddress'), box: $('locSug'), geocoder, bias, online, query: () => addressQuery(), show: f => f.address_text, onPick(f){
-    picked = f;
+    picked = f.geo_status === 'none' ? null : f;      // μόνο περιοχή: δεν είναι θέση, και η παλιά πινέζα θέλει ερώτηση
     if(f.area) $('locArea').value = f.area;
     if(f.postal_code) $('locPostal').value = f.postal_code;
     message(f.geo_status === 'confirmed' ? 'Βρέθηκε το σημείο στον χάρτη.' : f.geo_status === 'auto' ? 'Βρέθηκε η οδός: το σημείο είναι κατά προσέγγιση.' : 'Βρέθηκε μόνο η περιοχή. Το σημείο το βάζεις στον χάρτη.');
@@ -143,7 +143,7 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
     let l = saveLocation(cur ? {...f, id: cur.id, ...(moveAnswer === true && {geo_status: 'none', lat: null, lng: null})}
       : {...f, client_id: clientId, geo_status: 'none'});
     if(!l) return message('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.');
-    if(picked && picked.geo_status !== 'none') l = saveLocation({id: l.id, lat: picked.lat, lng: picked.lng, geo_status: picked.geo_status}) || l;
+    if(picked) l = saveLocation({id: l.id, lat: picked.lat, lng: picked.lng, geo_status: picked.geo_status}) || l;
     syncClient(clientId); onChange();
     render();
     if(!picked && l.geo_status !== 'confirmed' && (textChanged || moveAnswer === true)){
@@ -161,6 +161,15 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
     deleteLocation(editing); syncClient(clientId); onChange(); render();
   };
 
+  /** Η ίδια διεύθυνση στις τοποθεσίες ενός πελάτη (η περιοχή μετράει μόνο αν την ξέρουμε και από τις δύο πλευρές). */
+  const twin = (list, f) => f.address_text ? list.find(l => norm(l.address_text) === norm(f.address_text) && (!f.area || !l.area || norm(l.area) === norm(f.area))) : undefined;
+  /** Συμπληρώνει ΜΟΝΟ ό,τι λείπει από μια διεύθυνση που υπάρχει: ποτέ δεν αλλάζει θέση ή κείμενο που έβαλε ο τεχνικός. */
+  function complete(l, f){
+    const add = {...(!l.area && f.area && {area: f.area}), ...(!l.postal_code && f.postal_code && {postal_code: f.postal_code}),
+      ...(!PIN.has(l.geo_status) && PIN.has(f.geo_status) && {lat: f.lat, lng: f.lng, geo_status: f.geo_status})};
+    return Object.keys(add).length ? saveLocation({id: l.id, ...add}) ?? l : l;
+  }
+
   return {
     render, navigate, navigateText, navigateDay, openFix, autoLocate,
     /**
@@ -170,12 +179,8 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
     forQuote(client, addressText, pick = null){
       const a = String(addressText ?? '').replace(/\s+/g, ' ').trim(), list = listLocations(client.id);
       if(!a) return list[0]?.id ?? null;
-      const f = pick ?? splitAddress(a), same = list.find(l => norm(l.address_text) === norm(f.address_text) && (!f.area || !l.area || norm(l.area) === norm(f.area)) || norm(placeText(l)) === norm(a));
-      if(same){
-        // Ίδια διεύθυνση: η πρόταση συμπληρώνει τη θέση που λείπει, δεν αλλάζει ποτέ θέση που υπάρχει.
-        if(pick && pick.geo_status !== 'none' && !PIN.has(same.geo_status)){ saveLocation({id: same.id, ...pick}); syncClient(client.id); }
-        return same.id;
-      }
+      const f = pick ?? splitAddress(a), same = twin(list, f) ?? list.find(l => norm(placeText(l)) === norm(a));
+      if(same){ complete(same, f); syncClient(client.id); return same.id; }      // η καρτέλα κρατά την κύρια διεύθυνσή της
       const l = saveLocation({client_id: client.id, label: list.length ? '' : 'Σπίτι', geo_status: 'none', ...f, area: f.area || client.area});
       if(!l) return null;
       syncClient(client.id);
@@ -198,7 +203,8 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
       }
       const c = (q.client_id && getClient(q.client_id)) || commitClient({client: q.client || name, phone: q.client_phone || ''});
       if(!c) return null;
-      const l = saveLocation({client_id: c.id, label: 'Σπίτι', geo_status: 'none', ...f, area: f.area || c.area});
+      const list = listLocations(c.id), same = twin(list, f);
+      const l = same ? complete(same, f) : saveLocation({client_id: c.id, label: list.length ? '' : 'Σπίτι', geo_status: 'none', ...f, area: f.area || c.area});
       if(!l) return null;
       syncClient(c.id); onChange();
       if(l.geo_status === 'none' && l.address_text) autoLocate(l.id);

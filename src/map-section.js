@@ -56,7 +56,7 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
     ${i.faint ? '<p class="job-about">Θέση κατά προσέγγιση</p>' : ''}<div class="job-more">${i.loc && (i.pinned || i.address) ? `<button type="button" class="linkbtn" data-act="fix">${i.pinned ? 'Διόρθωση θέσης' : 'Δείξε στον χάρτη'}</button>` : ''}${i.client_id ? '<button type="button" class="linkbtn" data-act="client">Καρτέλα πελάτη</button>' : ''}<button type="button" class="linkbtn job-all" data-act="more" aria-expanded="false" hidden>Όλη η σημείωση</button></div></article>`;
   const client = (...a) => { setFull(false); openClient(...a); };
   const where = mountWhereSheet({place: placeJob, fixOnMap, geocoder, bias: city, online,
-    async onDone(i){ await render(); const now_ = items.find(x => (x.q.id ?? x.q.no) === (i.q.id ?? i.q.no)); if(now_) select(now_); }});
+    async onDone(i){ await refresh(i); $('mapCards').children[items.indexOf(sel)]?.querySelector('.job-go')?.focus({preventScroll: true}); }});
   const place = i => where.open(i);
   function act(name, i){
     if(!i) return;
@@ -239,6 +239,14 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
     } catch { if(my === gen){ setFull(false); $('mapStage').hidden = true; $('mapFail').hidden = false; } }
   }
 
+  /** Ξαναγράφει την οθόνη και μένει στην ίδια δουλειά (π.χ. βρέθηκε η θέση της λίγο μετά την αποθήκευση). */
+  async function refresh(keep = sel){
+    if(!on() || everyone) return;
+    const key = i => i?.q && (i.q.id ?? i.q.no), was = key(keep);
+    await render();
+    const same = items.find(i => key(i) === was);
+    if(same && same !== sel) select(same);
+  }
   /** Πάτημα στον χάρτη. Πολλές στο ίδιο ακριβώς σημείο: κάθε πάτημα πάει στην επόμενή τους. */
   function pick(list){
     const i = list.length > 1 ? list[(list.indexOf(sel) + 1) % list.length] : list[0];
@@ -301,9 +309,9 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
     show('s-map', 'Χάρτης'); cta(null);
     return render();
   }
-  return {open: () => { day = null; everyone = false; return open(); }, render, get state(){ return {day, everyone, full}; },
+  return {open: () => { day = null; everyone = false; return open(); }, render, refresh, get state(){ return {day, everyone, full}; },
     /** «Πίσω» μέσα στην οθόνη: πρώτα το φύλλο, μετά η πλήρης οθόνη, μετά οι πελάτες. */
     back(){ if(where.isOpen){ where.close(); return true; } for(const d of [plan, sheet]) if(d.open){ d.close(); return true; } if(full){ setFull(false); return true; } if(everyone){ everyone = false; render(); return true; } return false; },
-    leave(){ window.speechSynthesis?.cancel(); setFull(false); queue = []; where.close(); for(const d of [plan, sheet]) if(d.open) d.close(); handle?.destroy(); handle = null; gen++; items = []; sel = next = null;
+    leave(){ window.speechSynthesis?.cancel(); setFull(false); queue = []; where.close(); if(!$('mapFix').hidden) $('mapFix').querySelector('[data-fix-cancel]').click(); for(const d of [plan, sheet]) if(d.open) d.close(); handle?.destroy(); handle = null; gen++; items = []; sel = next = null;
       for(const id of ['mapCards', 'mapList', 'mapBar', 'mapDays', 'mapDots']) $(id).innerHTML = ''; $('mapLabel').textContent = $('mapSay').textContent = ''; }};
 }

@@ -9,7 +9,7 @@
 // - Νέα έκδοση: περιμένει μέχρι να πατήσει ο τεχνίτης «Ανανέωση» (μήνυμα 'skipWaiting' από το src/offline.js).
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '575e237d5793';
+const VERSION = '59d9ed398977';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/ergolav-logo.jpg',
@@ -22,6 +22,7 @@ const FILES = [
   'manifest.webmanifest',
   'src/account-ui.js',
   'src/account.js',
+  'src/address-box.js',
   'src/allaxe-engine.js',
   'src/allaxe-store.js',
   'src/allaxe-sync.js',
@@ -108,6 +109,7 @@ const FILES = [
   'src/tech-prices.js',
   'src/turnstile.js',
   'src/when-ui.js',
+  'src/where-sheet.js',
   'src/work-area.js',
   'vendor/anthropic-sdk-0.129.0.mjs',
   'vendor/anthropic-sdk.LICENSE',

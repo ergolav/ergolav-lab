@@ -24,7 +24,7 @@ const navHtml = place => {
  * της προσφοράς, onDeleted(id) όταν σβηστεί ο πελάτης. Χωρίς αυτά: όπως πριν.
  */
 export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote, onChange = () => {}, home, now = Date.now,
-  onCard = () => {}, locationFor = null, onDeleted = () => {}}){
+  onCard = () => {}, locationFor = null, addressBox = null, onDeleted = () => {}}){
   const input = $('client');
   let picked = null, samePhone = false, pickedText = '', cardId = null, cardBack = null;
   $('clientMore').hidden = false;
@@ -52,7 +52,10 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
     input.blur();
     $('clientSug').hidden = true;
   });
+  // Προτάσεις διεύθυνσης όσο γράφει (MAP_ENABLED): βοηθούν, δεν μπλοκάρουν ποτέ την προσφορά.
+  const address$ = addressBox?.($('clientAddress'), $('clientAddrSug')) ?? null;
   function pick(c){
+    address$?.clear();
     picked = c.id;
     input.value = pickedText = clientField(c);
     $('clientPhone').value = c.phone;
@@ -69,7 +72,7 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
     onChange();
     syncButton();
     const phone = $('clientPhone').value.trim() || c.phone, address = $('clientAddress').value.trim() || c.address;
-    const location_id = locationFor ? locationFor(c, $('clientAddress').value.trim()) : null;
+    const location_id = locationFor ? locationFor(c, $('clientAddress').value.trim(), address$?.picked() ?? null) : null;
     return {client_id: c.id, ...(phone && {client_phone: phone}), ...(address && {client_address: address}), ...(location_id && {location_id})};
   }
 

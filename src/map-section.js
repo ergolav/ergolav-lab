@@ -7,6 +7,7 @@ import { dayTabs, dayItems, dayName, dayRoute, withoutDay, nextJob, nextBusyDay,
 import { splitClient } from './calendar.js';
 import { daySentence, dayAloud } from './day-guide.js';
 import { mapText, telOf } from './places.js';
+import { mountWhereSheet } from './where-sheet.js';
 import { esc } from './html.js';
 
 /** Όλοι οι πελάτες → κουκίδες (χωρίς αριθμό), μία ανά τοποθεσία με θέση. */
@@ -27,10 +28,11 @@ const icon = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICO
 /**
  * quotes()/clients(): της εφαρμογής. deps: {getLocation, locationsOf, getClient}. city(): η πόλη αναφοράς. shop(): η βάση ή null.
  * askCity(onDone): αλλαγή πόλης. mapUi(): import του src/map-ui.js. navigate(item), navigateDay(route): ερώτηση και
- * Google Maps. schedule(id, {scheduled_date, scheduled_time}): γράφει τη μέρα, true αν γράφτηκε. fix(loc, onSaved),
+ * Google Maps. schedule(id, {scheduled_date, scheduled_time}): γράφει τη μέρα, true αν γράφτηκε.
+ * placeJob(item, fields, name), fixOnMap, geocoder: για το φύλλο «Πού είναι η δουλειά;» (src/where-sheet.js). fix(loc, onSaved),
  * openClient(id, back, quote), openBase(onSaved): της εφαρμογής. online(), onNet(f): σύνδεση και αλλαγή της. now(): ώρα (για τα τεστ).
  */
-export function mountMapSection({show, cta, quotes, clients, deps, city, shop, askCity, mapUi, navigate, navigateDay, schedule, fix, openClient, openBase,
+export function mountMapSection({show, cta, quotes, clients, deps, city, shop, askCity, mapUi, navigate, navigateDay, schedule, placeJob, fixOnMap, geocoder, fix, openClient, openBase,
   online = () => navigator.onLine, onNet = () => {}, now = Date.now}){
   let day = null, items = [], sel = null, next = null, past = false, everyone = false, handle = null, gen = 0, view = null, full = false, lastToday = null, aim = null, turning = 0;
   const on = () => $('s-map').classList.contains('on');
@@ -53,7 +55,9 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
     ${main(i)}${telOf(i.phone) ? `<a class="job-call" href="tel:${esc(telOf(i.phone))}">${icon('call')}Κλήση</a>` : ''}
     ${i.faint ? '<p class="job-about">Θέση κατά προσέγγιση</p>' : ''}<div class="job-more">${i.loc && (i.pinned || i.address) ? `<button type="button" class="linkbtn" data-act="fix">${i.pinned ? 'Διόρθωση θέσης' : 'Δείξε στον χάρτη'}</button>` : ''}${i.client_id ? '<button type="button" class="linkbtn" data-act="client">Καρτέλα πελάτη</button>' : ''}<button type="button" class="linkbtn job-all" data-act="more" aria-expanded="false" hidden>Όλη η σημείωση</button></div></article>`;
   const client = (...a) => { setFull(false); openClient(...a); };
-  const place = i => { if(i.loc) fix(i.loc, render); else client(i.client_id, open, i.q); };
+  const where = mountWhereSheet({place: placeJob, fixOnMap, geocoder, bias: city, online,
+    async onDone(i){ await refresh(i); $('mapCards').children[items.indexOf(sel)]?.querySelector('.job-go')?.focus({preventScroll: true}); }});
+  const place = i => where.open(i);
   function act(name, i){
     if(!i) return;
     if(name === 'nav') navigate(i);
@@ -73,7 +77,7 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
   function fit(){
     clip();
     const el = $('mapCards').children[everyone ? 0 : items.indexOf(sel)];
-    if(el && el.offsetHeight) $('mapCards').style.height = el.offsetHeight + 'px';
+    if(el && el.offsetHeight) $('mapCards').style.height = el.getBoundingClientRect().height + 'px';
   }
   const watch = globalThis.ResizeObserver ? new ResizeObserver(fit) : null;      // γράμματα που φορτώνουν ή μεγαλώνουν, περιστροφή
   const watchCards = () => { watch?.disconnect(); for(const c of $('mapCards').children) watch?.observe(c); };
@@ -160,7 +164,7 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
       + `<label class="map-pick${other ? ' on' : ''}"><b>${other ? esc(dayName(when1, now())) : 'Άλλη'}</b><input type="date" id="mapPlanDay" aria-label="Άλλη μέρα" min="${athensToday(now())}" value="${when1 ?? ''}"></label>`;
     $('mapPlanSave').disabled = !when1;
   }
-  const choose = d => { when1 = d; planDays(); ($('mapPlanDays').querySelector(`[data-day="${d}"]`) ?? $('mapPlanDay')).focus(); };
+  const choose = d => { when1 = d; $('mapPlanErr').hidden = true; planDays(); ($('mapPlanDays').querySelector(`[data-day="${d}"]`) ?? $('mapPlanDay')).focus(); };
   $('mapNoDay').onclick = () => { queue = withoutDay(quotes()); total = queue.length; if(total){ planNext(); plan.showModal(); } };
   $('mapPlanDays').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if(b) choose(b.dataset.day); });
   $('mapPlanDays').addEventListener('change', e => { if(e.target.id === 'mapPlanDay' && isDate(e.target.value) && e.target.value >= athensToday(now())) choose(e.target.value); });
@@ -235,6 +239,14 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
     } catch { if(my === gen){ setFull(false); $('mapStage').hidden = true; $('mapFail').hidden = false; } }
   }
 
+  /** Ξαναγράφει την οθόνη και μένει στην ίδια δουλειά (π.χ. βρέθηκε η θέση της λίγο μετά την αποθήκευση). */
+  async function refresh(keep = sel){
+    if(!on() || everyone) return;
+    const key = i => i?.q && (i.q.id ?? i.q.no), was = key(keep);
+    await render();
+    const same = items.find(i => key(i) === was);
+    if(same && same !== sel) select(same);
+  }
   /** Πάτημα στον χάρτη. Πολλές στο ίδιο ακριβώς σημείο: κάθε πάτημα πάει στην επόμενή τους. */
   function pick(list){
     const i = list.length > 1 ? list[(list.indexOf(sel) + 1) % list.length] : list[0];
@@ -297,9 +309,9 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
     show('s-map', 'Χάρτης'); cta(null);
     return render();
   }
-  return {open: () => { day = null; everyone = false; return open(); }, render, get state(){ return {day, everyone, full}; },
+  return {open: () => { day = null; everyone = false; return open(); }, render, refresh, get state(){ return {day, everyone, full}; },
     /** «Πίσω» μέσα στην οθόνη: πρώτα το φύλλο, μετά η πλήρης οθόνη, μετά οι πελάτες. */
-    back(){ for(const d of [plan, sheet]) if(d.open){ d.close(); return true; } if(full){ setFull(false); return true; } if(everyone){ everyone = false; render(); return true; } return false; },
-    leave(){ window.speechSynthesis?.cancel(); setFull(false); queue = []; for(const d of [plan, sheet]) if(d.open) d.close(); handle?.destroy(); handle = null; gen++; items = []; sel = next = null;
+    back(){ if(where.isOpen){ where.close(); return true; } for(const d of [plan, sheet]) if(d.open){ d.close(); return true; } if(full){ setFull(false); return true; } if(everyone){ everyone = false; render(); return true; } return false; },
+    leave(){ window.speechSynthesis?.cancel(); setFull(false); queue = []; where.close(); if(!$('mapFix').hidden) $('mapFix').querySelector('[data-fix-cancel]').click(); for(const d of [plan, sheet]) if(d.open) d.close(); handle?.destroy(); handle = null; gen++; items = []; sel = next = null;
       for(const id of ['mapCards', 'mapList', 'mapBar', 'mapDays', 'mapDots']) $(id).innerHTML = ''; $('mapLabel').textContent = $('mapSay').textContent = ''; }};
 }

@@ -50,13 +50,17 @@
 | | dev | prod |
 |---|---|---|
 | Project | `xykffuqjeruljtwpbrdf` | `myyecdraxrkkwojppglb` |
+| Βήματα 1–5 | ✓ 24/12/2026 | ✗ |
 
-Τα βήματα 3 και 4 γίνονται από φάκελο με την τελευταία έκδοση του `lab`. Από παλιό φάκελο θα ανέβαινε παλιά function.
+- Στο prod, πριν από όλα: αντίγραφο ασφαλείας (`docs/backup.md`), όπως πριν από κάθε migration.
+- Τα βήματα 3 και 4 γίνονται από φάκελο με την τελευταία έκδοση του `lab`. Από παλιό φάκελο θα ανέβαινε παλιά function.
+- Στα βήματα 3 και 4 το εργαλείο ζητά επιβεβαίωση. Κοίτα το **όνομα** του project: τη λέξη «production» τη γράφει και για το dev.
 
-**1. Βάση.** SQL Editor → όλο το `supabase/migrations/20261225000000_job_push.sql` → Run. Θα δεις: «Success. No rows returned».
+**1. Βάση.** SQL Editor → όλο το `supabase/migrations/20261225000000_job_push.sql` → Run. Προειδοποιεί για «destructive operations»: τα
+`delete` είναι μέσα στις νέες συναρτήσεις και πιάνουν μόνο τους νέους πίνακες → **Run query**. Θα δεις: «Success. No rows returned».
 
-**2. Έλεγχος.** Νέο query → όλο το `supabase/tests/job-push-rls.sql` → Run. Θα δεις: «JOB PUSH RLS OK». Δεν αφήνει τίποτα πίσω. Και το
-`supabase/tests/migration-status.sql`: η γραμμή 19 λέει `true`.
+**2. Έλεγχος.** Νέο query → όλο το `supabase/tests/job-push-rls.sql` → Run → **Run without RLS** (ο πίνακας που φτιάχνει είναι
+προσωρινός). Θα δεις: «JOB PUSH RLS OK». Δεν αφήνει τίποτα πίσω. Και το `supabase/tests/migration-status.sql`: η γραμμή 19 λέει `true`.
 
 **3. Κλειδί.** Στο τερματικό, με τον λογαριασμό που έχει το project:
 
@@ -70,20 +74,19 @@ node tools/push/make-key.mjs dev
 
 Θα δεις: «Έτοιμο: το dev έχει κλειδί ειδοποιήσεων.» Το κλειδί δεν εμφανίζεται πουθενά και δεν χρειάζεται αντίγραφο. Για το prod: `prod`.
 
-**4. Function.**
+**4. Functions.**
 
 ```bash
-npx supabase functions deploy job-push --project-ref xykffuqjeruljtwpbrdf
+npx supabase functions deploy job-push delete-account --remote=xykffuqjeruljtwpbrdf
 ```
 
-```bash
-npx supabase functions deploy delete-account --project-ref xykffuqjeruljtwpbrdf
-```
+Και η `delete-account`, γιατί η διαγραφή λογαριασμού σβήνει τώρα και τις συσκευές του. Για το prod αλλάζει μόνο το ref.
 
-Η δεύτερη γιατί η διαγραφή λογαριασμού σβήνει τώρα και τις συσκευές του. Για το prod αλλάζει μόνο το ref.
-
-**5. Έλεγχος.** Supabase → Edge Functions → `job-push`: υπάρχει, με «Verify JWT» ανοιχτό. Μετά την πρώτη κλήση, τα Logs γράφουν
+**5. Έλεγχος.** Supabase → Edge Functions → `job-push`: υπάρχει, με το «Verify JWT with legacy secret» ανοιχτό. Μένει ανοιχτό: παρά το όνομα,
+δέχεται και τα νέα κλειδιά ([Supabase](https://supabase.com/docs/guides/functions/auth-headers)). Μετά την πρώτη κλήση, τα Logs γράφουν
 `"push":"set"`. Αν γράφουν `"missing"`, λείπει το κλειδί (βήμα 3).
+
+Στο dev πέρασαν όλα. Κλήση από συνδεδεμένο χρήστη και αληθινή αποστολή δεν δοκιμάστηκαν εκεί: γίνονται στο βήμα 7.
 
 **6. Άνοιγμα για την ομάδα.** Αφού τελειώσουν όλα και στο prod, ένα μικρό PR: ✓ ✓ στη γραμμή 19 του `docs/migrations.md` και
 `REQUEST_PUSH_ENABLED: true` στο `MAX_FLAGS` (`src/config.js`). Το `npm test` δεν το αφήνει να ανοίξει χωρίς τα δύο ✓.

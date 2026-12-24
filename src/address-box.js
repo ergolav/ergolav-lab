@@ -25,12 +25,14 @@ export function pickStatus(r, typed = ''){
   if(!r.street) return 'none';
   return !r.approx && r.housenumber && (!n || same(n, r.housenumber)) ? 'confirmed' : 'auto';
 }
+/** «Κέντρο» υπάρχει σε κάθε πόλη: τότε κρατάμε την πόλη. */
+export const areaOf = r => r.city && r.city !== r.area && (/^κ[εέ]ντρο$/i.test(r.area || '') || !knownArea(r.area) && knownArea(r.city)) ? r.city : r.area || '';
 /** Μια πρόταση → ό,τι αποθηκεύεται για τη διεύθυνση. */
 export function fromPick(r, typed = ''){
   const geo_status = pickStatus(r, typed), text = splitAddress(typed).address_text, low = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   // Έγραφε την ίδια την περιοχή («Χαλάν»): δεν είναι οδός.
   const own = r.area && low(r.area).startsWith(low(text)) ? '' : text;
-  return {address_text: streetOf(r, typed) || own, area: r.area || '', postal_code: r.postal_code || '',
+  return {address_text: streetOf(r, typed) || own, area: areaOf(r), postal_code: r.postal_code || '',
     ...(geo_status === 'none' ? {geo_status, lat: null, lng: null} : {geo_status, lat: r.lat, lng: r.lng})};
 }
 /** Κείμενο που έγραψε, χωρίς πρόταση: «Ολύμπου 15, Κυψέλη» → οδός και περιοχή χωριστά, αν η περιοχή είναι γνωστή. */
@@ -53,7 +55,7 @@ export function mountAddressBox({input, box, geocoder, bias, query = () => input
       if(list.length) markSearch(null);
       if(document.activeElement !== input && !box.contains(document.activeElement)) return hide();
       const typed = input.value;
-      box.innerHTML = list.map((r, i) => `<button type="button" class="sug" role="option" data-r="${i}"><b>${esc(streetOf(r, typed) || r.area || r.label)}</b><small>${esc([r.street ? r.area : '', r.postal_code].filter(Boolean).join(', '))}${pickStatus({...r, approx}, typed) === 'confirmed' ? '' : ' · περίπου'}</small></button>`).join('') + (list.length ? CREDIT_HTML : '');
+      box.innerHTML = list.map((r, i) => `<button type="button" class="sug" role="option" data-r="${i}"><b>${esc(streetOf(r, typed) || r.area || r.label)}</b><small>${esc([r.street ? r.area : '', r.city && r.city !== r.area ? r.city : '', r.postal_code].filter(Boolean).join(', '))}${pickStatus({...r, approx}, typed) === 'confirmed' ? '' : ' · περίπου'}</small></button>`).join('') + (list.length ? CREDIT_HTML : '');
       box.hidden = !list.length;
       box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
         const r = {...list[+b.dataset.r], approx};

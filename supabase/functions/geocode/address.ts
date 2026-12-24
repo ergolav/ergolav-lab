@@ -5,17 +5,23 @@
 export const fold = (s: string): string => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/ς/g, 'σ').replace(/[.,·;:]/g, ' ').replace(/\s+/g, ' ').trim();
 
-// Γένος από την κατάληξη της επόμενης λέξης: «Αγ. Παρασκευής» → Αγίας, «Αγ. Δημητρίου» → Αγίου, «Αγ. Αναργύρων» → Αγίων.
+// Γένος και πτώση από την επόμενη λέξη: «Αγ. Παρασκευής» → Αγίας, «Αγ. Παρασκευή» → Αγία, «Αγ. Δημητρίου» → Αγίου,
+// «Αγ. Δημήτριος» → Άγιος, «Αγ. Αναργύρων» → Αγίων, «Αγ. Ανάργυροι» → Άγιοι.
+const MALE = new Set(['ιωαννησ', 'αθανασησ', 'θωμασ', 'λουκασ', 'ανδρεασ', 'ηλιασ', 'μηνασ']);      // ονομαστική σε -ης/-ας
 function saint(next: string): string {
   const w = fold(next);
-  if (/(ων)$/.test(w)) return 'Αγίων';
+  if (/οσ$/.test(w) || MALE.has(w)) return 'Άγιος';
+  if (/ων$/.test(w)) return 'Αγίων';
+  if (/οι$/.test(w)) return 'Άγιοι';
   if (/(ησ|ασ)$/.test(w)) return 'Αγίας';
+  if (/(η|α)$/.test(w)) return 'Αγία';
   return 'Αγίου';
 }
 
 /** Συντομογραφίες → ολόκληρες λέξεις (Λεωφ., Αγ., Πλ., Οδ., Αρ.). Τα υπόλοιπα μένουν όπως γράφτηκαν. */
 export function expand(text: string): string {
-  const words = String(text ?? '').replace(/\s+/g, ' ').trim().split(' ');
+  // «Αγ.Παρασκευής», «Λ.Κηφισίας»: και χωρίς κενό μετά την τελεία.
+  const words = String(text ?? '').replace(/(^|[\s,])(Αγ|Λεωφ|Λ|Πλ|Οδ)\.(?=\p{L})/giu, '$1$2. ').replace(/\s+/g, ' ').trim().split(' ');
   const out: string[] = [];
   for (let i = 0; i < words.length; i++) {
     const w = words[i], k = fold(w).replace(/\s/g, '');
@@ -53,29 +59,32 @@ export function cleanBias(b: unknown): Bias | null {
 export const cacheKey = (q: string, bias: Bias | null): string =>
   `${fold(expand(q))}|${bias ? `${bias.lat.toFixed(2)},${bias.lng.toFixed(2)}` : '-'}`.slice(0, 300);
 
-export type Result = { label: string; street: string; housenumber: string; area: string; postal_code: string; lat: number; lng: number };
+export type Result = { label: string; street: string; housenumber: string; area: string; city: string; postal_code: string; lat: number; lng: number };
 
 /** Ένα αποτέλεσμα του παρόχου (Geoapify, format=json) → ό,τι δείχνει η εφαρμογή. null αν δεν είναι στην Ελλάδα ή χωρίς θέση. */
 export function fromProvider(r: Record<string, unknown>): Result | null {
   const s = (v: unknown) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
-  const lat = Number(r?.lat), lng = Number(r?.lon);
+  const num = (v: unknown) => typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN;      // null → όχι 0
+  const lat = num(r?.lat), lng = num(r?.lon);
   if (s(r?.country_code).toLowerCase() !== 'gr' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   const street = s(r.street), housenumber = s(r.housenumber);
   const area = s(r.suburb) || s(r.district) || s(r.city) || s(r.county) || s(r.state);
+  const city = s(r.city) || s(r.county);      // «Κέντρο» υπάρχει σε κάθε πόλη: η πόλη τις ξεχωρίζει
   const postal_code = s(r.postcode).replace(/\s/g, '').slice(0, 10);
   const first = [street, housenumber].filter(Boolean).join(' ') || s(r.name) || s(r.address_line1);
-  const label = [first, area !== first ? area : '', postal_code].filter(Boolean).join(', ');
+  const label = [first, area !== first ? area : '', city !== area && city !== first ? city : '', postal_code].filter(Boolean).join(', ');
   if (!label) return null;
-  return { label: label.slice(0, 200), street: street.slice(0, 120), housenumber: housenumber.slice(0, 20), area: area.slice(0, 120),
+  return { label: label.slice(0, 200), street: street.slice(0, 120), housenumber: housenumber.slice(0, 20), area: area.slice(0, 120), city: city.slice(0, 120),
     postal_code, lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
 }
 
-/** Χωρίς διπλά (ίδια ετικέτα), έως limit. */
+/** Χωρίς διπλά (ίδια ετικέτα στο ίδιο μέρος, ~1 χλμ.), έως limit. Ίδια ετικέτα σε άλλο μέρος δεν είναι διπλή. */
 export function dedupe(list: (Result | null)[], limit = 5): Result[] {
   const seen = new Set<string>(), out: Result[] = [];
   for (const r of list) {
-    if (!r || seen.has(fold(r.label))) continue;
-    seen.add(fold(r.label)); out.push(r);
+    const k = r ? `${fold(r.label)}|${r.lat.toFixed(2)}|${r.lng.toFixed(2)}` : '';
+    if (!r || seen.has(k)) continue;
+    seen.add(k); out.push(r);
     if (out.length >= limit) break;
   }
   return out;

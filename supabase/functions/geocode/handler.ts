@@ -17,7 +17,8 @@ export const ALLOWED_ORIGINS = [
 ];
 export const PER_DAY = 300;          // αναζητήσεις ανά χρήστη τη μέρα (ώρα Ελλάδας)
 export const PER_MINUTE = 40;        // και ανά λεπτό (με 400 ms καθυστέρηση στο πληκτρολόγημα, άνετο)
-export const CACHE_DAYS = 30;
+export const CACHE_DAYS = 30, EMPTY_CACHE_DAYS = 1;      // «δεν βρέθηκε»: ξαναρωτάμε την επόμενη μέρα
+export const TIMEOUT_MS = 6000;      // συνολικά για μία αναζήτηση: μετά, η εφαρμογή συνεχίζει χωρίς προτάσεις
 export const MIN_CHARS = 3, MAX_CHARS = 200, LIMIT = 5;
 export const PROVIDER_URL = 'https://api.geoapify.com/v1/geocode/autocomplete';
 // Ταυτότητα προς τον πάροχο (κανένα στοιχείο χρήστη).
@@ -28,7 +29,7 @@ type Admin = {
   rpc(fn: string, args: Record<string, unknown>): Promise<{ data: unknown; error: unknown }>;
   from(table: string): any;
 };
-export type Deps = { admin: Admin; fetch: typeof fetch; apiKey: string; now?: () => number; allowed?: string[] };
+export type Deps = { admin: Admin; fetch: typeof fetch; apiKey: string; now?: () => number; allowed?: string[]; timeoutMs?: number };
 
 export function corsHeaders(origin: string | null, allowed: string[] = ALLOWED_ORIGINS): Record<string, string> {
   const h: Record<string, string> = {
@@ -51,12 +52,13 @@ export function providerUrl(text: string, bias: Bias | null, apiKey: string): st
 }
 
 async function search(text: string, bias: Bias | null, deps: Deps): Promise<{ results: Result[]; approx: boolean }> {
-  const list = variants(text);
+  const list = variants(text), signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
   for (let i = 0; i < list.length; i++) {
-    const res = await deps.fetch(providerUrl(list[i], bias, deps.apiKey), { headers: { Accept: 'application/json', 'User-Agent': USER_AGENT } });
+    const res = await deps.fetch(providerUrl(list[i], bias, deps.apiKey), { signal, headers: { Accept: 'application/json', 'User-Agent': USER_AGENT } });
     if (!res.ok) throw new Error(`provider_${res.status}`);
     const body = await res.json().catch(() => null);
-    const rows = Array.isArray(body?.results) ? body.results : [];
+    if (!Array.isArray(body?.results)) throw new Error('provider_bad');      // χαλασμένη απάντηση: όχι «δεν βρέθηκε», και όχι στην cache
+    const rows = body.results;
     const results = dedupe(rows.map((r: Record<string, unknown>) => fromProvider(r)), LIMIT);
     // «approx»: βρέθηκε μόνο χωρίς αριθμό ή μόνο η περιοχή — η εφαρμογή το δείχνει και δεν το κάνει ποτέ 'confirmed' μόνο του.
     if (results.length) return { results, approx: i > 0 };
@@ -74,6 +76,9 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (!jwt) return json(401, { error: 'not_signed_in' }, cors);
   const { data, error } = await deps.admin.auth.getUser(jwt);
   const uid = data?.user?.id;
+  // Ο έλεγχος λογαριασμού δεν απαντά: δεν λέμε «συνδέσου» σε κάποιον που είναι συνδεδεμένος.
+  const e = error as { status?: number; name?: string } | null;
+  if (e && (e.name === 'AuthRetryableFetchError' || !e.status || e.status >= 500)) return json(503, { error: 'auth_unavailable' }, cors);
   if (error || !uid) return json(401, { error: 'not_signed_in' }, cors);
 
   const body = await req.json().catch(() => null);
@@ -93,7 +98,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 
     const out = await search(q, bias, deps);
     if (!out.approx) {
-      const expires = new Date(now() + CACHE_DAYS * 86400e3).toISOString();
+      const expires = new Date(now() + (out.results.length ? CACHE_DAYS : EMPTY_CACHE_DAYS) * 86400e3).toISOString();
       await deps.admin.from('geocode_cache').upsert({ key, results: out.results, created_at: nowIso, expires_at: expires }, { onConflict: 'key' });
     }
     return json(200, { results: out.results, approx: out.approx, cached: false }, cors);

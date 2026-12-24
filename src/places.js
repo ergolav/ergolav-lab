@@ -49,7 +49,7 @@ function readRoad(whole){
     const tk = tail.length === 5 || /^\D{1,3}[1-8]\d{2}\s?\d{2}(?!\d)/.test(cluster.slice(one[0].length));
     if(all.length >= 8 && all.length <= 10 && /^(?:69|2)/.test(all) && !tk) return {road: name, rest: ''};
     const letter = text.slice(at + one[0].length).match(/^\s?\p{L}(?!\p{L})/u)?.[0] ?? '';
-    return {road: `${name} ${one[0]}${letter}`, rest: text.slice(at + one[0].length + letter.length)};
+    return {road: `${name} ${one[0]}${letter}`, number: (one[0] + letter).replace(/\s+/g, ' ').trim(), rest: text.slice(at + one[0].length + letter.length)};
   };
   for(let m; m = runs.exec(head);){
     const before = head.slice(0, m.index), named = /\p{L}/u.test(before);
@@ -72,6 +72,8 @@ export function mapText(street, area = ''){
   const a = [String(area ?? '').replace(/\s+/g, ' ').trim(), ...rest.split(SEP).map(x => x.trim())].find(x => x && knownArea(x));
   return a ? `${road}, ${a}` : road;
 }
+/** Ο αριθμός σπιτιού που έγραψε («Ολύμπου 15Α, Κυψέλη» → «15Α»), ή ''. */
+export const houseNumber = street => readRoad(String(street ?? '').replace(/[ \t]+/g, ' ').trim()).number ?? '';
 /** Ένας αριθμός για κλήση: ο πρώτος, αν έχουν γραφτεί δύο. '' αν δεν υπάρχει. */
 export function telOf(phone){
   const p = String(phone ?? '').replace(/[\s\-–.()]/g, ''), abroad = p.match(/^(?:\+|00)(?!30)\d{6,15}/), gr = p.match(/(?:(?:\+|00)30)?(?:69\d{8}|2\d{9})/);

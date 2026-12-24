@@ -171,6 +171,16 @@ export function saveQuote(q, now = Date.now()){
   return ok;
 }
 
+/** Καρτέλα πελάτη και τοποθεσία μιας προσφοράς (από τον Χάρτη): μόνο οι δύο κωδικοί, τίποτα από το περιεχόμενο ή την υπογραφή της. */
+export function linkQuote(key, {client_id, location_id}, now = Date.now()){
+  const seen = seenBy(), m = match(key), list = stored(), i = list.findIndex(q => m(q) && seen(q));      // μόνο δική του
+  if(i < 0) return false;
+  const c = clean({...list[i], ...(client_id && {client_id}), ...(location_id && {location_id}), updated: after(list[i].updated ?? list[i].at, now)});
+  if(!c) return false;
+  list[i] = c;
+  return write(list);
+}
+
 /** Υπογραφή πελάτη (SIGNATURE_ENABLED, src/signature.js): μπαίνει στην προσφορά χωρίς να αλλάξει τίποτα άλλο.
  *  Νέα υπογραφή αντικαθιστά την παλιά (π.χ. την «άκυρη – η προσφορά άλλαξε»). false αν δεν υπάρχει ή δεν αποθηκεύτηκε. */
 export function signQuote(key, signature, now = Date.now()){

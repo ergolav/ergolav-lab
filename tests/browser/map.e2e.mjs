@@ -167,7 +167,7 @@ try {
   await on.type('#locAddress', 'πρου 7', {delay: 40});
   await on.waitForSelector('#locSug:not([hidden]) .sug');
   ok('true: μία αναζήτηση μετά το τελευταίο πλήκτρο (καθυστέρηση 400 ms)', on.geo.length === geoBefore + 1, `${on.geo.length - geoBefore}`);
-  ok('true: αποτελέσματα «οδός αριθμός, περιοχή, ΤΚ»', (await on.textContent('#locSug .sug')).trim() === 'Κύπρου 7, Χαλάνδρι, 15233');
+  ok('true: αποτελέσματα «οδός αριθμός, περιοχή, ΤΚ»', (await on.innerText('#locSug .sug')).replace(/\s*\n\s*/g, ', ').trim() === 'Κύπρου 7, Χαλάνδρι, 15233', await on.innerText('#locSug .sug'));
   ok('true: στη function ΜΟΝΟ κείμενο (+ κέντρο)· ΠΟΤΕ οι σημειώσεις πρόσβασης',
     on.geo.every(g => Object.keys(g).every(k => k === 'q' || k === 'bias') && !/4321|Κωδικός/.test(JSON.stringify(g))), JSON.stringify(on.geo.at(-1)));
   await on.click('#locSug .sug');

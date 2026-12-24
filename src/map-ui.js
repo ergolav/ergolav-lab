@@ -13,6 +13,7 @@ import { MIN_ZOOM, MAX_ZOOM, GREECE_BOUNDS } from './cities.js';
 import { styleFor, signImage, housePin, LAYERS_ON } from './map-style.js';
 import { esc } from './html.js';
 import { CREDIT_HTML, messageFor } from './geocode.js';
+import { searchDown, markSearch } from './address-box.js';
 
 export const TILES = {
   source: 'https://tiles.openfreemap.org/planet',
@@ -232,7 +233,7 @@ export async function openFix(root, {title, text, loc, city, typeahead, onSave, 
   kinds.onclick = e => { const b = e.target.closest('[data-kind]'); if(b){ kind = b.dataset.kind; showKind(); } };
   $('[data-fix-none]').hidden = !onNone;
   $('[data-fix-msg]').textContent = '';
-  $('[data-fix-q]').value = text || '';
+  $('[data-fix-q]').value = text || ''; $('[data-fix-q]').hidden = searchDown();      // κουτί που δεν δουλεύει, δεν φαίνεται
   $('[data-fix-results]').innerHTML = '';
   $('[data-fix-here]').hidden = !canLocateHere(env);          // ΜΟΝΟ σε κινητό
   root.hidden = false;
@@ -280,10 +281,16 @@ export async function openFix(root, {title, text, loc, city, typeahead, onSave, 
         msg(`Σύρε τον χάρτη αν χρειάζεται, ώστε ${aimName} να πέσει πάνω στην είσοδο, και πάτα «Αποθήκευση εδώ».`);
       });
     },
-    onError(code){ firstDone = true; msg(`${messageFor(code)} Μπορείς να σύρεις τον χάρτη με το χέρι.`); },
+    onError(code){
+      firstDone = true; markSearch(code);
+      if(!alive) return;
+      $('[data-fix-q]').hidden = searchDown();
+      if(!touched) msg(searchDown() ? `Σύρε τον χάρτη μέχρι ${aimName} να δείχνει την είσοδο.` : `${messageFor(code)} Σύρε τον χάρτη με το χέρι.`);
+    },
   });
   $('[data-fix-q]').oninput = e => { firstDone = true; ta.input(e.target.value); };
-  if(start.from !== 'a' && text) ta.input(text);
+  if(start.from !== 'a' && text && !searchDown()) ta.input(text);
+  else if(!base && start.from !== 'a') msg(`Σύρε τον χάρτη μέχρι ${aimName} να δείχνει την είσοδο.`);
   $('[data-fix-here]').onclick = () => {
     if(!navigator.geolocation) return void msg('Το κινητό δεν δίνει τοποθεσία· σύρε τον χάρτη με το χέρι.');
     msg('Βρίσκω πού είσαι…');

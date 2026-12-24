@@ -16,7 +16,7 @@ import { tiers, priceKey, history, remember, ageLabel, isStale, ageDays, loadAll
 import { registerCustom, migrateCustom, refFor, refStatus, offersFor, createPriceSync, priceDate, ownPrice, CHECK_DAYS } from './price-watch.js';
 import { loadProfile, saveProfile, initials, takeQuoteNo, getLogo } from './profile.js';
 import { fitImage } from './image.js';
-import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned, signQuote } from './history.js';
+import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned, signQuote, linkQuote } from './history.js';
 import { createQuoteSync } from './sync.js';
 import { createSettingsSync, claimDevice, wipeAccountData, pendingCount as settingsPending, loadVat, saveVat, SYNCED_KEYS } from './settings-sync.js';
 import { mountWhen } from './when-ui.js';
@@ -31,6 +31,7 @@ import { setViewer as setLocationViewer, claimUnowned as claimLocations, wipeLoc
   getLocation, placeText } from './locations.js';
 import { syncLocations, pendingCount as locationsPending, forgetLocationSync } from './locations-sync.js';
 import { createGeocoder, typeahead } from './geocode.js';
+import { mountAddressBox, searchDown, markSearch } from './address-box.js';
 import { mountLocations } from './locations-ui.js';
 import { recipient, recipientHtml, techContact, signsHtml, titleCase } from './pdf-parts.js';
 import { getStamp, setStamp, setViewer as setStampViewer, wipeStamp } from './stamp.js';
@@ -1306,9 +1307,12 @@ $('quotesOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'list'}); 
 $('statsOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'stats'}); };
 $('histBack').onclick = () => histReturn ? histReturn() : calendar.open({reset: false});     // πίσω εκεί που ήταν (μήνας, μέρα, προβολή)
 // ─── Καρτέλα πελάτη (CLIENTS_ENABLED, μόνο Pro/Max): με το flag κλειστό δεν στήνεται τίποτα ───
+// Ο geocoder στήνεται λίγο πιο κάτω· η φόρμα της προσφοράς τον ζητά μόνο όταν γράψει ο τεχνικός.
+const lateGeocoder = {search: (...a) => geocoder ? geocoder.search(...a) : Promise.reject(new Error('signed_out'))};
 const clientsUi = CLIENTS_ENABLED ? mountClients({show, cta, showEmpty: PILOT, quotes: () => listQuotes(), home: () => toStart(),
   onChange: () => quoteSync?.changed(),
-  ...(MAP_ENABLED && {onCard: id => locationsUi?.render(id), locationFor: (c, address) => locationsUi?.forQuote(c, address) ?? null,
+  ...(MAP_ENABLED && {onCard: id => locationsUi?.render(id), locationFor: (c, address, pick) => locationsUi?.forQuote(c, address, pick) ?? null,
+    addressBox: (input, box) => mountAddressBox({input, box, geocoder: lateGeocoder, bias: () => reference(), online}),
     onDeleted: id => deleteLocationsOf(id)}),
   ...(PILOT && {onDeleted: id => deleteLocationsOf(id)}),
   onOpenQuote: key => {
@@ -1340,6 +1344,13 @@ if(MAP_ENABLED){
   mapSection = mountMapSection({show, cta, quotes: () => listQuotes(), clients: () => listClients(),
     deps: {getLocation, locationsOf: id => listLocations(id), getClient}, city: () => reference(), shop: () => getWorkArea().shop,
     askCity, mapUi: () => loadMap(), navigate: i => i.loc ? locationsUi.navigate(i.loc) : locationsUi.navigateText(i.address), navigateDay: r => locationsUi.navigateDay(r),
+    placeJob(i, fields, name){
+      const r = locationsUi.placeJob(i.q, i.loc, fields, name);
+      if(!r || ((r.location_id !== i.q.location_id || r.client_id !== i.q.client_id) && !linkQuote(i.q.id ?? i.q.no, r))) return false;
+      clientsUi?.refresh(); quoteSync?.changed();
+      return true;
+    },
+    fixOnMap: openJobFix, geocoder,
     schedule: (id, patch) => { const ok = !!updateQuote(id, patch); if(ok){ syncHistoryButton(); quoteSync?.changed(); } return ok; },
     fix: (loc, then) => openMapFix(loc, {onSaved: then}), online, onNet,
     openBase: then => openBase({shop: getWorkArea().shop, city: reference(), save: s => { const ok = setShop(s); if(!ok) alert('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); then(ok && !!s); }}),
@@ -1417,7 +1428,7 @@ if(MAP_ENABLED){
         $('pfShopHint').textContent = 'Η θέση του συνεργείου βρέθηκε: θα φαίνεται στον χάρτη.';
       });
     },
-    onError(code){ $('pfShopSug').hidden = true; $('pfShopHint').textContent = messageFor(code); },
+    onError(code){ markSearch(code); $('pfShopSug').hidden = true; $('pfShopHint').textContent = searchDown() ? 'Πάτα «Βάλε τη στον χάρτη» για να δείξεις το σημείο.' : messageFor(code); },
   }) : null;
   $('pfShop').addEventListener('input', () => {
     pfShop = null;
@@ -1443,6 +1454,17 @@ async function openMapFix(loc, {onSaved} = {}){
       },
     });
   } catch { $('mapFix').hidden = true; document.documentElement.classList.remove('fix-open'); alertNoMap(); }
+}
+/** «Δείξε στον χάρτη» από το φύλλο του Χάρτη: το σταυρόνημα, πριν υπάρξει τοποθεσία. at: η θέση του κινητού ή null. */
+async function openJobFix(i, {at, text, onSaved, onCancel}){
+  const map = await loadMap().catch(() => null);
+  if(!map || !online()){ alertNoMap(); return onCancel(); }
+  let saved = null;
+  try {
+    await map.openFix($('mapFix'), {title: 'Πού είναι η δουλειά;', text, loc: at ? {geo_status: 'confirmed', ...at} : i.loc, city: reference(),
+      typeahead: opts => typeahead({geocoder: lateGeocoder, bias: () => reference(), ...opts}),
+      onSave: ({lat, lng}) => { saved = {lat, lng, geo_status: 'confirmed'}; }, onClose: () => saved ? onSaved(saved) : onCancel()});
+  } catch { $('mapFix').hidden = true; document.documentElement.classList.remove('fix-open'); alertNoMap(); onCancel(); }
 }
 /** «Πού είναι η βάση σου;»: από τον Χάρτη ή από τα «Τα στοιχεία σου». save(shop) ή save(null) όταν τη βγάζει. */
 async function openBase({shop, city, save}){

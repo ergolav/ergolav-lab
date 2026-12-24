@@ -2031,7 +2031,7 @@ if(push && playHome) openJob = async id => {
 // Επιστροφή από Google ή σύνδεσμο email (?code, ?error): η σύνδεση συνεχίζει χωρίς να ξαναρωτήσουμε.
 if(play && !draft && !authLocked && play.resume()) { /* το αίτημα που περίμενε τη σύνδεση */ }
 else if(playHome && !draft && !authLocked && PROFILE && push?.waits()) void openJob(push.take());
-else if(play && !draft && (authLocked ? !/[?&](code|error)=/.test(location.search) : play.pending())) play.choose();
+else if(play && !draft && (authLocked ? !account.notice && !/[?&](code|error)=/.test(location.search) : play.pending())) play.choose();
 if(draft){
   $('client').value = draft.client;
   if(draft.screen === 's-lines') buildLines(draft.text);

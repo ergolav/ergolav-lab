@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,signout → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -198,7 +198,7 @@ const tap = async p => (await worker(p)).evaluate(async () => {
 async function phone(who, width, {profile, photos = true, push = null, ...device} = {}){
   const ctx = await (push ? await pushBrowser() : browser).newContext({viewport: {width, height: width === 320 ? 680 : 780}, hasTouch: true, serviceWorkers: push ? 'allow' : 'block', deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR', ...device});
   const p = await ctx.newPage();
-  Object.assign(p, {who, net: 'ok', errors: [], sent: [], w: width});
+  Object.assign(p, {who, net: 'ok', errors: [], sent: [], logouts: [], w: width});      // logout: τι απαντά ο server στην αποσύνδεση (500, 403, 'cut' = κόβεται)· κενό = έγινε
   p.setDefaultTimeout(8000);
   // Λίγο μετά από κάθε αλλαγή οθόνης κινείται και το ιστορικό (src/phone-back.js), και αυτό ακυρώνει ένα goto που μόλις ξεκίνησε.
   const goto = p.goto.bind(p); p.goto = url => goto(url).catch(e => { if(!/ERR_ABORTED/.test(e.message)) throw e; return goto(url); });
@@ -235,7 +235,10 @@ async function phone(who, width, {profile, photos = true, push = null, ...device
       return u ? json(200, session(u)) : json(400, {code: 'invalid_credentials', message: 'x'});
     }
     if(url.pathname.endsWith('/auth/v1/user')){ const u = byToken((req.headers().authorization || '').replace('Bearer ', '')); return u ? json(200, session(u).user) : json(401, {}); }
-    if(url.pathname.endsWith('/auth/v1/logout')) return route.fulfill({status: 204, headers: cors});
+    if(url.pathname.endsWith('/auth/v1/logout')){
+      p.logouts.push(url.searchParams.get('scope'));
+      return p.logout === 'cut' ? route.abort('connectionreset') : p.logout ? json(p.logout, {error_code: p.logout === 403 ? 'session_not_found' : 'unexpected_failure', msg: 'x'}) : route.fulfill({status: 204, headers: cors});
+    }
     if(p.push && url.pathname.endsWith('/functions/v1/delete-account')){ db.call(byToken((req.headers().authorization || '').replace('Bearer ', '')).id, 'job_push_off', {p_endpoint: null}); return json(200, {ok: true}); }      // στη βάση: on delete cascade
     if(p.push && url.pathname.endsWith('/functions/v1/job-push')) return p.net === 'down' ? route.abort('internetdisconnected') : route.fulfill(await pushFunction(req));
     return json(503, {});
@@ -929,7 +932,9 @@ async function push(w){
   // 8. «Από όλες τις συσκευές»: και οι δύο παύουν. Διαγραφή λογαριασμού: δεν μένει τίποτα στη συσκευή.
   const O = USERS.other.id, o2 = await phone('other', w, {...on, profile: {...me, trade: 'Υδραυλικός'}}), kept = p => p.evaluate(() => Object.keys(JSON.parse(localStorage['ergolav.push'] || '{}')).length);
   await role(o2, '#playTech'); await asks(o2); await press(o2, '.play-ask [data-push=yes]'); await text(o2, '.play-ask h2', /^Έτοιμο$/); assert.equal(db.devices(O).length, 2);
-  await o.goto(PLAY); await o.waitForSelector('#s-start.on'); await o.click('#acctBtn'); await o.click('#acctSignOutAll'); await o.waitForSelector('#s-roles.on, #s-login.on'); await until(() => !db.devices(O).length && !o.push.sub, 'λαμβάνει μετά την αποσύνδεση από παντού');
+  await o.goto(PLAY); await o.waitForSelector('#s-start.on'); await o.click('#acctBtn');
+  o.logout = 500; await o.click('#acctSignOutAll'); await text(o, '#acctError', /ακόμα συνδεδεμένη/); await until(() => db.devices(O).length === 1 && o.push.sub, 'η αποσύνδεση δεν έγινε, και έμεινε χωρίς ειδοποιήσεις');
+  o.logout = null; await o.evaluate(() => { window.before = 1; }); await o.click('#acctSignOutAll'); await o.waitForFunction(() => !window.before && /από όλες/.test(document.querySelector('#s-login.on #lgStatus')?.innerText)); await until(() => !db.devices(O).length && !o.push.sub, 'λαμβάνει μετά την αποσύνδεση από παντού');
   await o.goto(PLAY); await o.waitForSelector('#s-roles.on'); await role(o, '#playTech'); await login(o, 'other'); await until(() => db.devices(O).length === 1, 'δεν ξανάνοιξαν'); assert.equal(await kept(o), 1);
   await o.click('#acctBtn'); await o.click('#acctDelete'); await o.fill('#acctDelPw', 'fixture'); await o.click('#acctDelYes'); await o.waitForSelector('#s-roles.on, #s-login.on');
   await until(async () => !db.devices(O).length && !o.push.sub && !await kept(o), 'έμεινε κάτι μετά τη διαγραφή');
@@ -938,7 +943,34 @@ async function push(w){
   console.log('push', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos, daily, back, push}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+/** «Αποσύνδεση από όλες τις συσκευές» με την αληθινή βιβλιοθήκη, όταν ο server αποτυγχάνει ή αρνείται: ποτέ «έγινε», και το μήνυμα μένει μετά το ξαναφόρτωμα. */
+async function signout(w){
+  const has = p => p.evaluate(k => !!localStorage[k], 'sb-' + ref + '-auth-token'), said = (p, id, re) => p.waitForFunction(([id, src]) => !window.before && new RegExp(src).test(document.querySelector('#s-login.on ' + id)?.innerText), [id, re.source]);
+  const all = async p => { await p.evaluate(() => { window.before = 1; }); await p.click('#acctSignOutAll'); };
+  await Promise.all([PLAY, ORIGIN + '/max/'].map(async url => {
+    const p = await tech('tech', w, 'Τεχνικός Ένα'), open = async () => { await p.goto(url); await p.waitForSelector('.screen.on'); await p.waitForFunction(() => window.supabase); await p.click('#acctBtn'); await p.waitForSelector('#s-account.on'); };
+    await open();
+    for(const [n, how] of [500, 'cut'].entries()){
+      p.logout = how; await p.waitForFunction(() => !document.querySelector('#acctSignOutAll').disabled); await all(p);
+      await p.waitForFunction(() => /ακόμα συνδεδεμένη/.test(document.querySelector('#acctError').innerText) && !document.querySelector('#acctSignOutAll').hasAttribute('aria-busy'));
+      await p.waitForTimeout(400); await wake(p); await p.waitForTimeout(200);
+      assert.deepEqual([p.logouts, await has(p), await p.isVisible('#s-account.on'), await p.evaluate(() => window.before)], [Array(n + 1).fill('others'), true, true, 1], how + ': έφυγε από την οθόνη ή δεν ρώτησε τον server');
+    }
+    if(url === PLAY) await step(p, 'signout-failed');
+    p.logout = null; await p.waitForFunction(() => !document.querySelector('#acctSignOutAll').disabled); await all(p); await said(p, '#lgStatus', /^Αποσυνδέθηκες από όλες τις συσκευές/);
+    assert.deepEqual([p.logouts, await has(p)], [['others', 'others', 'others', 'local'], false]);
+    // Ο server δεν δέχεται πια τη συνεδρία: αποσύνδεση μόνο εδώ, και το λέει.
+    await login(p, 'tech'); await p.waitForFunction(() => !document.querySelector('#s-login.on')); await p.waitForTimeout(500);
+    p.logout = 403; await open(); await all(p); await said(p, '#lgError', /^Αποσυνδέθηκες μόνο από αυτή τη συσκευή/);
+    assert.deepEqual([await has(p), await p.isVisible('#lgStatus')], [false, false]);
+    if(url === PLAY){ await step(p, 'signout-only-here'); await p.click('#navBack'); await p.waitForSelector('#s-roles.on'); }
+    await p.goto(url); await p.waitForSelector(url === PLAY ? '#s-roles.on' : '#s-login.on'); await p.waitForTimeout(300); assert.equal(await p.isVisible('#lgError'), false, 'το μήνυμα ξαναβγήκε');
+    assert.deepEqual(p.errors, []); await p.context().close();
+  }));
+  console.log('signout', w, 'OK');
+}
+
+const parts = {journey, accounts, edges, photos, daily, back, push, signout}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); await (await pushing)?.close(); server.close(); }

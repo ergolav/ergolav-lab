@@ -73,7 +73,11 @@ async function supabase(route){
   if(path === '/auth/v1/authorize'){
     return route.fulfill({status: 302, headers: {Location: url.searchParams.get('redirect_to') + '?code=test-code-123'}});
   }
-  if(path === '/auth/v1/logout') return json(route, 204);
+  if(path === '/auth/v1/logout'){                   // server.logout: τι παθαίνει ο server (κωδικός, 'cut' = κόβεται, 'hang' = δεν απαντά)
+    if(server.logout === 'cut') return route.abort('connectionreset');
+    if(server.logout === 'hang') return;
+    return server.logout ? fail(route, server.logout, server.logout === 403 ? 'session_not_found' : 'unexpected_failure', 'x') : json(route, 204);
+  }
   if(path === '/rest/v1/profiles'){
     if(m === 'GET'){
       const row = server.row && {business_name: server.row.business_name, specialty: server.row.specialty, phone: server.row.phone, logo_path: server.row.logo_path};
@@ -398,8 +402,52 @@ try {
     ok('ίδιο email με Google και κωδικό: ΕΝΑΣ λογαριασμός, «email και κωδικό ή Google»', await text(p, '#acctVia') === 'Σύνδεση με email και κωδικό ή με Google');
     // Αποσύνδεση από όλες τις συσκευές
     await p.click('#acctSignOutAll'); await p.waitForSelector('#s-login.on');
-    ok('«Αποσύνδεση από όλες τις συσκευές» → logout scope=global → σύνδεση', reqs('/auth/v1/logout').at(-1).search === '?scope=global' && /όλες τις συσκευές/.test(await text(p, '#lgStatus')));
+    ok('«Αποσύνδεση από όλες τις συσκευές» → πρώτα οι άλλες, μετά αυτή → σύνδεση', reqs('/auth/v1/logout').slice(-2).map(r => r.search).join() === '?scope=others,?scope=local' && /^Αποσυνδέθηκες από όλες τις συσκευές/.test(await text(p, '#lgStatus')));
     await p.context().close();
+  }
+
+  // ── 8γ. «Αποσύνδεση από όλες τις συσκευές» όταν ο server αποτυγχάνει ή αρνείται: ποτέ «έγινε» χωρίς να το επιβεβαιώσει ──
+  {
+    const signed = {...APP, 'ergolav.profile': JSON.stringify({name: 'Παλιά Συσκευή ΟΕ'}), ...storedSession()}, has = p => p.evaluate(k => !!localStorage.getItem(k), `sb-${REF}-auth-token`);
+    const open = async o => { const p = await page(o); await seed(p, signed); await p.goto(BASE); await p.waitForSelector('#s-start.on'); await p.waitForFunction(() => !!window.supabase); return p; };
+    const p = await open({clock: true, viewport: {width: 320, height: 568}});
+    await p.click('#acctBtn'); await p.waitForSelector('#s-account.on');
+    let asked = reqs('/auth/v1/logout').length;
+    for(const [how, name] of [[500, 'ο server αποτυγχάνει (500)'], ['cut', 'η σύνδεση κόβεται'], ['hang', 'ο server δεν απαντά']]){
+      server.logout = how;
+      await p.waitForFunction(() => !document.getElementById('acctSignOutAll').disabled); await p.click('#acctSignOutAll');
+      if(how === 'hang'){ await p.waitForTimeout(300); await p.clock.fastForward(16000); }
+      await p.waitForFunction(() => !document.getElementById('acctSignOutAll').hasAttribute('aria-busy'));
+      const box = await p.locator('#acctError').boundingBox();
+      ok(`${name} → «είναι ακόμα συνδεδεμένη», το μήνυμα φαίνεται και στα 320 px, η συνεδρία υπάρχει`, await onScreens(p) === 's-account' && await has(p) && box?.y >= 0 && box.y + box.height <= 568 &&
+        /Αυτή η συσκευή είναι ακόμα συνδεδεμένη, και μπορεί να είναι και οι άλλες/.test(await text(p, '#acctError')));
+      ok('…και το πάτημα ρώτησε στ’ αλήθεια τον server', reqs('/auth/v1/logout').length === ++asked);
+    }
+    await shot(p, 'signout-all-failed-320');
+    server.logout = null;
+    await p.click('#acctSignOutAll'); await p.waitForSelector('#s-login.on');
+    ok('ο server συνήλθε → «Αποσυνδέθηκες από όλες τις συσκευές»', /^Αποσυνδέθηκες από όλες τις συσκευές/.test(await text(p, '#lgStatus')) && !(await has(p)));
+    ok('κανένα σφάλμα στη σελίδα', p.errs.length === 0, p.errs.join(' | '));
+    await p.context().close();
+
+    server.logout = 403;
+    const q = await open();
+    await q.click('#acctBtn'); await q.click('#acctSignOutAll'); await q.waitForSelector('#s-login.on');
+    ok('ο server αρνείται τη συνεδρία (403) → αποσύνδεση «μόνο από αυτή τη συσκευή», και πώς κλείνει τις άλλες', /^Αποσυνδέθηκες μόνο από αυτή τη συσκευή\. .*συνδέσου ξανά/.test(await text(q, '#lgError')) &&
+      !(await visible(q, '#lgStatus')) && !(await has(q)));
+    await shot(q, 'signout-only-here-390');
+    await q.context().close();
+    server.logout = null;
+
+    // Δύο καρτέλες: η μία αποσυνδέεται όσο η άλλη νομίζει ότι δεν έχει σήμα.
+    const a = await open(), b2 = await page({ctx: a.context()});
+    await b2.goto(BASE); await b2.waitForSelector('#s-start.on'); await b2.waitForFunction(() => !!window.supabase);
+    await b2.route('**/no-signal', r => r.abort('internetdisconnected')); await b2.evaluate(() => fetch('no-signal').catch(() => {}));
+    await a.click('#acctBtn'); await a.click('#acctSignOut'); await a.waitForSelector('#s-login.on'); await b2.waitForTimeout(300);
+    ok('άλλη καρτέλα χωρίς σήμα: δεν κλειδώνει', await onScreens(b2) === 's-start' && !(await has(b2)));
+    await b2.evaluate(() => window.dispatchEvent(new Event('online'))); await b2.waitForSelector('#s-login.on', {timeout: 5000}).catch(() => {});
+    ok('…και μόλις γυρίσει το σήμα κλειδώνει: δεν μένει «μέσα» χωρίς συνεδρία', await onScreens(b2) === 's-login' && /Η σύνδεση έληξε/.test(await text(b2, '#lgError')));
+    await a.context().close();
   }
 
   // ── 8β. Λογαριασμός Google που όρισε κωδικό («Ξέχασα τον κωδικό»): το Supabase δείχνει μόνο google — ρωτάμε τη βάση ──

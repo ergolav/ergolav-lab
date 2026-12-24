@@ -10,7 +10,7 @@
 // ποτέ σφάλμα φόρτωσης που θα σταματούσε όλη την εφαρμογή.
 import * as CONFIG from './config.js';
 import { loadProfile, saveProfile, getLogo, backupProfile } from './profile.js';
-import { online as netOnline } from './net.js';
+import { online as netOnline, onNet } from './net.js';
 
 export const LIB_URL = 'vendor/supabase-2.118.0.js';
 export const BUCKET = 'logos';
@@ -55,6 +55,9 @@ export const MSG = {
   sameEmail: 'Αυτό είναι ήδη το email του λογαριασμού σου.',
   needCurrent: 'Γράψε τον τωρινό κωδικό σου.',
   relogin: 'Η σύνδεση έληξε. Συνδέσου ξανά για να συνεχίσεις — ό,τι έγραφες δεν χάθηκε.',
+  // «Αποσύνδεση από όλες τις συσκευές» που δεν την επιβεβαίωσε ο server: τι ισχύει εδώ, τι για τις άλλες, και τι κάνει.
+  allFailed: 'Η αποσύνδεση δεν ολοκληρώθηκε. Αυτή η συσκευή είναι ακόμα συνδεδεμένη, και μπορεί να είναι και οι άλλες. Ξαναδοκίμασε σε λίγο.',
+  onlyHere: 'Αποσυνδέθηκες μόνο από αυτή τη συσκευή. Οι άλλες μπορεί να είναι ακόμα συνδεδεμένες: συνδέσου ξανά και πάτα πάλι «Αποσύνδεση από όλες τις συσκευές».',
 };
 /** Μετά από 5 λάθος κωδικούς: αναμονή (30″, 60″, … έως 5′) — ποτέ κλείδωμα για πάντα. */
 export const throttleText = sec => `Πολλές λάθος προσπάθειες. Ξαναδοκίμασε σε ${sec >= 60 ? `${Math.ceil(sec / 60)}′` : `${sec}″`}.`;
@@ -110,7 +113,8 @@ export function errorText(err, {sentAt = 0, now = Date.now(), online = true, sen
   if(code === 'otp_expired' || /token has expired or is invalid|invalid otp|otp has expired/i.test(text))
     return sentAt && now - sentAt > OTP_TTL_S * 1000 ? MSG.expired : MSG.wrong;
   if(/email_address_invalid|validation_failed/.test(code) || /invalid.*email|email.*invalid/i.test(text)) return MSG.badEmail;
-  if(status === 401 || /session_not_found|bad_jwt|no_authorization/.test(code)) return MSG.session;
+  // AuthSessionMissingError: έτσι δίνει η βιβλιοθήκη το session_not_found του server, χωρίς κωδικό.
+  if(status === 401 || name === 'AuthSessionMissingError' || /session_not_found|bad_jwt|no_authorization/.test(code)) return MSG.session;
   return MSG.generic;
 }
 
@@ -250,6 +254,28 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
     for(let i = 0; i < s.length; i++){ const k = s.key(i); if(k?.startsWith(`sb-${ref}-`)) keys.push(k); }
     keys.forEach(k => { try { s.removeItem(k); } catch {} });
   }
+  /**
+   * Ο server κλείνει τις ΑΛΛΕΣ συνεδρίες του χρήστη ('others') ή αυτήν ('local'). null μόνο αν απάντησε «έγινε», αλλιώς το σφάλμα.
+   * Όχι με το auth.signOut της βιβλιοθήκης: όταν ο server αποτύχει σβήνει τη συνεδρία εδώ, και λέει «έγινε» χωρίς να έχει γίνει, αν δεν
+   * υπάρχει συνεδρία ή αν ο server την αρνήθηκε (401, 403, 404). Το admin.signOut είναι η σκέτη κλήση, με το token του ίδιου του χρήστη.
+   */
+  async function revoke(scope){
+    try {
+      const {data, error} = await call(cl => cl.auth.getSession());
+      if(!data?.session) return error || {name: 'AuthSessionMissingError'};
+      return (await call(cl => cl.auth.admin.signOut(data.session.access_token, scope))).error;
+    } catch(e) { return e; }
+  }
+  /** Η συνεδρία φεύγει από αυτή τη συσκευή, ό,τι κι αν απάντησε ο server. */
+  async function forget(){
+    user = null;
+    dropLocalSession();
+    // Το μαθαίνουν και οι άλλες καρτέλες, από τη βιβλιοθήκη: χωρίς συνεδρία δεν ρωτά τον server. Αν στο μεταξύ συνδέθηκε κάποιος, δεν τον αγγίζει.
+    const tell = async () => { const {auth} = await c(); if(!(await auth.getSession()).data?.session) await auth.signOut({scope: 'local'}); };
+    await timeout(tell(), Math.min(timeoutMs, 1000)).catch(() => {});
+  }
+  /** Η συνεδρία έληξε ή ανακλήθηκε (π.χ. «Αποσύνδεση από όλες τις συσκευές» αλλού) ΧΩΡΙΣ να το ζητήσει εδώ. */
+  function expire(){ user = null; emit(); lockListeners.forEach(f => { try { f('expired'); } catch {} }); }
 
   return {
     enabled,
@@ -272,14 +298,15 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
         else if(fromGoogle && !user) error = !isOnline(win) ? MSG.offline : (e ? err(e) : MSG.google);
         // Χωρίς σήμα η βιβλιοθήκη δεν ανανεώνει τη συνεδρία· η αποθηκευμένη ισχύει μέχρι να βρει σήμα.
         if(!user && !fromGoogle) user = summarize(storedSession(config, win)?.user);
+        let ended = false;
         cl.auth.onAuthStateChange((ev, session) => {
           const u = summarize(session?.user);
-          // Η συνεδρία έληξε ή ανακλήθηκε (π.χ. «Αποσύνδεση από όλες τις συσκευές» αλλού) ΧΩΡΙΣ να το ζητήσει εδώ.
-          // Χωρίς σήμα ΠΟΤΕ: ο τεχνίτης δεν αποσυνδέεται επειδή δεν βρήκε τον server.
-          if(ev === 'SIGNED_OUT' && !expectSignOut && user && !isOnline(win)) return;
-          if(ev === 'SIGNED_OUT' && !expectSignOut && user){ user = null; emit(); lockListeners.forEach(f => { try { f('expired'); } catch {} }); return; }
+          // Χωρίς σήμα ΠΟΤΕ κλείδωμα: ο τεχνίτης δεν αποσυνδέεται επειδή δεν βρήκε τον server. Αν όμως η συνεδρία έφυγε στ' αλήθεια
+          // (π.χ. αποσύνδεση από άλλη καρτέλα), κλειδώνει μόλις γυρίσει το σήμα: αλλιώς θα έμενε «μέσα» χωρίς συνεδρία.
+          if(ev === 'SIGNED_OUT' && !expectSignOut && user){ if(isOnline(win)) expire(); else ended = true; return; }
           if(u && (u.id !== user?.id || u.email !== user?.email || u.confirmed !== user?.confirmed)){ user = u; emit(); }
         });
+        onNet(on => { if(on && ended && user && !storedSession(config, win)) expire(); });
       } catch(e) { error = err(e); }
       cleanUrl();
       emit();
@@ -455,16 +482,23 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
     },
     onLock(f){ lockListeners.add(f); return () => lockListeners.delete(f); },
 
-    /** Αποσύνδεση: αυτής της συσκευής (προεπιλογή) ή όλων (global). Δεν αγγίζει δεδομένα της εφαρμογής (ergolav.*). */
+    /**
+     * Αποσύνδεση: αυτής της συσκευής (προεπιλογή) ή όλων (global). Δεν αγγίζει δεδομένα της εφαρμογής (ergolav.*).
+     * Όλων: {error: ''} ΜΟΝΟ αν ο server επιβεβαίωσε ότι έκλεισαν οι άλλες. Πρώτα εκείνες και μετά αυτή, ώστε αν αποτύχει (5xx, χρόνος,
+     * κομμένη σύνδεση) να μένει συνδεδεμένη εδώ και να ξαναδοκιμάζει. out: η συνεδρία εδώ δεν ισχύει πια, άρα δεν μπορεί να κλείσει τις
+     * άλλες· αποσυνδέεται μόνο αυτή, και το μήνυμα λέει τι να κάνει.
+     */
     async signOut({global = false} = {}){
-      expectSignOut = true;
-      try {
-        const {error} = await (global ? call(cl => cl.auth.signOut({scope: 'global'})) : (await c()).auth.signOut({scope: 'local'}));
-        if(error){ if(global) { expectSignOut = false; return {error: err(error)}; } dropLocalSession(); }
-      } catch(e) { if(global){ expectSignOut = false; return {error: err(e)}; } dropLocalSession(); }
-      user = null; emit();
-      setTimeout(() => { expectSignOut = false; }, 0);
-      return {error: ''};
+      expectSignOut = true;                        // αν η συνεδρία αποδειχτεί άκυρη ενώ ρωτάμε, το λέμε εδώ, όχι με κλείδωμα
+      const failed = await revoke(global ? 'others' : 'local');
+      if(global && !failed) await revoke('local');
+      expectSignOut = false;
+      // Η συνεδρία εδώ τελείωσε: την αρνήθηκε ο server (403), ή δεν υπάρχει πια στη συσκευή. Όποιο άλλο σφάλμα ξαναδοκιμάζεται.
+      const over = failed?.status === 403 || failed?.name === 'AuthSessionMissingError' || !storedSession(config, win);
+      if(global && failed && !over) return {error: MSG.allFailed};
+      await forget();
+      emit();
+      return global && failed ? {error: MSG.onlyHere, out: true} : {error: ''};
     },
 
     /** Διαγραφή λογαριασμού (Edge Function). wipeLocal: σβήνονται και τα δεδομένα της συσκευής (ergolav.*). */
@@ -477,11 +511,8 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
           if(st === 403) return {error: MSG.reauth, reauth: true};
           return {error: st === 401 ? MSG.session : err(error)};
         }
-        expectSignOut = true;
-        try { const {error: e} = await cl.auth.signOut({scope: 'local'}); if(e) dropLocalSession(); } catch { dropLocalSession(); }
-        setTimeout(() => { expectSignOut = false; }, 0);
       } catch(e) { return {error: err(e)}; }
-      user = null;
+      await forget();
       if(wipeLocal){
         const s = store(), keys = [];
         for(let i = 0; s && i < s.length; i++){ const k = s.key(i); if(k?.startsWith('ergolav.')) keys.push(k); }

@@ -38,12 +38,12 @@ export function mountWhereSheet({place, fixOnMap, onDone, geocoder, bias, online
     const end = f => (...a) => { $('mapWhereHere').disabled = false; if(my === turn && sheet.open) f(...a); };
     env.navigator.geolocation.getCurrentPosition(end(({coords}) => {
       spot = {lat: coords.latitude, lng: coords.longitude};
-      if(coords.accuracy <= GPS_OK_METERS) return save({...words(), ...spot, geo_status: 'confirmed'});
+      if(coords.accuracy <= GPS_OK_METERS) return save({...words(), ...spot, geo_status: 'confirmed', byHand: true});
       say(`Το κινητό βρήκε το σημείο με ακρίβεια περίπου ${Math.round(coords.accuracy)} μέτρα.`); rough(true); $('mapWhereFix').hidden = !online(); $('mapWhereFix').focus();
     }), end(err => say(err?.code === 1 ? 'Δεν δόθηκε άδεια τοποθεσίας. Γράψε τη διεύθυνση ή δείξε το σημείο στον χάρτη.' : 'Το κινητό δεν βρήκε το σημείο. Γράψε τη διεύθυνση ή δείξε το στον χάρτη.')),
     {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
   };
-  $('mapWhereKeep').onclick = () => save({...words(), ...spot, geo_status: 'auto'});
+  $('mapWhereKeep').onclick = () => save({...words(), ...spot, geo_status: 'auto', byHand: true});
   function onMap(at){
     if(!named()){ say('Γράψε πρώτα το όνομα του πελάτη.'); return $('mapWhereName').focus(); }
     const i = item, text = $('mapWhereText').value, name = $('mapWhereName').value, w = words();
@@ -51,7 +51,7 @@ export function mountWhereSheet({place, fixOnMap, onDone, geocoder, bias, online
     sheet.close();
     // «Άκυρο» στον χάρτη: γυρίζει στο φύλλο, με ό,τι είχε γράψει.
     fixOnMap(i, {at, text, onCancel: live(() => open(i, {text, name})),
-      onSaved: live(pos => { if(place(i, {...w, ...pos}, name.trim())) onDone(i); else { open(i, {text, name}); say('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); } })});
+      onSaved: live(pos => { if(place(i, {...w, ...pos, byHand: true}, name.trim())) onDone(i); else { open(i, {text, name}); say('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); } })});
   }
   $('mapWhereMap').onclick = () => onMap(null);
   $('mapWhereFix').onclick = () => onMap(spot);

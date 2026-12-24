@@ -36,7 +36,7 @@ export function fromPick(r, typed = ''){
 /** Κείμενο που έγραψε, χωρίς πρόταση: «Ολύμπου 15, Κυψέλη» → οδός και περιοχή χωριστά, αν η περιοχή είναι γνωστή. */
 export function splitAddress(text){
   const t = String(text ?? '').replace(/\s+/g, ' ').trim(), i = t.lastIndexOf(','), tail = i < 0 ? '' : t.slice(i + 1).trim();
-  if(!tail || !knownArea(tail)) return {address_text: t, area: '', postal_code: ''};
+  if(!tail || !knownArea(tail, true)) return {address_text: t, area: '', postal_code: ''};
   const tk = tail.match(/(?:^| )(\d{3} ?\d{2})$/) ?? tail.match(/^(\d{3} ?\d{2}) /);
   return {address_text: t.slice(0, i).trim(), area: tk ? tail.replace(tk[1], '').trim() : tail, postal_code: tk ? tk[1].replace(' ', '') : ''};
 }

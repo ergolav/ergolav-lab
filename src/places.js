@@ -19,9 +19,9 @@ const ALSO_NAMES = new Set(['Βούλα', 'Δάφνη', 'Ανθούσα', 'Στ�
 const KNOWN = [...new Set([...AREAS, ...CITIES.flatMap(c => [c.name.replace(/\s*\(.*\)/, ''), ...c.aka])].map(norm))].map(p => p.split(' '));
 
 /** Γνωστή περιοχή, και με συντομογραφία («Ν. Σμύρνη», «Αγ. Παρασκευή») ή με ΤΚ στο τέλος («Χαλάνδρι 15232»). */
-export function knownArea(area){
+export function knownArea(area, inAddress = false){
   const full = norm(area), w = full.replace(/^\d{3} ?\d{2} | \d{3} ?\d{2}$/, '').split(' ');
-  if(ALSO_NAMES.has(full)) return false;
+  if(!inAddress && ALSO_NAMES.has(full)) return false;      // μέσα στη διεύθυνση, μετά τον αριθμό, είναι περιοχή
   return KNOWN.some(p => p.length === w.length && p.every((t, i) => w[i].endsWith('.') && w[i].length > 1 ? t.startsWith(w[i].slice(0, -1)) : t === w[i]));
 }
 // Ό,τι κόβει τη διεύθυνση στα δύο: κόμμα, παρένθεση, κάθετος, παύλα με κενά…
@@ -59,17 +59,21 @@ function readRoad(whole){
     if(m[0].length > 4) return {road: '', rest: ''};
   }
   // «Νίκης, 5»: ο αριθμός μετά το πρώτο χώρισμα.
-  const next = cut < 0 ? null : /^[,\s]+(?=\d)/.exec(text.slice(cut));
+  const next = cut < 0 ? null : /^[,\s]+(?=\d)(?!\d+\s?(?:ης|ησ|ος|οσ|ας|ου|ο|η)(?!\p{L}))/iu.exec(text.slice(cut));
   return next && /\p{L}/u.test(head) ? house(cut + next[0].length, head) : {road: head, rest: cut < 0 ? '' : text.slice(cut)};
 }
+// Τμήμα με λέξη και αριθμό που ΔΕΝ είναι οδός: «κτίριο 3», «όροφος 2».
+const INSIDE = /^(?:κτιριο|κτ|οροφοσ|ορ|κουδουνι|διαμερισμα|διαμ|κωδικοσ|κωδ|εισοδοσ|καταστημα|γραφειο|θυρα|τηλ|τηλεφωνο|κιν|κινητο|πολυκατοικια|στοα|υπογειο|ισογειο|χλμ|χιλιομετρο)(?!\p{L})/u;
+/** «Παπαδόπουλος, Ολύμπου 15»: πρώτα κάτι χωρίς αριθμό και μετά κάτι που μοιάζει με οδό. Δεν ξέρουμε ποιο είναι το όνομα. */
+const unclear = (road, number, rest) => !number && rest.split(SEP).some(x => { const n = norm(x); return /\p{L}{3}.*[\s.]\d/u.test(n) && !INSIDE.test(n) && !knownArea(x, true) && !FLOOR.test(n.replace(/^\d+/, '')); });
 /**
  * «οδός αριθμός, περιοχή» για τον χάρτη, ή '' χωρίς οδό. ΤΟ ΜΟΝΟ κείμενο που φεύγει στην πλοήγηση, και αυτό που δείχνει η ερώτηση.
  * Η περιοχή: από το δικό της πεδίο ή γραμμένη μέσα στη διεύθυνση, μόνο αν τη γνωρίζουμε.
  */
 export function mapText(street, area = ''){
-  const {road: r, rest} = readRoad(String(street ?? '').replace(/[ \t]+/g, ' ').trim()), road = r.replace(/\s+/g, ' ').replace(/[\s.,–-]+$/, '').trim();
-  if(!/\p{L}/u.test(road)) return '';
-  const a = [String(area ?? '').replace(/\s+/g, ' ').trim(), ...rest.split(SEP).map(x => x.trim())].find(x => x && knownArea(x));
+  const {road: r, rest, number} = readRoad(String(street ?? '').replace(/[ \t]+/g, ' ').trim()), road = r.replace(/\s+/g, ' ').replace(/[\s.,–-]+$/, '').trim();
+  if(!/\p{L}/u.test(road) || unclear(road, number, rest)) return '';
+  const own = String(area ?? '').replace(/\s+/g, ' ').trim(), a = own && knownArea(own) ? own : rest.split(SEP).map(x => x.trim()).find(x => x && knownArea(x, !!number));
   return a ? `${road}, ${a}` : road;
 }
 /**
@@ -80,6 +84,8 @@ export function searchable(text){
   const t = String(text ?? ''), q = mapText(t), tk = readRoad(t.replace(/[ \t]+/g, ' ').trim()).rest.split(SEP).map(x => x.trim()).find(x => /^[1-8]\d{2} ?\d{2}$/.test(x));
   return q && tk && !q.includes(tk) ? `${q}, ${tk}` : q;
 }
+/** Γράφτηκε κάτι μετά την οδό που δεν το στέλνουμε (άγνωστη περιοχή, όροφος…): ό,τι βρεθεί χωρίς αυτό δεν είναι σίγουρο. */
+export const leftOut = text => readRoad(String(text ?? '').replace(/[ \t]+/g, ' ').trim()).rest.split(SEP).some(x => /\p{L}{2}/u.test(x) && !knownArea(x.trim(), true));
 /** Ο αριθμός σπιτιού που έγραψε («Ολύμπου 15Α, Κυψέλη» → «15Α»), ή ''. */
 export const houseNumber = street => readRoad(String(street ?? '').replace(/[ \t]+/g, ' ').trim()).number ?? '';
 /** Ένας αριθμός για κλήση: ο πρώτος, αν έχουν γραφτεί δύο. '' αν δεν υπάρχει. */

@@ -273,6 +273,12 @@ const cases = {
     const other = await a.evaluate(() => [...JSON.parse(localStorage['ergolav.clients']), ...JSON.parse(localStorage['ergolav.locations'])].filter(x => x.uid === '00000000-0000-4000-8000-000000000002').length); assert.equal(other, 0, 'τίποτα στον άλλον λογαριασμό'); assert.equal(await a.locator('#mapFix').isHidden(), true, 'το σταυρόνημα έκλεισε'); assert.deepEqual(await count(), before);
     assert.equal(await a.evaluate(() => /Ζωή/.test(document.body.innerText)), false, 'τίποτα από τον προηγούμενο στην οθόνη');
   },
+  async mypoint(){
+    // Ο πελάτης έχει ήδη αυτή τη διεύθυνση με πινέζα «περίπου»: το σημείο που δίνει τώρα ο τεχνικός την αντικαθιστά, χωρίς δεύτερη διεύθυνση.
+    const s = seed(), L = JSON.parse(s['ergolav.locations']); Object.assign(L[3], {lat: 37.9, lng: 23.7, geo_status: 'auto', address_text: 'Σκουφά 3'}); s['ergolav.locations'] = JSON.stringify([L[3]]); s['ergolav.quotes'] = JSON.stringify([{...quote(4, 'Βρύση', {scheduled_time: '10:00'}), client: 'Πέτρος Δοκιμή', client_id: undefined, location_id: undefined}]);
+    const p = await open('?preview=play', {width: 360, height: 640, clock: at('08:10'), seeds: s, mobile: true, here: {latitude: 37.98, longitude: 23.74, accuracy: 8}}); await start(p); await p.click('#mapOpen'); await p.locator('.job [data-act=place]').click(); await p.fill('#mapWhereText', 'Σκουφά 3'); await p.click('#mapWhereHere'); await p.waitForSelector('.map-pin');
+    assert.deepEqual(await p.evaluate(c => JSON.parse(localStorage['ergolav.locations']).filter(l => l.client_id === c).map(l => [l.lat, l.lng, l.geo_status]), id('c', 4)), [[37.98, 23.74, 'confirmed']]); assert.deepEqual(p.errors, []);
+  },
   async here(){
     const s = seed(); s['ergolav.quotes'] = JSON.stringify([{...quote(4, 'Βουλωμένη αποχέτευση', {scheduled_time: '10:00'}), location_id: undefined}]); s['ergolav.locations'] = '[]';
     const locs = p => p.evaluate(c => JSON.parse(localStorage['ergolav.locations']).filter(l => l.client_id === c), id('c', 4)), go = async (o = {}) => { const p = await open('?preview=play', {width: 360, height: 640, clock: at('08:10'), seeds: s, mobile: true, ...o}); await start(p); await p.click('#mapOpen'); await p.waitForSelector('.job'); await p.click('#mapStripGo'); return p; };

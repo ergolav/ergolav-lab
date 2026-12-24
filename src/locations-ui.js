@@ -4,6 +4,7 @@
 import { listLocations, getLocation, saveLocation, deleteLocation, choose, setPosition, applyAuto, needsMoveQuestion,
   placeText, searchText, biasOf, navAction, LABELS, LIMITS, PIN } from './locations.js';
 import { mountAddressBox, splitAddress, searchDown, markSearch } from './address-box.js';
+import { leftOut } from './places.js';
 import { navUrlText, navUrlStops, STOPS_MOBILE, STOPS_OTHER } from './nav.js';
 import { norm, commitClient } from './clients.js';
 import { esc } from './html.js';
@@ -33,7 +34,7 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
     try {
       const r = await geocoder.search(searchText(l), {bias: bias()});
       if(getLocation(id)?.updated !== l.updated) return getLocation(id);      // άλλαξε όσο ψάχναμε: δεν την πειράζουμε
-      const saved = applyAuto(id, r.results, {approx: r.approx});
+      const saved = applyAuto(id, r.results, {approx: r.approx || leftOut(searchText(l))});
       onChange();
       return saved;
     } catch(e){ markSearch(e?.message); return l; }
@@ -165,8 +166,10 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
   const twin = (list, f) => f.address_text ? list.find(l => norm(l.address_text) === norm(f.address_text) && (!f.area || !l.area || norm(l.area) === norm(f.area))) : undefined;
   /** Συμπληρώνει ΜΟΝΟ ό,τι λείπει από μια διεύθυνση που υπάρχει: ποτέ δεν αλλάζει θέση ή κείμενο που έβαλε ο τεχνικός. */
   function complete(l, f){
+    // Έδειξε ο ίδιος το σημείο (στον χάρτη ή «Είμαι εκεί τώρα»): ισχύει αυτό, εκτός αν το νέο είναι «περίπου» και το παλιό σίγουρο.
+    const mine = f.byHand && PIN.has(f.geo_status) && !(f.geo_status === 'auto' && l.geo_status === 'confirmed');
     const add = {...(!l.area && f.area && {area: f.area}), ...(!l.postal_code && f.postal_code && {postal_code: f.postal_code}),
-      ...(!PIN.has(l.geo_status) && PIN.has(f.geo_status) && {lat: f.lat, lng: f.lng, geo_status: f.geo_status})};
+      ...((mine || !PIN.has(l.geo_status)) && PIN.has(f.geo_status) && {lat: f.lat, lng: f.lng, geo_status: f.geo_status})};
     return Object.keys(add).length ? saveLocation({id: l.id, ...add}) ?? l : l;
   }
 

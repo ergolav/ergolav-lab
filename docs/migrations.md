@@ -47,7 +47,15 @@
 | 16 | `20261219000000_client_locations` | Τοποθεσίες πελατών: `client_locations` (μόνο του τεχνικού και σε δικό του πελάτη, RLS), `quotes.location_id`, οι υπάρχουσες διευθύνσεις → τοποθεσίες «χωρίς θέση»· `geocode_cache`/`geocode_usage` μόνο για την Edge Function | `locations-rls.sql` | ✓ | ✗ | **Θέλει πρώτα τη 13** (`clients`): μόνη της σταματά με `relation "public.clients" does not exist`. Στο prod: 13 → 16, κάθε αρχείο ολόκληρο. `MAP_ENABLED` μόνο στο /max/. Θέλει και την Edge Function `geocode` με το secret `GEOAPIFY_API_KEY`. Dev 24/12: LOCATIONS RLS OK. Αναίρεση: `supabase/rollback/20261219000000_client_locations.sql` |
 | 17 | `20261223000000_job_requests` | Αιτήματα πελατών προς τεχνικούς: `job_requests`, `job_request_contacts` (όνομα και τηλέφωνο: μόνο ο πελάτης και ο τεχνικός που διάλεξε), `job_replies`, `job_quotes`, `job_testers` (ποιοι συμμετέχουν στη δοκιμή). Αλλαγές μόνο από συναρτήσεις | `job-requests-rls.sql` | ✓ | ✓ | Dev και prod 23/12: JOB REQUESTS RLS OK. `REQUESTS_ENABLED` μόνο για την ομάδα στο `/max/?preview=play`. Δεν εξαρτάται από τις 12–16. Το test τρέχει μόνο πριν μπουν αιτήματα. Αναίρεση: `supabase/rollback/20261223000000_job_requests.sql` |
 | 18 | `20261224000000_job_photos` | Φωτογραφίες στα αιτήματα: `job_request_photos` (έως 4, ≤ 300 KB, μόνο JPEG χωρίς Exif). Ανοιχτό αίτημα: όποιος το βλέπει. Μετά την επιλογή: μόνο ο πελάτης και ο τεχνικός που διάλεξε. Σβήνονται με το κλείσιμο ή τη λήξη | `job-photos-rls.sql` | ✓ | ✓ | Μετά την 17. Dev και prod: JOB PHOTOS RLS OK. `REQUEST_PHOTOS_ENABLED` μόνο για την ομάδα. Αναίρεση: `supabase/rollback/20261224000000_job_photos.sql` |
-| 19 | `20261225000000_job_push` | Ειδοποιήσεις στο κινητό για νέα αιτήματα: `job_push_devices` (ποιες συσκευές είπαν «ναι» και για ποιες ειδικότητες), `job_push_log` (ποιο αίτημα έφυγε, για να μη χτυπήσει δεύτερη φορά). Τους δύο πίνακες τους διαβάζει μόνο η Edge Function `job-push` | `job-push-rls.sql` | ✓ | ✗ | Μετά την 18. Dev 24/12: JOB PUSH RLS OK. Τα βήματα με τη σειρά: `docs/push.md`. `REQUEST_PUSH_ENABLED` μένει false μέχρι να τελειώσουν και στο prod. Αναίρεση: `supabase/rollback/20261225000000_job_push.sql` |
+| 19 | `20261225000000_job_push` | Ειδοποιήσεις στο κινητό για νέα αιτήματα: `job_push_devices` (ποιες συσκευές είπαν «ναι» και για ποιες ειδικότητες), `job_push_log` (ποιο αίτημα έφυγε, για να μη χτυπήσει δεύτερη φορά). Τους δύο πίνακες τους διαβάζει μόνο η Edge Function `job-push` | `job-push-rls.sql` | ✓ | ✓ | Μετά την 18. Δεν εξαρτάται από τις 12–16. Dev 24/12 και prod 25/12: JOB PUSH RLS OK. Τα βήματα με τη σειρά: `docs/push.md`. `REQUEST_PUSH_ENABLED` μόνο για την ομάδα. Αναίρεση: `supabase/rollback/20261225000000_job_push.sql` |
+
+## Έλεγχος 25/12/2026 (prod)
+
+Πηγή SQL: commit `d619890`. Μόνο η 19: `JOB PUSH RLS OK`, `DEFINER GRANTS OK`, **prod: 13 true** (πριν: 12). Λείπουν οι 8 και 12–16.
+
+- Πριν: η ομάδα επιβεβαίωσε το αντίγραφο ασφαλείας, και έγινε πρόβα σε τοπική βάση με τις ίδιες 12 migrations.
+- Πριν και μετά ίδια: πλήθος χρηστών, αιτημάτων και απαντήσεων, οι παλιές συναρτήσεις, οι παλιοί πίνακες και τα policies.
+- Μαζί μπήκαν το `PUSH_KEY` και οι functions `job-push` και `delete-account` (`docs/push.md`, βήματα 1–5). Η `delete-account` ήταν της 7/12.
 
 ## Έλεγχος 24/12/2026 (dev)
 

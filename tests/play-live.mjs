@@ -33,7 +33,7 @@ function file(name, photos = true, push = true){
   const type = MIME[f.split('.').pop()] || 'application/octet-stream';
   if(f.endsWith('sw.js')) return [NOTED + fs.readFileSync(f), type];
   if(!f.endsWith('config.js')) return [fs.readFileSync(f), type];
-  return [fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', 'TEAM_EMAIL_HASHES = [' + hashes.map(h => `'${h}',`).join('')).replace(/, REQUEST_PHOTOS_ENABLED: true\}/, '}')
+  return [fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', 'TEAM_EMAIL_HASHES = [' + hashes.map(h => `'${h}',`).join('')).replace(/, REQUEST\w*_ENABLED: true/g, '')
     .replace('MAX_FLAGS = {', `MAX_FLAGS = {REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: ${photos}, REQUEST_PUSH_ENABLED: ${push}, `), type];
 }
 

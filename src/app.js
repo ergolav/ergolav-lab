@@ -31,7 +31,7 @@ import { setViewer as setLocationViewer, claimUnowned as claimLocations, wipeLoc
   getLocation, placeText } from './locations.js';
 import { syncLocations, pendingCount as locationsPending, forgetLocationSync } from './locations-sync.js';
 import { createGeocoder, typeahead } from './geocode.js';
-import { mountAddressBox, searchDown, markSearch } from './address-box.js';
+import { mountAddressBox, searchDown, markSearch, areaOf } from './address-box.js';
 import { mountLocations } from './locations-ui.js';
 import { recipient, recipientHtml, techContact, signsHtml, titleCase } from './pdf-parts.js';
 import { getStamp, setStamp, setViewer as setStampViewer, wipeStamp } from './stamp.js';
@@ -1425,7 +1425,7 @@ if(MAP_ENABLED){
       $('pfShopSug').innerHTML = list.map((r, i) => `<button type="button" class="sug" data-r="${i}">${esc(r.label)}</button>`).join('') + (list.length ? CREDIT_HTML : '');
       $('pfShopSug').querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
         const r = list[+b.dataset.r];
-        pfShop = {address: [r.street, r.housenumber].filter(Boolean).join(' ') || r.label, area: r.area, lat: r.lat, lng: r.lng};
+        pfShop = {address: [r.street, r.housenumber].filter(Boolean).join(' ') || r.label, area: areaOf(r), lat: r.lat, lng: r.lng};
         $('pfShop').value = r.label; $('pfShopSug').hidden = true;
         $('pfShopHint').textContent = 'Η θέση του συνεργείου βρέθηκε: θα φαίνεται στον χάρτη.';
       });
@@ -1479,7 +1479,7 @@ async function openBase({shop, city, save}){
       typeahead: opts => geocoder ? typeahead({geocoder, bias: () => city, ...opts}) : {input(){ opts.onError?.('signed_out'); }, cancel(){}},
       // Άλλαξε μόνο το «Συνεργείο / Σπίτι»: το ίδιο σημείο κρατά και τη διεύθυνσή του.
       onSave: ({lat, lng, result, kind}) => save(!result && shop && Math.abs(lat - shop.lat) < 2e-5 && Math.abs(lng - shop.lng) < 2e-5 ? {...shop, kind}
-        : {address: result ? [result.street, result.housenumber].filter(Boolean).join(' ') || result.label : '', area: result?.area ?? '', lat, lng, kind}),
+        : {address: result ? [result.street, result.housenumber].filter(Boolean).join(' ') || result.label : '', area: result ? areaOf(result) : '', lat, lng, kind}),
     });
   } catch { $('mapFix').hidden = true; document.documentElement.classList.remove('fix-open'); alertNoMap(); }
 }

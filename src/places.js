@@ -36,8 +36,8 @@ const FLOOR = /^\s?(?:ησ|ασ|ου|οσ|οι)(?!\p{L})/u;      // «2ος όρ
  */
 function readRoad(whole){
   // Τηλέφωνο ή ΤΚ γραμμένο πριν από την οδό: φεύγει πριν διαβαστεί οτιδήποτε.
-  const lead = whole.match(/^[^\p{L}]*/u)[0], own = /(?<!\d)\d{1,2}\s?$/.exec(lead);
-  const keep = own && IN_NAME.test(norm(whole.slice(lead.length))) ? own.index : lead.length;      // «… 7ης Μεραρχίας»: το 7 είναι της οδού
+  const lead = whole.match(/^[^\p{L}]*/u)[0], own = /(?:^|\D)(\d{1,2}\s?)$/.exec(lead);
+  const keep = own && IN_NAME.test(norm(whole.slice(lead.length))) ? lead.length - own[1].length : lead.length;      // «… 7ης Μεραρχίας»: το 7 είναι της οδού
   const text = lead.replace(/\D/g, '').length > 4 ? whole.slice(keep) : whole;
   const cut = text.search(SEP), head = cut < 0 ? text : text.slice(0, cut), runs = /\d+/g;
   const house = (at, name) => {
@@ -86,6 +86,8 @@ export function searchable(text){
 }
 /** Γράφτηκε κάτι μετά την οδό που δεν το στέλνουμε (άγνωστη περιοχή, όροφος…): ό,τι βρεθεί χωρίς αυτό δεν είναι σίγουρο. */
 export const leftOut = text => { const {rest, number} = readRoad(String(text ?? '').replace(/[ \t]+/g, ' ').trim()); return rest.split(SEP).some(x => /\p{L}{2}/u.test(x) && !knownArea(x.trim(), !!number)); };
+/** «Κέντρο» υπάρχει σε κάθε πόλη: τότε κρατάμε την πόλη. */
+export const areaOf = r => r.city && r.city !== r.area && (/^κ[εέ]ντρο$/i.test(r.area || '') || !knownArea(r.area) && knownArea(r.city)) ? r.city : r.area || '';
 /** Ο αριθμός σπιτιού που έγραψε («Ολύμπου 15Α, Κυψέλη» → «15Α»), ή ''. */
 export const houseNumber = street => readRoad(String(street ?? '').replace(/[ \t]+/g, ' ').trim()).number ?? '';
 /** Ένας αριθμός για κλήση: ο πρώτος, αν έχουν γραφτεί δύο. '' αν δεν υπάρχει. */

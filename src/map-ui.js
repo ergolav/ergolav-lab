@@ -63,7 +63,7 @@ const still = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 function baseMap(M, el, {lat, lng, zoom}, view = readView(), min = MIN_ZOOM, zoomButtons = true){
   const o = {...mapOptions(), minZoom: min}, [[s, w], [n, e]] = o.maxBounds;
   const map = new M.Map({container: el, ...o, minZoom: gl(o.minZoom), maxZoom: gl(o.maxZoom), maxBounds: [[w, s], [e, n]],
-    center: [lng, lat], zoom: gl(Math.max(MIN_ZOOM, zoom)), style: styleFor(view.look, view.on, TILES), dragRotate: false, pitchWithRotate: false, touchPitch: false,
+    center: [lng, lat], zoom: gl(Math.max(MIN_ZOOM, zoom)), style: styleFor(view.look, view.on, TILES), pixelRatio: Math.min(globalThis.devicePixelRatio || 1, 2), fadeDuration: still() ? 0 : 200, dragRotate: false, pitchWithRotate: false, touchPitch: false,
     locale: {'NavigationControl.ZoomIn': 'Πιο κοντά', 'NavigationControl.ZoomOut': 'Πιο μακριά', 'Map.Title': 'Χάρτης'}});
   map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
   if(zoomButtons) map.addControl(new M.NavigationControl({showCompass: false}), 'top-right');

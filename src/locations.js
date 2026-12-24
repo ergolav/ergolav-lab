@@ -11,7 +11,7 @@
 import { UUID, newId } from './history.js';
 import { sha256 } from './sha256.js';
 import { navUrlAt, navUrlText } from './nav.js';
-import { mapText } from './places.js';
+import { mapText, areaOf } from './places.js';
 
 export const STORE = 'ergolav.locations';
 export const DELETED = 'ergolav.locations.deleted';   // [{id, at, uid}]
@@ -111,7 +111,7 @@ export function setPosition(id, {lat, lng}, now = Date.now(), status = 'confirme
 export function choose(id, r, now = Date.now(), {withText = false} = {}){
   if(!r || coord(r.lat, 90) === null || coord(r.lng, 180) === null) return null;
   const street = [r.street, r.housenumber].filter(Boolean).join(' ');
-  return saveLocation({id, lat: r.lat, lng: r.lng, geo_status: 'confirmed', ...(r.area && {area: r.area}),
+  return saveLocation({id, lat: r.lat, lng: r.lng, geo_status: 'confirmed', ...(areaOf(r) && {area: areaOf(r)}),
     ...(r.postal_code && {postal_code: r.postal_code}), ...(withText && street && {address_text: street})}, now);
 }
 /** Αποτέλεσμα της αυτόματης αναζήτησης (αποθήκευση χωρίς επιλογή): 1 → 'auto' · 2+ → 'needs_choice' (χωρίς πινέζα) ·
@@ -125,7 +125,7 @@ export function applyAuto(id, results, {approx = false} = {}, now = Date.now()){
   if(!l || l.geo_status === 'confirmed') return l;
   const s = (approx || !results?.[0]?.street) && results?.length === 1 ? {geo_status: 'needs_choice', lat: null, lng: null} : statusFor(results);   // μόνο περιοχή: όχι πινέζα στα τυφλά
   const one = s.geo_status === 'auto' ? results.find(r => r.lat === s.lat && r.lng === s.lng) : null;
-  return saveLocation({id, ...s, ...(one && !l.area && one.area && {area: one.area}), ...(one && !l.postal_code && one.postal_code && {postal_code: one.postal_code})}, now);
+  return saveLocation({id, ...s, ...(one && !l.area && areaOf(one) && {area: areaOf(one)}), ...(one && !l.postal_code && one.postal_code && {postal_code: one.postal_code})}, now);
 }
 /** Άλλαξε το κείμενο: αν η πινέζα είναι επιβεβαιωμένη, ΡΩΤΑΜΕ («Να μετακινηθεί και η πινέζα;»)· ποτέ αυτόματα. */
 export function needsMoveQuestion(l, newText){

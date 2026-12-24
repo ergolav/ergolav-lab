@@ -23,7 +23,7 @@ export const MESSAGES = {
   not_found: 'Δεν βρέθηκε η διεύθυνση.',
   unavailable: 'Η υπηρεσία δεν απαντά, δοκίμασε ξανά.',
   offline: 'Χωρίς σύνδεση.',
-  too_many: 'Πολλές αναζητήσεις σε λίγο χρόνο· δοκίμασε σε ένα λεπτό.',
+  too_many: 'Πολλές αναζητήσεις. Δοκίμασε ξανά αργότερα.',
   signed_out: 'Η αναζήτηση θέλει σύνδεση στον λογαριασμό σου.',
 };
 export const messageFor = code => MESSAGES[code] || MESSAGES.unavailable;

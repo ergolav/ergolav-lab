@@ -42,7 +42,7 @@ function remote(url){
   if(!fs.existsSync(f)) execFileSync('curl', ['-s', '--compressed', '-m', '20', '-o', f, url.href]);
   return {contentType: url.pathname === '/planet' ? 'application/json' : 'application/x-protobuf', body: fs.readFileSync(f)};
 }
-async function open(query, {seeds = seed(), width = 390, height = 800, colorScheme = 'light', down = false, noProfile = false, hold = 0, clock = 0, mobile = false, geo = 'down', here = null} = {}){
+async function open(query, {seeds = seed(), width = 390, height = 800, colorScheme = 'light', down = false, noProfile = false, hold = 0, clock = 0, mobile = false, geo = 'down', here = null, noGl = false} = {}){
   const ctx = await browser.newContext({viewport: {width, height}, hasTouch: true, isMobile: mobile, serviceWorkers: 'block', colorScheme, deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR', ...(here && {geolocation: here, permissions: ['geolocation']})});
   const p = await ctx.newPage();
   p.setDefaultTimeout(8000);
@@ -70,6 +70,7 @@ async function open(query, {seeds = seed(), width = 390, height = 800, colorSche
     if(f.endsWith('config.js')) return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', `TEAM_EMAIL_HASHES = ['${hash}',`).replace('REQUESTS_ENABLED: true', 'REQUESTS_ENABLED: false')});
     return route.fulfill({contentType: TYPES[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f)});
   });
+  if(noGl) await p.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function(k, ...a){ return /webgl/.test(k) ? null : g.call(this, k, ...a); }; });
   await p.addInitScript(({ref, uid, team, seeds, profile, noProfile}) => {
     window.SpeechRecognition = class { start(){ setTimeout(() => this.onresult?.({results: [Object.assign([{transcript: 'Μία μπαταρία νιπτήρα εργασία 80 ευρώ'}], {isFinal: true})]}), 50); } stop(){ setTimeout(() => this.onend?.(), 10); } abort(){ this.stop(); } };
     window.__opened = []; window.open = u => { window.__opened.push(u); return null; };
@@ -305,6 +306,30 @@ const cases = {
       const r = await p.evaluate(() => { const c = JSON.parse(localStorage['ergolav.clients']).find(x => x.name === 'Νέα Δοκιμή'), l = JSON.parse(localStorage['ergolav.locations']).find(x => x.client_id === c.id), q = JSON.parse(localStorage['ergolav.quotes']).find(x => x.client_id === c.id); return [l.address_text, l.area, l.geo_status, q.location_id === l.id, q.client_address, c.address]; });
       assert.deepEqual(r, geo === 'ok' ? ['Ολύμπου 15', 'Κυψέλη', 'confirmed', true, 'Ολύμπου 15, Κυψέλη', 'Ολύμπου 15'] : ['Ολύμπου 15', '', 'none', true, 'Ολύμπου 15', 'Ολύμπου 15']); assert.deepEqual(p.errors, []);
     }
+  },
+  async ease(){
+    // Αντίθεση για τον ήλιο, ονόματα για αναγνώστη οθόνης, πλήκτρα. Σε φωτεινό και σκούρο, και στα δύο φύλλα.
+    const s = seed({shop: {address: '', area: '', lat: 37.99, lng: 23.77}}), Q = JSON.parse(s['ergolav.quotes']); Q.push({...quote(3, 'Καζανάκι', {status: 'won', scheduled_date: null}), id: id('b', 30), no: 30}); s['ergolav.quotes'] = JSON.stringify(Q);
+    for(const colorScheme of ['light', 'dark']){
+      const p = await open('?preview=play', {width: 360, height: 740, colorScheme, clock: at('08:10'), seeds: s, mobile: true}); await start(p); await openMap(p);
+      const weak = (root, min = 4.5) => p.evaluate(([root, min]) => {
+        const c = document.createElement('canvas').getContext('2d', {willReadFrequently: true}), rgb = v => { c.clearRect(0, 0, 1, 1); c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
+        const lum = ([r, g, b]) => { const f = x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
+        const back = e => { for(; e; e = e.parentElement){ const b = rgb(getComputedStyle(e).backgroundColor); if(b[3] > 250) return b; } return [255, 255, 255, 255]; };
+        return [...document.querySelectorAll(root + ' *')].filter(e => e.offsetParent && !e.closest('.maplibregl-canvas-container canvas,.maplibregl-ctrl-attrib,[disabled],svg') && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())).map(e => { const st = getComputedStyle(e), a = lum(rgb(st.color)), b = lum(back(e)), k = (Math.max(a, b) + .05) / (Math.min(a, b) + .05); return [k, (e.id || e.className || e.tagName) + ': ' + e.textContent.trim().slice(0, 24)]; }).filter(([k]) => k < min).map(([k, n]) => n + ' ' + k.toFixed(2));
+      }, [root, min]);
+      const nameless = root => p.evaluate(root => [...document.querySelectorAll(root + ' button,' + root + ' a,' + root + ' input')].filter(e => e.offsetParent && !(e.getAttribute('aria-label') || e.textContent.trim() || e.labels?.length || e.title)).map(e => e.outerHTML.slice(0, 80)), root);
+      assert.ok((await weak('#s-map', 99)).length > 25, 'ο έλεγχος κοιτάζει κείμενα'); assert.deepEqual(await weak('#s-map'), [], 'αντίθεση ' + colorScheme); assert.deepEqual(await nameless('#s-map'), []);
+      for(const [open, sheet] of [['#mapGear', '#mapSheet'], ['#mapNoDay', '#mapPlan'], ['.job [data-act=nav]', '#goAsk']]){ await p.locator(open).first().click(); await p.waitForTimeout(150); assert.deepEqual(await weak(sheet), [], sheet + ' ' + colorScheme); assert.deepEqual(await nameless(sheet), [], sheet); assert.equal(await p.evaluate(s => !!document.activeElement.closest(s), sheet), true, 'εστίαση μέσα στο ' + sheet); await p.keyboard.press('Escape'); await p.waitForTimeout(250); assert.equal(await p.locator(sheet).isHidden(), true); }
+      const tree = await p.locator('#s-map').ariaSnapshot(); assert.match(tree, /heading "Χάρτης"/); assert.match(tree, /button "Σήμερα, 4 δουλειές" \[pressed\]/); assert.match(tree, /4 δουλειές σήμερα/); assert.match(tree, /article "Επόμενη δουλειά"/); assert.match(tree, /button "Πλοήγηση"/); assert.match(tree, /button "Πλοήγηση για Μαρία Δοκιμή"/); assert.match(tree, /button "Δουλειά 1, Μαρία Δοκιμή"/);
+      assert.deepEqual(p.errors, []);
+    }
+  },
+  async old(){
+    // Παλιό κινητό χωρίς WebGL, ή χάρτης που δεν κατεβαίνει: κάρτα, λίστα και πλοήγηση δουλεύουν, και το λέει.
+    const p = await open('?preview=play', {width: 360, height: 640, clock: at('08:10'), noGl: true}); await start(p); await p.click('#mapOpen'); await p.waitForSelector('#mapFail:not([hidden])'); assert.equal(await p.locator('#mapStage').isHidden(), true); assert.match(await p.innerText('#mapFail'), /Η λίστα και η πλοήγηση δουλεύουν/);
+    await p.click('#mapDays [data-day]:nth-child(2)'); await p.click('#mapDays [data-day]:nth-child(1)'); await p.waitForTimeout(400); assert.equal(await p.locator('#mapFail').isVisible(), true, 'και μετά από αλλαγή μέρας');
+    await p.locator('.job [data-act=nav]').first().click(); await p.click('#goAskYes'); assert.equal((await p.evaluate(() => window.__opened)).length, 1); await p.locator('.map-row').nth(2).click(); await p.waitForTimeout(500); assert.match(await cardText(p), /^Δουλειά 3/); assert.deepEqual(p.errors, []);
   },
   async rough(){
     // Δώδεκα δουλειές, τεράστιες σημειώσεις και περιοχές, όνομα στη θέση της περιοχής, πλήρης οθόνη στη μέση του φορτώματος.

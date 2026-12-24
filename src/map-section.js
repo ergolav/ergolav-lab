@@ -133,17 +133,26 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
   $('mapDays').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if(b) goDay(b.dataset.day); });
   $('mapDays').addEventListener('change', e => { if(e.target.id === 'mapDay' && isDate(e.target.value)) goDay(e.target.value); });
 
-  $('mapDayGo').onclick = () => navigateDay(dayRoute(items, day, now()));
+  $('mapDayGo').onclick = async () => {
+    // Η οθόνη έμεινε ανοιχτή και πέρασε η ώρα (ή η μέρα): πρώτα ξαναγράφεται.
+    if(fresh()) await render();
+    const route = dayRoute(items, day, now());
+    if(route.stops.length > 1) navigateDay(route);
+  };
 
   // ── Κλεισμένες δουλειές χωρίς μέρα: μία μία, επιτόπου ──
   const plan = $('mapPlan');
   let queue = [], total = 0, when1 = null;
+  /** Η δουλειά όπως είναι ΤΩΡΑ: μπορεί να άλλαξε ή να σβήστηκε όσο ήταν ανοιχτό το φύλλο. */
+  const still = q => withoutDay(quotes()).find(x => (x.id ?? x.no) === (q.id ?? q.no));
   function planNext(){
+    while(queue.length && !still(queue[0])) queue.shift();
     const q = queue[0];
     if(!q) return plan.close();      // το κλείσιμο ξαναγράφει την οθόνη
     when1 = null; $('mapPlanTime').value = ''; $('mapPlanErr').hidden = true; $('mapPlanSkip').hidden = queue.length < 2;
     $('mapPlanWho').textContent = [splitClient(q.client || '').name || 'Χωρίς όνομα πελάτη', q.title].filter(Boolean).join(' · ') + (total > 1 ? ` (${total - queue.length + 1} από ${total})` : '');
     planDays();
+    if(plan.open) $('mapPlanDays').querySelector('[data-day]').focus();
   }
   function planDays(){
     const tabs = dayTabs(quotes(), now()), other = when1 && !tabs.some(t => t.day === when1);
@@ -151,20 +160,22 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
       + `<label class="map-pick${other ? ' on' : ''}"><b>${other ? esc(dayName(when1, now())) : 'Άλλη'}</b><input type="date" id="mapPlanDay" aria-label="Άλλη μέρα" min="${athensToday(now())}" value="${when1 ?? ''}"></label>`;
     $('mapPlanSave').disabled = !when1;
   }
-  const choose = d => { when1 = d; planDays(); $('mapPlanDays').querySelector(`[data-day="${d}"]`)?.focus(); };
+  const choose = d => { when1 = d; planDays(); ($('mapPlanDays').querySelector(`[data-day="${d}"]`) ?? $('mapPlanDay')).focus(); };
   $('mapNoDay').onclick = () => { queue = withoutDay(quotes()); total = queue.length; if(total){ planNext(); plan.showModal(); } };
   $('mapPlanDays').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if(b) choose(b.dataset.day); });
   $('mapPlanDays').addEventListener('change', e => { if(e.target.id === 'mapPlanDay' && isDate(e.target.value) && e.target.value >= athensToday(now())) choose(e.target.value); });
   $('mapPlanSave').onclick = () => {
     const q = queue[0];
     if(!q || !when1) return;
+    if(!still(q)) return planNext();
+    if(when1 < athensToday(now())){ when1 = null; planDays(); $('mapPlanErr').textContent = 'Άλλαξε η μέρα. Διάλεξε ξανά.'; $('mapPlanErr').hidden = false; return; }
     if(!schedule(q.id ?? q.no, {scheduled_date: when1, scheduled_time: $('mapPlanTime').value || null})){ $('mapPlanErr').textContent = 'Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'; $('mapPlanErr').hidden = false; return; }
     if(queue.length === 1) day = when1;      // η τελευταία: δες τη στη μέρα της
     queue.shift(); planNext();
   };
   $('mapPlanSkip').onclick = () => { queue.shift(); planNext(); };
   plan.addEventListener('click', e => { if(e.target === plan || e.target.closest('[data-close]')) plan.close(); });
-  plan.addEventListener('close', () => { if(on()) render(); });
+  plan.addEventListener('close', async () => { if(!on()) return; await render(); $('mapDays').querySelector('[aria-pressed="true"],input')?.focus({preventScroll: true}); });
 
   // ── Βοηθός ──
   const voice = () => window.speechSynthesis?.getVoices().find(v => v.localService && /^el/i.test(v.lang));      // ΜΟΝΟ φωνή της συσκευής: το πρόγραμμα δεν φεύγει από το κινητό
@@ -273,10 +284,14 @@ export function mountMapSection({show, cta, quotes, clients, deps, city, shop, a
   // Ξανάνοιξε το κινητό: άλλαξε η μέρα ή η επόμενη δουλειά όσο ήταν κλειστό.
   document.addEventListener('visibilitychange', () => {
     if(document.hidden || !on()) return;
-    const t = athensToday(now());
-    if(t !== lastToday){ if(day === lastToday) day = null; return void render(); }
-    if(!everyone && nextJob(items, day, now()).item !== next) render();
+    if(fresh()) render();
   });
+  /** Άλλαξε η μέρα ή η επόμενη δουλειά από την τελευταία φορά που γράφτηκε η οθόνη. */
+  function fresh(){
+    const t = athensToday(now());
+    if(t !== lastToday){ if(day === lastToday) day = null; return true; }
+    return !everyone && nextJob(items, day, now()).item !== next;
+  }
 
   function open(){
     show('s-map', 'Χάρτης'); cta(null);

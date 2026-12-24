@@ -66,7 +66,7 @@ export function dayRoute(items, day, now = Date.now()){
   const from = items.indexOf(item), left = items.slice(from), stops = [];
   for(const i of left){
     const to = i.pinned ? `${i.loc.lat.toFixed(6)},${i.loc.lng.toFixed(6)}` : i.address;
-    if(to && stops.at(-1)?.to !== to) stops.push({to, show: i.address || 'σημείο στον χάρτη'});
+    if(to && stops.at(-1)?.to !== to) stops.push({to, show: i.address || 'σημείο στον χάρτη', about: i.faint});
   }
   return {stops, missing: left.filter(i => !i.pinned && !i.address).length, rest: from > 0};
 }

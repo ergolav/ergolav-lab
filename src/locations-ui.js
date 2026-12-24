@@ -95,8 +95,9 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
     const r = navUrlStops(stops.map(s => s.to), touch ? STOPS_MOBILE : STOPS_OTHER);
     if(!r) return;
     const more = stops.length - r.n, notes = [more && `Το Google Maps παίρνει έως ${r.n} στάσεις${touch ? ' στο κινητό' : ''}. ${more === 1 ? 'Μένει έξω η τελευταία.' : `Μένουν έξω οι ${more} τελευταίες.`}`,
+      stops.slice(0, r.n).some(s => s.about) && 'Όπου γράφει «περίπου», η θέση είναι κατά προσέγγιση.',
       missing && (missing === 1 ? 'Μία δουλειά δεν έχει διεύθυνση και μένει έξω.' : `${missing} δουλειές δεν έχουν διεύθυνση και μένουν έξω.`)].filter(Boolean).join(' ');
-    askGo(r.url, `${r.n} διευθύνσεις, με αυτή τη σειρά`, null, stops.slice(0, r.n).map(s => s.show), notes);
+    askGo(r.url, `${r.n} διευθύνσεις, με αυτή τη σειρά`, null, stops.slice(0, r.n).map(s => s.about ? `${s.show} · περίπου` : s.show), notes);
   }
   function openFix(l){
     return fix(l, {onSaved: () => { render(l.client_id); onChange(); }});

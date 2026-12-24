@@ -122,8 +122,7 @@ try {
   await d.waitForSelector('#mapFix:not([hidden]) .maplibregl-canvas');
   await d.waitForFunction(() => document.querySelector('[data-fix-msg]').textContent.length > 0, null, {timeout: 5000}).catch(() => {});
   ok('γ) χωρίς θέση και χωρίς αποτέλεσμα: στην πόλη του τεχνικού', await d.getAttribute('#mapFix', 'data-from') === 'c');
-  ok('υπηρεσία που δεν απαντά (με σύνδεση) → «Η υπηρεσία δεν απαντά, δοκίμασε ξανά» (όχι «θέλει σήμα»)',
-    /Η υπηρεσία δεν απαντά, δοκίμασε ξανά/.test(await d.textContent('[data-fix-msg]')), await d.textContent('[data-fix-msg]'));
+  ok('υπηρεσία που δεν απαντά: κανένα κουτί που βγάζει σφάλμα, μόνο τι να κάνει', await d.locator('[data-fix-q]').isHidden() && /^Σύρε τον χάρτη μέχρι το σταυρόνημα/.test(await d.textContent('[data-fix-msg]')), await d.textContent('[data-fix-msg]'));
   ok('«Είμαι εδώ τώρα» ΔΕΝ φαίνεται σε υπολογιστή', await d.locator('[data-fix-here]').isHidden());
   await d.click('[data-fix-cancel]');
   ok('χωρίς σφάλματα JavaScript', !d.errs.length, d.errs.join(' | '));

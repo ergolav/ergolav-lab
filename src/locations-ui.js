@@ -2,10 +2,11 @@
 // στον χάρτη», «Πλοήγηση». Ο χάρτης ΔΕΝ φορτώνεται από εδώ: το fix(loc) το δίνει η εφαρμογή (import του src/map-ui.js
 // μόνο όταν πατηθεί). Με το flag κλειστό το mountLocations δεν καλείται και η καρτέλα μένει όπως πριν.
 import { listLocations, getLocation, saveLocation, deleteLocation, choose, setPosition, applyAuto, needsMoveQuestion,
-  placeText, searchText, biasOf, navAction, LABELS, LIMITS } from './locations.js';
-import { typeahead, CREDIT_HTML, messageFor } from './geocode.js';
+  placeText, searchText, biasOf, navAction, LABELS, LIMITS, PIN } from './locations.js';
+import { mountAddressBox, splitAddress, searchDown, markSearch } from './address-box.js';
+import { leftOut } from './places.js';
 import { navUrlText, navUrlStops, STOPS_MOBILE, STOPS_OTHER } from './nav.js';
-import { norm } from './clients.js';
+import { norm, commitClient } from './clients.js';
 import { esc } from './html.js';
 
 const $ = id => document.getElementById(id);
@@ -29,13 +30,14 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
   /** Αυτόματη αναζήτηση μετά την αποθήκευση χωρίς επιλογή: 1 → 'auto', 2+ → 'needs_choice', 0 → 'none'. Χωρίς σήμα/λογαριασμό: μένει 'none'. */
   async function autoLocate(id){
     const l = getLocation(id);
-    if(!l || !geocoder || !online() || !searchText(l)) return l;
+    if(!l || !geocoder || !online() || searchDown() || !searchText(l)) return l;
     try {
       const r = await geocoder.search(searchText(l), {bias: bias()});
-      const saved = applyAuto(id, r.results, {approx: r.approx});
+      if(getLocation(id)?.updated !== l.updated) return getLocation(id);      // άλλαξε όσο ψάχναμε: δεν την πειράζουμε
+      const saved = applyAuto(id, r.results, {approx: r.approx || leftOut(searchText(l))});
       onChange();
       return saved;
-    } catch { return l; }
+    } catch(e){ markSearch(e?.message); return l; }
   }
 
   // Η πρώτη τοποθεσία είναι η «κύρια»: η διεύθυνση του πελάτη (PDF, προτάσεις) ακολουθεί το ΚΕΙΜΕΝΟ της.
@@ -104,23 +106,13 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
   }
 
   // ── Φόρμα ──
-  const ta = geocoder ? typeahead({geocoder, bias,
-    onResults(list){
-      $('locSug').hidden = !list.length;
-      $('locSug').innerHTML = list.map((r, i) => `<button type="button" class="sug" role="option" data-r="${i}">${esc(r.label)}</button>`).join('') + (list.length ? CREDIT_HTML : '');
-      $('locSug').querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
-        picked = list[+b.dataset.r];
-        $('locAddress').value = [picked.street, picked.housenumber].filter(Boolean).join(' ') || $('locAddress').value;
-        if(picked.area) $('locArea').value = picked.area;
-        if(picked.postal_code) $('locPostal').value = picked.postal_code;
-        $('locSug').hidden = true;
-        message('Θέση από την αναζήτηση: θα αποθηκευτεί επιβεβαιωμένη.');
-      });
-    },
-    onError(code){ $('locSug').hidden = true; message(messageFor(code)); },
-  }) : null;
-  $('locAddress').addEventListener('input', () => { picked = null; askMove = null; $('locAsk').hidden = true; ta?.input(addressQuery()); });
-  $('locSug').addEventListener('pointerdown', e => e.preventDefault());
+  const box = mountAddressBox({input: $('locAddress'), box: $('locSug'), geocoder, bias, online, query: () => addressQuery(), show: f => f.address_text, onPick(f){
+    picked = f.geo_status === 'none' ? null : f;      // μόνο περιοχή: δεν είναι θέση, και η παλιά πινέζα θέλει ερώτηση
+    if(f.area) $('locArea').value = f.area;
+    if(f.postal_code) $('locPostal').value = f.postal_code;
+    message(f.geo_status === 'confirmed' ? 'Βρέθηκε το σημείο στον χάρτη.' : f.geo_status === 'auto' ? 'Βρέθηκε η οδός: το σημείο είναι κατά προσέγγιση.' : 'Βρέθηκε μόνο η περιοχή. Το σημείο το βάζεις στον χάρτη.');
+  }});
+  $('locAddress').addEventListener('input', () => { picked = null; askMove = null; $('locAsk').hidden = true; message(''); });
   // Στην αναζήτηση ΜΟΝΟ διεύθυνση και περιοχή — ποτέ ετικέτα ή σημειώσεις πρόσβασης.
   const addressQuery = () => [$('locAddress').value, $('locArea').value].map(s => s.trim()).filter(Boolean).join(', ');
   function message(t){ $('locMsg').textContent = t; $('locMsg').hidden = !t; }
@@ -152,7 +144,7 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
     let l = saveLocation(cur ? {...f, id: cur.id, ...(moveAnswer === true && {geo_status: 'none', lat: null, lng: null})}
       : {...f, client_id: clientId, geo_status: 'none'});
     if(!l) return message('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.');
-    if(picked) l = choose(l.id, picked) || l;
+    if(picked) l = saveLocation({id: l.id, lat: picked.lat, lng: picked.lng, geo_status: picked.geo_status}) || l;
     syncClient(clientId); onChange();
     render();
     if(!picked && l.geo_status !== 'confirmed' && (textChanged || moveAnswer === true)){
@@ -161,7 +153,7 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
     }
   }
   $('locSave').onclick = () => save();
-  $('locCancel').onclick = () => { ta?.cancel(); $('locForm').hidden = true; };
+  $('locCancel').onclick = () => { box.clear(); $('locForm').hidden = true; };
   $('locAskYes').onclick = () => { $('locAsk').hidden = true; save(true); };
   $('locAskNo').onclick = () => { $('locAsk').hidden = true; save(false); };
   $('locDel').onclick = () => {
@@ -170,22 +162,56 @@ export function mountLocations({geocoder, fix, getClient, saveClient, onChange =
     deleteLocation(editing); syncClient(clientId); onChange(); render();
   };
 
+  /** Η ίδια διεύθυνση στις τοποθεσίες ενός πελάτη (η περιοχή μετράει μόνο αν την ξέρουμε και από τις δύο πλευρές). */
+  const twin = (list, f) => f.address_text ? list.find(l => norm(l.address_text) === norm(f.address_text) && (!f.area || !l.area || norm(l.area) === norm(f.area))) : undefined;
+  /** Συμπληρώνει ΜΟΝΟ ό,τι λείπει από μια διεύθυνση που υπάρχει: ποτέ δεν αλλάζει θέση ή κείμενο που έβαλε ο τεχνικός. */
+  function complete(l, f){
+    // Έδειξε ο ίδιος το σημείο (στον χάρτη ή «Είμαι εκεί τώρα»): ισχύει αυτό, εκτός αν το νέο είναι «περίπου» και το παλιό σίγουρο.
+    const mine = f.byHand && PIN.has(f.geo_status) && !(f.geo_status === 'auto' && l.geo_status === 'confirmed');
+    const add = {...(!l.area && f.area && {area: f.area}), ...(!l.postal_code && f.postal_code && {postal_code: f.postal_code}),
+      ...((mine || !PIN.has(l.geo_status)) && PIN.has(f.geo_status) && {lat: f.lat, lng: f.lng, geo_status: f.geo_status})};
+    return Object.keys(add).length ? saveLocation({id: l.id, ...add}) ?? l : l;
+  }
+
   return {
     render, navigate, navigateText, navigateDay, openFix, autoLocate,
     /**
      * Αποθήκευση προσφοράς: η τοποθεσία της. Ίδιο κείμενο με υπάρχουσα του πελάτη → αυτή· νέο κείμενο → νέα τοποθεσία
      * (και αυτόματη αναζήτηση στο παρασκήνιο)· χωρίς κείμενο → η πρώτη του πελάτη. null αν δεν υπάρχει καμία.
      */
-    forQuote(client, addressText){
+    forQuote(client, addressText, pick = null){
       const a = String(addressText ?? '').replace(/\s+/g, ' ').trim(), list = listLocations(client.id);
       if(!a) return list[0]?.id ?? null;
-      const same = list.find(l => norm(l.address_text) === norm(a));
-      if(same) return same.id;
-      const l = saveLocation({client_id: client.id, label: list.length ? '' : 'Σπίτι', address_text: a, area: client.area, geo_status: 'none'});
+      const f = pick ?? splitAddress(a), same = twin(list, f) ?? list.find(l => norm(placeText(l)) === norm(a));
+      if(same){ complete(same, f); syncClient(client.id); return same.id; }      // η καρτέλα κρατά την κύρια διεύθυνσή της
+      const l = saveLocation({client_id: client.id, label: list.length ? '' : 'Σπίτι', geo_status: 'none', ...f, area: f.area || client.area});
       if(!l) return null;
       syncClient(client.id);
-      autoLocate(l.id);
+      if(!pick) autoLocate(l.id);
       return l.id;
+    },
+    /**
+     * «Πού είναι η δουλειά;» από τον Χάρτη: γράφει τη διεύθυνση ή/και το σημείο, σε καρτέλα πελάτη που υπάρχει ή φτιάχνεται με τους ίδιους
+     * κανόνες με την προσφορά (ίδιος πελάτης, όχι διπλός). fields: {address_text, area, postal_code, lat, lng, geo_status}, μόνο όσα
+     * ξέρουμε. → {location_id, client_id} ή null (χωρίς όνομα πελάτη, ή δεν γράφτηκε).
+     */
+    placeJob(q, loc, fields, name = ''){
+      const f = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== '' && v !== undefined));
+      if(loc){
+        const l = saveLocation({id: loc.id, ...f});
+        if(!l) return null;
+        syncClient(l.client_id); onChange();
+        if(l.geo_status === 'none' && l.address_text) autoLocate(l.id);
+        return {location_id: l.id, client_id: l.client_id};
+      }
+      const c = (q.client_id && getClient(q.client_id)) || commitClient({client: q.client || name, phone: q.client_phone || ''});
+      if(!c) return null;
+      const list = listLocations(c.id), same = twin(list, f);
+      const l = same ? complete(same, f) : saveLocation({client_id: c.id, label: list.length ? '' : 'Σπίτι', geo_status: 'none', ...f, area: f.area || c.area});
+      if(!l) return null;
+      syncClient(c.id); onChange();
+      if(l.geo_status === 'none' && l.address_text) autoLocate(l.id);
+      return {location_id: l.id, client_id: c.id};
     },
     setPosition, choose,
   };

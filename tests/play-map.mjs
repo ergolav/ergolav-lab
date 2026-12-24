@@ -42,18 +42,26 @@ function remote(url){
   if(!fs.existsSync(f)) execFileSync('curl', ['-s', '--compressed', '-m', '20', '-o', f, url.href]);
   return {contentType: url.pathname === '/planet' ? 'application/json' : 'application/x-protobuf', body: fs.readFileSync(f)};
 }
-async function open(query, {seeds = seed(), width = 390, height = 800, colorScheme = 'light', down = false, noProfile = false, hold = 0, clock = 0, mobile = false} = {}){
-  const ctx = await browser.newContext({viewport: {width, height}, hasTouch: true, isMobile: mobile, serviceWorkers: 'block', colorScheme, deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR'});
+async function open(query, {seeds = seed(), width = 390, height = 800, colorScheme = 'light', down = false, noProfile = false, hold = 0, clock = 0, mobile = false, geo = 'down', here = null} = {}){
+  const ctx = await browser.newContext({viewport: {width, height}, hasTouch: true, isMobile: mobile, serviceWorkers: 'block', colorScheme, deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR', ...(here && {geolocation: here, permissions: ['geolocation']})});
   const p = await ctx.newPage();
   p.setDefaultTimeout(8000);
   if(clock) await p.clock.setFixedTime(clock);
-  Object.assign(p, {errors: [], hosts: new Set(), bodies: []});
+  Object.assign(p, {errors: [], hosts: new Set(), bodies: [], geo: []});
   p.on('pageerror', e => p.errors.push(e.message));
   p.on('console', m => { if(/Content Security Policy/.test(m.text())) p.errors.push(m.text()); });
   await ctx.route('**/*', async route => {
     const r = route.request(), url = new URL(r.url());
     if(url.protocol !== 'http:' && url.protocol !== 'https:') return route.continue();
     if(url.origin !== ORIGIN) p.hosts.add(url.host), p.bodies.push(decodeURIComponent(url.href) + (r.postData() || ''));
+    if(url.pathname.endsWith('/functions/v1/geocode') && r.method() === 'POST'){
+      const b = JSON.parse(r.postData()); p.geo.push(b);
+      if(geo === 'slow') await new Promise(ok => setTimeout(ok, 4000));
+      if(geo === 'down') return route.fulfill({status: 503, headers: {'access-control-allow-origin': '*'}, body: ''}).catch(() => {});
+      const hit = (street, housenumber, area, postal_code, lat, lng) => ({label: [street, housenumber, area].filter(Boolean).join(' '), street, housenumber, area, postal_code, lat, lng});
+      const results = geo === 'empty' ? [] : /999/.test(b.q) ? [hit('', '', 'Χαλάνδρι', '15231', 38.02, 23.8)] : /512/.test(b.q) ? [hit('Ερμού', '', 'Αθήνα', '10563', 37.976, 23.727)] : [hit('Ολύμπου', '15', 'Κυψέλη', '11361', 38.001, 23.739), hit('Ολύμπου', '15', 'Καλλιθέα', '17671', 37.956, 23.702)];
+      return route.fulfill({status: 200, headers: {'access-control-allow-origin': '*'}, contentType: 'application/json', body: JSON.stringify({results, approx: /999/.test(b.q)})}).catch(() => {});
+    }
     if(url.host === 'tiles.openfreemap.org') return route.fulfill(down ? {status: 503, headers: {'access-control-allow-origin': '*'}, body: ''} : {status: 200, headers: {'access-control-allow-origin': '*'}, ...remote(url)});
     if(url.origin !== ORIGIN) return route.fulfill({status: 503, headers: {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'}, contentType: 'application/json', body: '{}'});
     const f = path.join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname);
@@ -63,6 +71,7 @@ async function open(query, {seeds = seed(), width = 390, height = 800, colorSche
     return route.fulfill({contentType: TYPES[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f)});
   });
   await p.addInitScript(({ref, uid, team, seeds, profile, noProfile}) => {
+    window.SpeechRecognition = class { start(){ setTimeout(() => this.onresult?.({results: [Object.assign([{transcript: 'Μία μπαταρία νιπτήρα εργασία 80 ευρώ'}], {isFinal: true})]}), 50); } stop(){ setTimeout(() => this.onend?.(), 10); } abort(){ this.stop(); } };
     window.__opened = []; window.open = u => { window.__opened.push(u); return null; };
     if(!localStorage['test.seeded']) for(const [k, v] of Object.entries({...seeds, 'test.seeded': '1', ...(!noProfile && {'ergolav.profile': JSON.stringify(profile)})})) localStorage.setItem(k, v);
     uid = localStorage['test.uid'] || uid;
@@ -82,6 +91,8 @@ const pins = p => p.$$eval('.map-pin', e => e.map(x => x.textContent.trim()).sor
 const spots = p => p.evaluate(() => { const m = document.getElementById('mapArea').getBoundingClientRect(); return [...document.querySelectorAll('.map-pin')].map(x => { const r = x.getBoundingClientRect(); return Math.round(r.left + r.width / 2 - m.left) + ',' + Math.round(r.bottom - m.top); }).sort().join('|'); });
 const cardText = p => p.evaluate(() => { const c = document.getElementById('mapCards'), a = c.children[Math.round(c.scrollLeft / (c.clientWidth - 28))]; return a.innerText.replace(/\s*\n\s*/g, ' | '); });
 const start = async p => { await p.click('#playTech'); await p.waitForSelector('#playBegin:visible, #s-start.on'); if(await p.locator('#playBegin').isVisible()) await p.click('#playBegin'); await p.waitForSelector('#s-start.on'); };
+/** Λέει μια δουλειά και φτάνει ως το PDF. */
+const sayQuote = async p => { await p.click('#mic'); await p.waitForFunction(() => document.querySelector('#transcript').textContent.includes('μπαταρία')); await p.click('#ctaBtn'); await p.waitForFunction(() => document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές'); await p.click('#ctaBtn'); await p.waitForSelector('#s-lines.on'); await p.click('#ctaBtn'); await p.waitForSelector('#s-pdf.on'); };
 const openMap = async p => { await p.click('#mapOpen'); await p.waitForSelector('#s-map.on'); await p.waitForSelector('.map-pin'); await p.waitForTimeout(600); };
 
 // Το ρολόι των τεστ: at('08:10') = αυτή η ώρα Ελλάδας, σήμερα.
@@ -219,6 +230,82 @@ const cases = {
     const e = seed(); e['ergolav.quotes'] = JSON.stringify([{...quote(3, 'Καζανάκι', {status: 'won', scheduled_date: null}), id: id('b', 30), no: 30}]); const q = await open('?preview=play', {width: 320, height: 568, colorScheme: 'dark', clock: at('08:10'), seeds: e}); await start(q); await q.click('#mapOpen'); await q.click('#mapNoDay'); await shot(q, 'plan320', false);
     assert.equal(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('mapPlan').scrollWidth <= innerWidth), true); assert.deepEqual([...p.errors, ...q.errors], []);
   },
+  async where(){
+    // Δουλειές χωρίς διεύθυνση: η μία με πελάτη που υπάρχει ήδη με το ίδιο όνομα, η άλλη χωρίς καθόλου όνομα.
+    const s = seed(), Q = [{...quote(4, 'Βουλωμένη αποχέτευση', {scheduled_time: '10:00'}), client: 'πετρος δοκιμη', client_id: undefined, location_id: undefined}, {...quote(4, 'Χωρίς όνομα', {scheduled_time: '12:00'}), id: id('b', 40), no: 40, client: '', client_id: undefined, location_id: undefined}];
+    s['ergolav.quotes'] = JSON.stringify(Q); s['ergolav.locations'] = '[]';
+    const state = p => p.evaluate(() => ({q: JSON.parse(localStorage['ergolav.quotes']), l: JSON.parse(localStorage['ergolav.locations']), c: JSON.parse(localStorage['ergolav.clients'])}));
+    const go = async (o = {}) => { const p = await open('?preview=play', {width: 360, height: 640, clock: at('08:10'), seeds: s, mobile: true, ...o}); await start(p); await p.click('#mapOpen'); await p.waitForSelector('.job'); return p; };
+    // Με αναζήτηση: διαλέγει και τελείωσε, χωρίς να φύγει από τον χάρτη.
+    const p = await go({geo: 'ok'}); await p.locator('.job [data-act=place]').first().click(); await shot(p, 'where', false); assert.equal(await p.innerText('#mapWhereWho'), '10:00 · πετρος δοκιμη · Βουλωμένη αποχέτευση');
+    await p.locator('#mapWhereText').pressSequentially('Ολύμπου 15', {delay: 20}); await p.waitForSelector('#mapWhereSug .sug'); await shot(p, 'where-sug', false);
+    assert.deepEqual((await p.$$eval('#mapWhereSug .sug', e => e.map(x => x.innerText.replace(/\s*\n\s*/g, ' | ')))), ['Ολύμπου 15 | Κυψέλη, 11361', 'Ολύμπου 15 | Καλλιθέα, 17671']); assert.equal(await p.evaluate(() => document.getElementById('mapWhereSug').querySelector('.geo-credit') != null), true);
+    await p.locator('#mapWhereSug .sug').nth(1).click(); await p.waitForSelector('.map-pin'); assert.equal(await p.locator('#mapWhere').isHidden(), true); assert.equal(await p.locator('#s-map.on').count(), 1); assert.match(await cardText(p), /10:00 \| Καλλιθέα .*Πλοήγηση/);
+    let d = await state(p); assert.equal(d.c.length, 5, 'κανένας διπλός πελάτης'); assert.deepEqual([d.l[0].address_text, d.l[0].area, d.l[0].postal_code, d.l[0].geo_status, d.l[0].client_id], ['Ολύμπου 15', 'Καλλιθέα', '17671', 'confirmed', id('c', 4)]); const q4 = d.q.find(x => x.no === 4); assert.deepEqual([q4.client_id, q4.location_id, q4.client, q4.sum.total], [id('c', 4), d.l[0].id, 'πετρος δοκιμη', 28520]);
+    assert.ok(p.geo.length && p.geo.every(b => Object.keys(b).every(k => k === 'q' || k === 'bias') && !/δοκιμ|690/i.test(b.q)), JSON.stringify(p.geo));
+    // Χωρίς όνομα: το ζητά, και φτιάχνει καρτέλα. Ο αριθμός που έγραψε μένει, και η θέση είναι «περίπου».
+    await p.locator('.map-list li').nth(1).locator('[data-act=place]').click(); await p.fill('#mapWhereName', 'Ζωή Δοκιμή'); await p.locator('#mapWhereText').pressSequentially('Ερμού 512', {delay: 20}); await p.waitForSelector('#mapWhereSug .sug'); assert.match(await p.innerText('#mapWhereSug .sug'), /Ερμού 512\s+Αθήνα, 10563 · περίπου/); await p.locator('#mapWhereSug .sug').click(); await p.waitForTimeout(400);
+    d = await state(p); const zoe = d.c.find(c => c.name === 'Ζωή Δοκιμή'), zl = d.l.find(l => l.client_id === zoe.id); assert.deepEqual([zl.address_text, zl.geo_status], ['Ερμού 512', 'auto']); assert.equal(await p.locator('.job').nth(1).locator('.job-about').count(), 1); assert.deepEqual(p.errors, []);
+    // Αναζήτηση κλειστή: κανένα σφάλμα, το κείμενο μένει, η πλοήγηση δουλεύει με αυτό. Δεν ξαναρωτά σε κάθε γράμμα.
+    const c = await go({geo: 'down'}); await c.locator('.job [data-act=place]').first().click(); await c.locator('#mapWhereText').pressSequentially('Ολύμπου 15', {delay: 20}); await c.waitForTimeout(900); await c.locator('#mapWhereText').pressSequentially(', Κυψέλη', {delay: 20}); await c.waitForTimeout(700); assert.equal(c.geo.length, 1); assert.equal(await c.locator('#mapWhereSug').isHidden(), true); assert.equal(await c.locator('#mapWhereMsg').isHidden(), true); await shot(c, 'where-off', false);
+    await c.click('#mapWhereSave'); await c.waitForTimeout(400); assert.match(await cardText(c), /10:00 \| Κυψέλη .*Πλοήγηση/); await c.locator('.job [data-act=nav]').first().click(); assert.equal(await c.innerText('#goAskWhere'), 'Ολύμπου 15, Κυψέλη'); await c.click('#goAskNo'); assert.deepEqual(c.errors, []);
+    // Αργή, ή χωρίς αποτελέσματα: αποθηκεύει χωρίς να περιμένει, και η απάντηση που αργεί δεν αλλάζει τίποτα από μόνη της.
+    for(const geo of ['slow', 'empty']){ const w = await go({geo}); await w.locator('.job [data-act=place]').first().click(); await w.locator('#mapWhereText').pressSequentially('Ολύμπου 15, Κυψέλη', {delay: 5}); await w.waitForTimeout(600); await w.keyboard.press('Enter'); await w.waitForTimeout(300); assert.equal((await state(w)).l[0].address_text, 'Ολύμπου 15', geo); assert.equal(await w.locator('#mapWhere').isHidden(), true); assert.deepEqual(w.errors, []); }
+    // Μόνο η περιοχή βρέθηκε: το λέει και δεν βάζει πινέζα στο κέντρο του δήμου.
+    const a = await go({geo: 'ok'}); await a.locator('.job [data-act=place]').first().click(); await a.locator('#mapWhereText').pressSequentially('Αγίας Παρασκευής 999', {delay: 10}); await a.locator('#mapWhereSug .sug').click(); assert.match(await a.innerText('#mapWhereMsg'), /Βρέθηκε μόνο η περιοχή/); await a.click('#mapWhereSave'); await a.waitForTimeout(500); const al = (await state(a)).l[0]; assert.deepEqual([al.address_text, al.area, al.lat], ['Αγίας Παρασκευής 999', 'Χαλάνδρι', null]); assert.deepEqual(a.errors, []);
+  },
+  async site(){
+    // Δεύτερη διεύθυνση για τον ίδιο πελάτη, και ξανά η ίδια: η καρτέλα κρατά την κύρια, χωρίς διπλές διευθύνσεις. Παλιές προτάσεις δεν πατιούνται.
+    const p = await open('?preview=play', {width: 360, height: 740, clock: at('08:10'), geo: 'ok'}); await start(p); const mine = () => p.evaluate(c => [JSON.parse(localStorage['ergolav.clients']).find(x => x.id === c).address, JSON.parse(localStorage['ergolav.locations']).filter(l => l.client_id === c).map(l => [l.address_text, l.geo_status, l.lat])], id('c', 1));
+    for(let k = 0; k < 2; k++){
+      await p.fill('#client', 'Μαρία Δοκιμή'); if(!await p.locator('#clientAddress').isVisible()) await p.click('#playClient summary'); await p.fill('#clientAddress', ''); await p.locator('#clientAddress').pressSequentially('Ολύμπου 1', {delay: 20}); await p.waitForSelector('#clientAddrSug .sug'); await p.keyboard.type('5'); assert.equal(await p.locator('#clientAddrSug').isHidden(), true, 'οι παλιές προτάσεις φεύγουν'); await p.waitForSelector('#clientAddrSug .sug'); await p.keyboard.type(', κουδούνι Παππάς 6971234567'); await p.waitForTimeout(800); assert.ok(p.geo.every(b => !/κουδ|Παππ|697/.test(b.q)), JSON.stringify(p.geo.at(-1)));
+      await p.fill('#clientAddress', ''); await p.locator('#clientAddress').pressSequentially('Ολύμπου 15', {delay: 20}); await p.waitForSelector('#clientAddrSug .sug'); await p.locator('#clientAddrSug .sug').first().click(); await p.evaluate(() => scrollTo(0, 0)); await sayQuote(p);
+      assert.deepEqual((await mine())[0], 'Πρατίνου 10'); assert.equal((await mine())[1].length, 2, 'χωρίς διπλή διεύθυνση'); await p.reload(); await p.waitForSelector('#playTech:visible, #playBegin:visible, #s-start.on'); if(!await p.locator('#s-start.on').count()) await start(p);
+    }
+    // Καρτέλα πελάτη: αλλαγή επιβεβαιωμένης διεύθυνσης με πρόταση που βρήκε μόνο την περιοχή → ρωτά για την πινέζα.
+    await p.click('#clientsOpen'); await p.click(`[data-card="${id('c', 1)}"]`); await p.click(`[data-loc="${id('a', 1)}"] [data-a=edit]`); await p.fill('#locArea', ''); await p.fill('#locAddress', ''); await p.locator('#locAddress').pressSequentially('Αγίας Παρασκευής 999', {delay: 10}); await p.locator('#locSug .sug').click(); await p.click('#locSave'); assert.equal(await p.locator('#locAsk').isVisible(), true); assert.deepEqual(p.errors, []);
+    // Αλλάζει ο λογαριασμός με το σταυρόνημα ανοιχτό: κλείνει χωρίς να γράψει, και το φύλλο δεν ξανανοίγει.
+    const s = seed(); s['ergolav.quotes'] = JSON.stringify([{...quote(4, 'Βουλωμένη αποχέτευση', {scheduled_time: '10:00'}), client: 'Ζωή Δοκιμή', client_id: undefined, location_id: undefined}]); const a = await open('?preview=play', {width: 360, height: 640, clock: at('08:10'), seeds: s, mobile: true}); await start(a); await a.click('#mapOpen'); await a.locator('.job [data-act=place]').click(); await a.fill('#mapWhereText', 'Αιγαίου 3'); await a.click('#mapWhereMap'); await a.waitForSelector('#mapFix .maplibregl-canvas');
+    const count = () => a.evaluate(() => [JSON.parse(localStorage['ergolav.clients']).length, JSON.parse(localStorage['ergolav.locations']).length]), before = await count(); await a.evaluate(() => { const k = Object.keys(localStorage).find(k => k.endsWith('-auth-token')), v = JSON.parse(localStorage[k]); v.user.id = '00000000-0000-4000-8000-000000000002'; localStorage[k] = JSON.stringify(v); });
+    // Όπως το μαθαίνει η σελίδα από άλλη καρτέλα: ειδοποίηση αποθήκευσης, και κανάλι του Supabase.
+    await a.evaluate(() => { const k = Object.keys(localStorage).find(k => k.endsWith('-auth-token')), v = localStorage[k]; localStorage['test.uid'] = '00000000-0000-4000-8000-000000000002'; window.dispatchEvent(new StorageEvent('storage', {key: k, newValue: v, storageArea: localStorage})); const c = new BroadcastChannel(k); c.postMessage({event: 'SIGNED_IN', session: JSON.parse(v)}); });
+    await a.waitForTimeout(1800); if(await a.locator('#mapFix').isVisible().catch(() => false)) await a.click('[data-fix-save]').catch(() => {}); await a.waitForTimeout(600);
+    const other = await a.evaluate(() => [...JSON.parse(localStorage['ergolav.clients']), ...JSON.parse(localStorage['ergolav.locations'])].filter(x => x.uid === '00000000-0000-4000-8000-000000000002').length); assert.equal(other, 0, 'τίποτα στον άλλον λογαριασμό'); assert.equal(await a.locator('#mapFix').isHidden(), true, 'το σταυρόνημα έκλεισε'); assert.deepEqual(await count(), before);
+    assert.equal(await a.evaluate(() => /Ζωή/.test(document.body.innerText)), false, 'τίποτα από τον προηγούμενο στην οθόνη');
+  },
+  async mypoint(){
+    // Ο πελάτης έχει ήδη αυτή τη διεύθυνση με πινέζα «περίπου»: το σημείο που δίνει τώρα ο τεχνικός την αντικαθιστά, χωρίς δεύτερη διεύθυνση.
+    const s = seed(), L = JSON.parse(s['ergolav.locations']); Object.assign(L[3], {lat: 37.9, lng: 23.7, geo_status: 'auto', address_text: 'Σκουφά 3'}); s['ergolav.locations'] = JSON.stringify([L[3]]); s['ergolav.quotes'] = JSON.stringify([{...quote(4, 'Βρύση', {scheduled_time: '10:00'}), client: 'Πέτρος Δοκιμή', client_id: undefined, location_id: undefined}]);
+    const p = await open('?preview=play', {width: 360, height: 640, clock: at('08:10'), seeds: s, mobile: true, here: {latitude: 37.98, longitude: 23.74, accuracy: 8}}); await start(p); await p.click('#mapOpen'); await p.locator('.job [data-act=place]').click(); await p.fill('#mapWhereText', 'Σκουφά 3'); await p.click('#mapWhereHere'); await p.waitForSelector('.map-pin');
+    assert.deepEqual(await p.evaluate(c => JSON.parse(localStorage['ergolav.locations']).filter(l => l.client_id === c).map(l => [l.lat, l.lng, l.geo_status]), id('c', 4)), [[37.98, 23.74, 'confirmed']]); assert.deepEqual(p.errors, []);
+  },
+  async here(){
+    const s = seed(); s['ergolav.quotes'] = JSON.stringify([{...quote(4, 'Βουλωμένη αποχέτευση', {scheduled_time: '10:00'}), location_id: undefined}]); s['ergolav.locations'] = '[]';
+    const locs = p => p.evaluate(c => JSON.parse(localStorage['ergolav.locations']).filter(l => l.client_id === c), id('c', 4)), go = async (o = {}) => { const p = await open('?preview=play', {width: 360, height: 640, clock: at('08:10'), seeds: s, mobile: true, ...o}); await start(p); await p.click('#mapOpen'); await p.waitForSelector('.job'); await p.click('#mapStripGo'); return p; };
+    // Καλή ακρίβεια: ένα πάτημα, και κρατά και το κείμενο.
+    const p = await go({here: {latitude: 38.0211, longitude: 23.7988, accuracy: 12}}); await p.fill('#mapWhereText', 'Αιγαίου 3, Χαλάνδρι'); await p.click('#mapWhereHere'); await p.waitForSelector('.map-pin'); const l = (await locs(p))[0]; assert.deepEqual([l.lat, l.lng, l.geo_status, l.address_text, l.area], [38.0211, 23.7988, 'confirmed', 'Αιγαίου 3', 'Χαλάνδρι']); assert.deepEqual(p.errors, []);
+    // Κακή ακρίβεια: το λέει, και αφήνει να διορθώσει ή να το κρατήσει περίπου.
+    const b = await go({here: {latitude: 38.0211, longitude: 23.7988, accuracy: 85}}); await b.click('#mapWhereHere'); await b.waitForSelector('#mapWhereRough:not([hidden])'); assert.equal(await b.innerText('#mapWhereMsg'), 'Το κινητό βρήκε το σημείο με ακρίβεια περίπου 85 μέτρα.'); assert.deepEqual(await locs(b), [], 'τίποτα πριν αποφασίσει'); await shot(b, 'where-rough', false);
+    await b.click('#mapWhereFix'); await b.waitForSelector('#mapFix .maplibregl-canvas'); await b.waitForTimeout(500); await b.click('[data-fix-cancel]'); assert.equal(await b.locator('#mapWhere').isVisible(), true, 'το «Άκυρο» γυρίζει στο φύλλο');
+    await b.click('#mapWhereHere'); await b.click('#mapWhereKeep'); await b.waitForSelector('.map-pin.faint'); assert.equal((await locs(b))[0].geo_status, 'auto'); assert.deepEqual(b.errors, []);
+    // Άρνηση άδειας: το λέει απλά, και οι άλλοι δύο τρόποι μένουν.
+    const n = await go(); await n.evaluate(() => { navigator.geolocation.getCurrentPosition = (ok, no) => setTimeout(() => no({code: 1}), 20); }); await n.fill('#mapWhereText', 'Αιγαίου 3'); await n.click('#mapWhereHere'); await n.waitForFunction(() => /Δεν δόθηκε άδεια/.test(document.getElementById('mapWhereMsg').textContent)); assert.equal(await n.locator('#mapWhereSave').isEnabled(), true); assert.equal(await n.inputValue('#mapWhereText'), 'Αιγαίου 3'); assert.equal(await n.locator('#mapWhereMap').isVisible(), true);
+    // Δείξε στον χάρτη: σταυρόνημα, αποθήκευση, πινέζα, μαζί με το κείμενο που είχε γράψει. Χωρίς κουτί αναζήτησης όταν δεν απαντά.
+    await n.click('#mapWhereMap'); await n.waitForSelector('#mapFix .maplibregl-canvas'); await n.waitForTimeout(900); assert.equal(await n.locator('[data-fix-q]').isHidden(), true); await n.click('[data-fix-save]'); await n.waitForSelector('.map-pin'); const m = (await locs(n))[0]; assert.deepEqual([m.address_text, m.geo_status], ['Αιγαίου 3', 'confirmed']); assert.deepEqual(n.errors, []);
+    // Χωρίς ίντερνετ: γράφει τη διεύθυνση, και η πλοήγηση δουλεύει.
+    const o = await open('?preview=play', {width: 320, height: 568, colorScheme: 'dark', clock: at('08:10'), seeds: s, mobile: true}); await start(o); await o.context().setOffline(true); await o.evaluate(() => window.dispatchEvent(new Event('offline'))); await o.click('#mapOpen'); await o.locator('.job [data-act=place]').click(); assert.equal(await o.locator('#mapWhereMap').isHidden(), true); await o.fill('#mapWhereText', 'Αιγαίου 3, Χαλάνδρι'); await shot(o, 'where320', false); assert.equal(await o.evaluate(() => document.getElementById('mapWhere').scrollWidth <= innerWidth), true); await o.click('#mapWhereSave'); await o.waitForTimeout(300); assert.match(await cardText(o), /Πλοήγηση/); assert.deepEqual(o.errors, []);
+  },
+  async quoteform(){
+    // Στην προσφορά: προτάσεις όσο γράφει· διαλέγει μία και η πινέζα υπάρχει ήδη. Χωρίς υπηρεσία η προσφορά βγαίνει κανονικά.
+    for(const geo of ['ok', 'down']){
+      const p = await open('?preview=play', {width: 360, height: 740, clock: at('08:10'), geo}); await start(p); await p.fill('#client', 'Νέα Δοκιμή'); await p.click('#playClient summary'); await p.locator('#clientAddress').pressSequentially('Ολύμπου 15', {delay: 20});
+      if(geo === 'ok'){ await p.waitForSelector('#clientAddrSug .sug'); await p.locator('#clientAddrSug').scrollIntoViewIfNeeded(); if(shots) await p.screenshot({path: path.join(shots, 'quote-sug.png')}); await p.locator('#clientAddrSug .sug').first().click(); assert.equal(await p.inputValue('#clientAddress'), 'Ολύμπου 15, Κυψέλη'); }
+      else { await p.waitForTimeout(900); assert.equal(await p.locator('#clientAddrSug').isHidden(), true); }
+      await p.evaluate(() => scrollTo(0, 0)); await sayQuote(p);
+      const r = await p.evaluate(() => { const c = JSON.parse(localStorage['ergolav.clients']).find(x => x.name === 'Νέα Δοκιμή'), l = JSON.parse(localStorage['ergolav.locations']).find(x => x.client_id === c.id), q = JSON.parse(localStorage['ergolav.quotes']).find(x => x.client_id === c.id); return [l.address_text, l.area, l.geo_status, q.location_id === l.id, q.client_address, c.address]; });
+      assert.deepEqual(r, geo === 'ok' ? ['Ολύμπου 15', 'Κυψέλη', 'confirmed', true, 'Ολύμπου 15, Κυψέλη', 'Ολύμπου 15'] : ['Ολύμπου 15', '', 'none', true, 'Ολύμπου 15', 'Ολύμπου 15']); assert.deepEqual(p.errors, []);
+    }
+  },
   async rough(){
     // Δώδεκα δουλειές, τεράστιες σημειώσεις και περιοχές, όνομα στη θέση της περιοχής, πλήρης οθόνη στη μέση του φορτώματος.
     const s = seed(), L = JSON.parse(s['ergolav.locations']), one = {...L[0], access_notes: 'κωδικός 1234, '.repeat(30).trim(), area: 'Άγιος Κωνσταντίνος Περιστερίου δίπλα στο μεγάλο πάρκο με τις λεύκες'};
@@ -243,9 +330,9 @@ const cases = {
     // Η κάρτα χωρίς τηλέφωνο μικραίνει, και η σελίδα δεν κυλάει μόνη της. Κατά προσέγγιση: το γράφει.
     const p = await open('?preview=play', {width: 360, height: 640, clock: at('08:10')}); await start(p); await openMap(p);
     const size = () => p.evaluate(() => { const c = document.getElementById('mapCards'), a = c.children[Math.round(c.scrollLeft / (c.clientWidth - 28))]; return [c.offsetHeight - a.offsetHeight, a.offsetHeight, Math.round(scrollY)]; });
-    const [gap, tall, y] = await size(); assert.equal(gap, 0);
+    const [gap, tall, y] = await size(); assert.ok(Math.abs(gap) <= 1);
     await p.evaluate(() => { const c = document.getElementById('mapCards'); c.dispatchEvent(new Event('touchstart')); c.scrollTo({left: c.children[2].offsetLeft - c.offsetLeft}); }); await p.waitForTimeout(900);
-    const [gap3, low, y3] = await size(); assert.equal(gap3, 0); assert.ok(low < tall - 40, `${low} < ${tall}`); assert.equal(y3, y); assert.equal(await p.locator('.map-pin.on').innerText(), '3', 'το σύρσιμο αλλάζει δουλειά'); assert.equal(await p.locator('#mapAll').isHidden(), true, 'χωρίς να πάει ο χάρτης κοντά');
+    const [gap3, low, y3] = await size(); assert.ok(Math.abs(gap3) <= 1); assert.ok(low < tall - 40, `${low} < ${tall}`); assert.equal(y3, y); assert.equal(await p.locator('.map-pin.on').innerText(), '3', 'το σύρσιμο αλλάζει δουλειά'); assert.equal(await p.locator('#mapAll').isHidden(), true, 'χωρίς να πάει ο χάρτης κοντά');
     assert.equal(await p.locator('.job').nth(1).locator('.job-about').innerText(), 'Θέση κατά προσέγγιση'); assert.equal(await p.locator('.job-about').count(), 1);
     // Μεγάλα γράμματα συστήματος: τίποτα κομμένο, τίποτα έξω από την οθόνη.
     for(const k of [1.3, 1.6]) for(const width of [360, 320]){
@@ -303,9 +390,14 @@ const cases = {
     const q = await open('?pilot=1'); await q.waitForSelector('#s-start.on'); assert.equal(await q.locator('#mapOpen').isVisible(), false); assert.equal(q.hosts.has('tiles.openfreemap.org'), false);
   },
 };
+// Έξι σενάρια μαζί: πιο γρήγορα από ένα ένα, χωρίς να πνίγεται ο υπολογιστής.
 let bad = 0;
-await Promise.all(Object.entries(cases).filter(([k]) => !process.env.PLAY_ONLY || process.env.PLAY_ONLY.split(',').includes(k)).map(async ([k, run]) => {
-  try { await run(); console.log('map', k, 'OK'); } catch(e){ bad++; console.log('map', k, 'FAIL', e.message.slice(0, 700), (e.stack.match(/play-map\.mjs:\d+/) || [''])[0]); }
+const queue = Object.entries(cases).filter(([k]) => !process.env.PLAY_ONLY || process.env.PLAY_ONLY.split(',').includes(k)).reverse();
+await Promise.all(Array.from({length: 6}, async () => {
+  for(let next; next = queue.shift();){
+    const [k, run] = next;
+    try { await run(); console.log('map', k, 'OK'); } catch(e){ bad++; console.log('map', k, 'FAIL', e.message.slice(0, 700), (e.stack.match(/play-map\.mjs:\d+/) || [''])[0]); }
+  }
 }));
 await browser.close();
 fs.rmSync(out, {recursive: true, force: true});

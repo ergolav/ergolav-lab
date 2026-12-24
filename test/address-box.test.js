@@ -26,7 +26,7 @@ test('στην αναζήτηση φεύγει μόνο διεύθυνση, απ
 });
 test('άγνωστη περιοχή που δεν στάλθηκε: το αποτέλεσμα δεν είναι σίγουρο', async () => {
   const { leftOut } = await import('../src/places.js');
-  for(const t of ['Κεντρική 3, Άγναντα', 'Ολύμπου 15, 2ος όροφος']) assert.equal(leftOut(t), true, t); for(const t of ['Ολύμπου 15', 'Ολύμπου 15, Κυψέλη, 11361', 'Αιγαίου 3, Βούλα']) assert.equal(leftOut(t), false, t);
+  for(const t of ['Αιγαίου, Βούλα', 'Κεντρική 3, Άγναντα', 'Ολύμπου 15, 2ος όροφος']) assert.equal(leftOut(t), true, t); for(const t of ['Ολύμπου 15', 'Ολύμπου 15, Κυψέλη, 11361', 'Αιγαίου 3, Βούλα']) assert.equal(leftOut(t), false, t);
 });
 test('αυτόματη θέση μόνο αν βρέθηκε οδός', async () => {
   const L = await import('../src/locations.js'), l = L.saveLocation({client_id: '11111111-1111-4111-8111-111111111111', address_text: 'Αγίας Παρασκευής 999', geo_status: 'none'});

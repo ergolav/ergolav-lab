@@ -23,7 +23,7 @@ async function go(args, {names = '  EDGE | digest', list = true, set = true} = {
 test('φτιάχνει κλειδί που διαβάζει η function, το βάζει στο σωστό project, δεν το τυπώνει και δεν το αφήνει στον δίσκο', async () => {
   for(const name of ['dev', 'prod']) for(const set of [true, false]){
     const r = await go([name], {set});
-    assert.deepEqual([r.code, r.calls], [set ? 0 : 1, [`secrets list --project-ref ${PROJECTS[name]}`, `secrets set --env-file <file> --project-ref ${PROJECTS[name]}`]]);
+    assert.deepEqual([r.code, r.calls], [set ? 0 : 1, [`secrets list --remote=${PROJECTS[name]}`, `secrets set --env-file <file> --remote=${PROJECTS[name]}`]]);
     assert.ok(await vapid(r.key), 'η function δεν το διαβάζει');
     assert.equal(r.mode, 0o600);
     assert.equal(fs.existsSync(r.file) || fs.existsSync(path.dirname(r.file)), false, 'έμεινε στον δίσκο');

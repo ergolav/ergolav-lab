@@ -24,13 +24,13 @@ export async function newKey(){
 export async function main(args, {run = supabase, say = console.log} = {}){
   const [name, ...rest] = args, ref = Object.hasOwn(PROJECTS, name || '') ? PROJECTS[name] : null;
   if(!ref || rest.some(x => x !== '--replace')){ say('Γράψε: node tools/push/make-key.mjs dev   (ή prod)'); return 2; }
-  const list = run(['secrets', 'list', '--project-ref', ref], true);
+  const list = run(['secrets', 'list', `--remote=${ref}`], true);
   if(!list.ok){ say(`Δεν μπορώ να δω τα secrets του ${name}. Τρέξε πρώτα: npx supabase login (με τον λογαριασμό που έχει το ${name}).`); return 1; }
   if(/\bPUSH_KEY\b/.test(list.out) && !rest.length){ say(`Το ${name} έχει ήδη κλειδί ειδοποιήσεων. Δεν άλλαξα τίποτα.`); return 0; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ergolav-push-')), file = path.join(dir, 'secret.env');
   try {
     fs.writeFileSync(file, `PUSH_KEY=${await newKey()}\n`, {mode: 0o600});
-    if(!run(['secrets', 'set', '--env-file', file, '--project-ref', ref], false).ok){ say('Το κλειδί δεν μπήκε. Δοκίμασε ξανά.'); return 1; }
+    if(!run(['secrets', 'set', '--env-file', file, `--remote=${ref}`], false).ok){ say('Το κλειδί δεν μπήκε. Δοκίμασε ξανά.'); return 1; }
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
   say(`Έτοιμο: το ${name} έχει κλειδί ειδοποιήσεων. Δεν εμφανίστηκε πουθενά και δεν χρειάζεται αντίγραφο.`);
   return 0;

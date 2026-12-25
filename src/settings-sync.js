@@ -36,7 +36,7 @@ export const MAX_VALUE_CHARS = 50000;
 // περάσει σε άλλον λογαριασμό. ΟΧΙ: σύνδεση (sb-…), ρυθμίσεις συσκευής, ανώνυμες ουρές (§2).
 export const ACCOUNT_KEYS = [PROFILE, LOGOS, COUNTER, VAT, VAT_AT, PRICES, VERSIONS, RULES, RULES_AT, CASE_RULES, EDIT_RULES,
   SPEECH_RULE, SPEECH_RULE_AT, LIBRARY, QUOTE_ANALYSES, ALLAXE_DELETED, CUSTOM, REFS, TECH_PRICES,
-  'ergolav.account.pendingUpload', 'ergolav.account.profileSynced', STATE];
+  'ergolav.account.pendingUpload', 'ergolav.account.profileSynced', 'ergolav.account.deleting', STATE];
 export const ACCOUNT_PREFIXES = [PROFILE_BACKUP, QUOTES_BACKUP];
 // Όσα ανεβαίνουν στο user_settings: αλλαγή σε κάποιο από αυτά → γύρος συγχρονισμού σε λίγο (app.js, guardStorage).
 export const SYNCED_KEYS = [VAT, VAT_AT, PRICES, VERSIONS, RULES, RULES_AT, QUOTE_ANALYSES];

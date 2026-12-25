@@ -269,7 +269,7 @@ test('αποσύνδεση με σβήσιμο: φεύγουν προσφορέ�
   prof.saveProfile({name: 'Επιχείρηση', trade: '', phone: '', logo: 'data:image/png;base64,AAAA'});
   prof.backupProfile(T0);
   localStorage.setItem('ergolav.quotes.backup.2026-11-20', '[{"client":"Πελάτης"}]');
-  localStorage.setItem('ergolav.customProducts', '{}'); localStorage.setItem('ergolav.account.pendingUpload', '1');
+  localStorage.setItem('ergolav.customProducts', '{}'); localStorage.setItem('ergolav.account.pendingUpload', '1'); localStorage.setItem('ergolav.account.deleting', '{}');
   h.saveQuote({no: 1, at: T0, title: 't', client: 'Πελάτης Α', rows: [], sum: {mat: 0, lab: 0, net: 0, vat: 0, total: 0}, vatRate: 24, profile: {}});
   h.ensureIds(); h.claimUnowned(A);
   S.wipeAccountData(A);

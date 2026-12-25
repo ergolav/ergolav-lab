@@ -41,6 +41,7 @@ function fakeClient({session = null, remote = {}, files = {}, fail = {}} = {}){
   const c = {calls, remote, files, authCbs,
     auth: {
       getSession: async () => { calls.push(['getSession']); return {data: {session: stored()}, error: null}; },
+      getUser: async jwt => { calls.push(['getUser', jwt]); return fail.getUser ? {data: {user: null}, error: err(fail.getUser)} : {data: {user}, error: null}; },
       onAuthStateChange: cb => { authCbs.push(cb); return {data: {subscription: {unsubscribe(){}}}}; },
       signInWithOAuth: async a => { calls.push(['oauth', a]); return {error: err(fail.oauth) || null}; },
       signUp: async a => { calls.push(['signUp', a]);
@@ -76,7 +77,7 @@ function fakeClient({session = null, remote = {}, files = {}, fail = {}} = {}){
       remove: async paths => { calls.push(['remove', bucket, paths]); paths.forEach(p => delete files[p]); return {error: null}; },
     })},
     rpc: async name => { calls.push(['rpc', name]); if(fail.rpc) return {data: null, error: err(fail.rpc)}; return {data: remote.hasPassword ?? true, error: null}; },
-    functions: {invoke: async (name, opts) => { calls.push(['invoke', name, opts]); return {data: null, error: err(fail.invoke) || null}; }},
+    functions: {invoke: async (name, opts) => { calls.push(['invoke', name, opts]); return fail.invoke ? {data: null, error: err(fail.invoke)} : {data: {deleted: true}, error: null}; }},
   };
   c.user = user;
   return c;
@@ -593,8 +594,9 @@ test('διαγραφή λογαριασμού: Edge Function + αποσύνδε�
   assert.deepEqual(Object.keys(data).filter(k => k.startsWith('ergolav.')), [], 'σβήστηκαν όλα τα ergolav.*');
   assert.equal(data['other.app'], 'κρατιέται', 'τίποτα έξω από την εφαρμογή');
   env({...APP_DATA});
+  // Ο server αρνήθηκε, και ο λογαριασμός υπάρχει ακόμα. Όταν η απάντηση χάνεται: test/delete-lost.test.js.
   const bad = await signedIn({client: fakeClient({fail: {invoke: {name: 'FunctionsHttpError', context: {status: 401}}}})});
-  assert.equal((await bad.a.deleteAccount({wipeLocal: true})).error, MSG.session);
+  assert.equal((await bad.a.deleteAccount({wipeLocal: true})).error, MSG.delFailed);
   assert.equal(bad.a.user().id, UID, 'αποτυχία: μένει συνδεδεμένος');
   assert.equal(data['ergolav.quotes'], APP_DATA['ergolav.quotes'], 'αποτυχία: τίποτα δεν σβήστηκε');
   // Παλιά σύνδεση (πάνω από 10′): ο server ζητά ξανά κωδικό ή Google → reauth, τίποτα δεν σβήνεται.

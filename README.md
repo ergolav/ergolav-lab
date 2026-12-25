@@ -152,7 +152,7 @@ CAPTCHA (Cloudflare Turnstile) σε εγγραφή, σύνδεση και επα
   Βάση/κανόνες: `supabase/migrations/`, έλεγχος RLS: `supabase/tests/rls.sql` (τοπικά: `supabase/tests/run-local.sh`),
   διαγραφή: `supabase/functions/delete-account/`.
 - Τεστ: `test/account.test.js`, `test/signout.test.js` (αποσύνδεση με την πραγματική βιβλιοθήκη), `test/delete-account.test.js`,
-  `tests/browser/account.e2e.mjs` (πραγματική βιβλιοθήκη σε πραγματικό browser, ψεύτικος μόνο ο server του Supabase).
+  `test/delete-lost.test.js` (διαγραφή λογαριασμού που η απάντησή της χάθηκε), `tests/browser/account.e2e.mjs` (πραγματική βιβλιοθήκη σε πραγματικό browser, ψεύτικος μόνο ο server του Supabase).
 
 ## Ασφάλεια & απόρρητο
 

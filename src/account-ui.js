@@ -39,6 +39,8 @@ export const SEEN = 'ergolav.account.seen';
 export const NOTICE = 'ergolav.account.notice';
 export const NOTICES = {
   deleted: 'Ο λογαριασμός διαγράφηκε και τα δεδομένα αυτής της συσκευής σβήστηκαν.',
+  gone: 'Ο λογαριασμός διαγράφηκε. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
+  maybe: MSG.delMaybe,
   all: 'Αποσυνδέθηκες από όλες τις συσκευές. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
   onlyHere: MSG.onlyHere,
 };
@@ -206,6 +208,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
       ['lgGoogle', ...NET_ACCOUNT].forEach(id => { if($(id) && !pending) $(id).disabled = false; });
       syncDel();
       if(current() === 's-login') lgCaptcha.ensure();
+      void checkDeletion();
     }
     syncSubmit();
   });
@@ -436,7 +439,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     $('acctWipe').checked = false;
     $('acctOutBox').hidden = true;
     clearErrs($('s-account')); hidePasswords();
-    msg('acctStatus', status); msg('acctError', error);
+    msg('acctStatus', status); msg('acctError', error || account.deleting());
     show('s-account', 'Λογαριασμός');
     syncNet();
     cta(null);
@@ -556,8 +559,8 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     setLocked(true);
     openLogin(said(text));
   }
-  /** Στην οθόνη σύνδεσης: ό,τι έγινε με πράσινο, ό,τι ΔΕΝ έγινε σαν σφάλμα. */
-  function said(text){ return {[text === NOTICES.onlyHere ? 'error' : 'status']: text}; }
+  /** Στην οθόνη σύνδεσης: ό,τι έγινε με πράσινο, ό,τι ΔΕΝ έγινε (ή δεν το ξέρουμε) σαν σφάλμα. */
+  function said(text){ return {[[NOTICES.onlyHere, NOTICES.maybe].includes(text) ? 'error' : 'status']: text}; }
 
   // Διαγραφή: ξανά επιβεβαίωση ταυτότητας. Με κωδικό → ο κωδικός· μόνο Google → νέα σύνδεση Google·
   // Google ΚΑΙ κωδικός → οποιοδήποτε από τα δύο.
@@ -579,6 +582,8 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
   }
   async function viaGoogle(btn){
     const done = working(btn, 'Άνοιγμα Google…');
+    const gone = await account.alreadyDeleted({wipeLocal: $('acctWipe').checked});      // αλλιώς το Google θα του έφτιαχνε ΝΕΟ λογαριασμό
+    if(gone) return showDeletion(gone, done);
     const r = await account.reauthGoogle('delete');
     if(r.error){ done(); msg('acctError', r.error); }
   }
@@ -588,23 +593,56 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
   $('acctDelYes').onclick = async () => {
     if(pending || $('acctDelYes').disabled) return;
     msg('acctError', '');
-    const wipe = $('acctWipe').checked;
+    const wipeLocal = $('acctWipe').checked;
     if(!hasPw && !reauthDone) return viaGoogle($('acctDelYes'));
     const done = working($('acctDelYes'), 'Διαγραφή…');
+    let r = null;
     if(!reauthDone){
       const a = await account.reauthPassword(val('acctDelPw'), {captchaToken: delCaptcha.token()});
       delCaptcha.reset();
-      if(a.error){ done(); return showError({...a, field: a.field && 'password'}, {password: 'acctDelPw'}); }
+      // «Λάθος κωδικός» λέει ο server και όταν ο λογαριασμός δεν υπάρχει πια.
+      if(a.error === MSG.badLogin || a.wait) r = await account.alreadyDeleted({wipeLocal});
+      if(a.error && !r){ done(); return showError({...a, field: a.field && 'password'}, {password: 'acctDelPw'}); }
     }
-    const uid = account.user()?.id, r = await account.deleteAccount({wipeLocal: wipe});
-    if(!r.error) await leaving('gone', uid);
-    done();
-    if(r.error){ reauthDone = false; return msg('acctError', r.error); }
+    r ||= await account.deleteAccount({wipeLocal});
     reauthDone = false;
-    // Η συσκευή άδειασε: η εφαρμογή ξεκινά από την αρχή (σύνδεση), και εκεί φαίνεται ότι η διαγραφή έγινε.
-    if(wipe){ keepNotice('deleted'); return reload(); }
-    signedOut('Ο λογαριασμός διαγράφηκε. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
+    return showDeletion(r, done);
   };
+  /** Τι έγινε με τη διαγραφή (deleteAccount, settleDelete). Όσο δεν ξέρουμε, το λέει και ξαναρωτά μόνη της. */
+  let asking;
+  const askIn = ms => { clearTimeout(asking); asking = setTimeout(checkDeletion, ms); };
+  async function showDeletion(r, done = () => {}){
+    clearTimeout(asking);
+    if(!r.error) await leaving('gone', lastUserId);
+    done(); syncDel();
+    if(!r.error){
+      // Η συσκευή άδειασε: η εφαρμογή ξεκινά από την αρχή (σύνδεση), και εκεί φαίνεται ότι η διαγραφή έγινε.
+      if(r.wiped){ keepNotice('deleted'); return reload(); }
+      keepNotice('gone');
+      return signedOut(NOTICES.gone);
+    }
+    if(r.out){ keepNotice('maybe'); return signedOut(NOTICES.maybe); }
+    if(r.wait){
+      askIn(r.wait);
+      if(!online()) void probe();                  // ίσως κόπηκε για μια στιγμή: με σήμα, ο έλεγχος γίνεται αμέσως (onNet)
+    }
+    if(locked) return msg('lgError', r.error);
+    if(!r.wait && !SCREENS.includes(current())){ returnTo = here(); openAccount(); }      // έκανε άλλη δουλειά, και το «‹ Πίσω» τον γυρίζει εκεί
+    const box = $('acctError'), fresh = box.hidden || box.textContent !== r.error;
+    msg('acctError', r.error);
+    if(fresh) box.scrollIntoView({block: 'center'});      // το κουμπί είναι κάτω κάτω
+  }
+  /**
+   * Διαγραφή που έμεινε χωρίς απάντηση: ο έλεγχος ξαναγίνεται σε λίγο, μόλις γυρίσει το σήμα, και στο άνοιγμα της εφαρμογής.
+   * Δεν κλειδώνει κανένα κουμπί: αν όσο ρωτά πατήσει κάτι άλλο ή μιλά στο μικρόφωνο, περιμένει να τελειώσει.
+   */
+  async function checkDeletion(){
+    clearTimeout(asking);
+    if(!account.deleting()) return;
+    const free = () => !pending && !busy() && current() !== 's-pchoice', r = free() ? await account.settleDelete(free) : null;
+    if(r) return showDeletion(r);
+    if(account.deleting()) askIn(1000);
+  }
 
   // ── Λήξη ή ανάκληση συνεδρίας με ίντερνετ: σύνδεση ξανά, ΧΩΡΙΣ να χαθεί ό,τι γράφει ──
   function lock(reason){
@@ -631,8 +669,9 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     if(r.fresh && purpose === 'delete'){ reauthDone = true; returnTo = home; return openAccount({del: true,
       status: 'Επιβεβαιώθηκες με Google. Πάτα «Ναι, σβήσε τον λογαριασμό» για να ολοκληρωθεί η διαγραφή.'}); }
     if(r.fresh) return loggedIn();
-    if(!r.user && !locked){ lockedUser = lastUserId; return lock('expired'); }          // ο server είπε ότι η συνεδρία δεν ισχύει πια
-    if(r.error && locked) msg('lgError', r.error);
+    if(!r.user && !locked){ lockedUser = lastUserId; lock('expired'); }          // ο server είπε ότι η συνεδρία δεν ισχύει πια
+    else if(r.error && locked) msg('lgError', r.error);
+    void checkDeletion();
   });
 
   return {

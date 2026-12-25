@@ -234,12 +234,15 @@ async function phone(who, width, {profile, photos = true, push = null, ...device
       const b = req.postDataJSON() || {}, u = b.auth_code === 'fixture' ? USERS.client : Object.values(USERS).find(u => u.email === b.email || 'fixture-' + u.id === b.refresh_token);
       return u ? json(200, session(u)) : json(400, {code: 'invalid_credentials', message: 'x'});
     }
+    // erase: η διαγραφή γίνεται, και η απάντηση χάνεται.
+    if(p.erase && url.pathname.endsWith('/functions/v1/delete-account')){ p.erased = true; return route.abort('connectionreset'); }
+    if(p.erased && url.pathname.endsWith('/auth/v1/user')) return json(403, {error_code: 'user_not_found', msg: 'x'});
     if(url.pathname.endsWith('/auth/v1/user')){ const u = byToken((req.headers().authorization || '').replace('Bearer ', '')); return u ? json(200, session(u).user) : json(401, {}); }
     if(url.pathname.endsWith('/auth/v1/logout')){
       p.logouts.push(url.searchParams.get('scope'));
       return p.logout === 'cut' ? route.abort('connectionreset') : p.logout ? json(p.logout, {error_code: p.logout === 403 ? 'session_not_found' : 'unexpected_failure', msg: 'x'}) : route.fulfill({status: 204, headers: cors});
     }
-    if(p.push && url.pathname.endsWith('/functions/v1/delete-account')){ db.call(byToken((req.headers().authorization || '').replace('Bearer ', '')).id, 'job_push_off', {p_endpoint: null}); return json(200, {ok: true}); }      // στη βάση: on delete cascade
+    if(p.push && url.pathname.endsWith('/functions/v1/delete-account')){ db.call(byToken((req.headers().authorization || '').replace('Bearer ', '')).id, 'job_push_off', {p_endpoint: null}); return json(200, {deleted: true}); }      // στη βάση: on delete cascade
     if(p.push && url.pathname.endsWith('/functions/v1/job-push')) return p.net === 'down' ? route.abort('internetdisconnected') : route.fulfill(await pushFunction(req));
     return json(503, {});
   });
@@ -943,7 +946,7 @@ async function push(w){
   console.log('push', w, 'OK');
 }
 
-/** «Αποσύνδεση από όλες τις συσκευές» με την αληθινή βιβλιοθήκη, όταν ο server αποτυγχάνει ή αρνείται: ποτέ «έγινε», και το μήνυμα μένει μετά το ξαναφόρτωμα. */
+/** «Αποσύνδεση από όλες τις συσκευές» με την αληθινή βιβλιοθήκη, όταν ο server αποτυγχάνει ή αρνείται: ποτέ «έγινε», και το μήνυμα μένει μετά το ξαναφόρτωμα. Και διαγραφή λογαριασμού που η απάντησή της χάθηκε. */
 async function signout(w){
   const has = p => p.evaluate(k => !!localStorage[k], 'sb-' + ref + '-auth-token'), said = (p, id, re) => p.waitForFunction(([id, src]) => !window.before && new RegExp(src).test(document.querySelector('#s-login.on ' + id)?.innerText), [id, re.source]);
   const all = async p => { await p.evaluate(() => { window.before = 1; }); await p.click('#acctSignOutAll'); };
@@ -959,6 +962,10 @@ async function signout(w){
     if(url === PLAY) await step(p, 'signout-failed');
     p.logout = null; await p.waitForFunction(() => !document.querySelector('#acctSignOutAll').disabled); await all(p); await said(p, '#lgStatus', /^Αποσυνδέθηκες από όλες τις συσκευές/);
     assert.deepEqual([p.logouts, await has(p)], [['others', 'others', 'others', 'local'], false]);
+    // Ο λογαριασμός διαγράφηκε και η απάντηση χάθηκε: λέει «διαγράφηκε», και μετά το ξαναφόρτωμα.
+    await login(p, 'tech'); await p.waitForFunction(() => !document.querySelector('#s-login.on')); await p.waitForTimeout(500);
+    p.erase = true; await open(); await p.click('#acctDelete'); await p.fill('#acctDelPw', 'fixture'); await p.evaluate(() => { window.before = 1; }); await p.click('#acctDelYes');
+    await said(p, '#lgStatus', /^Ο λογαριασμός διαγράφηκε\. Οι προσφορές σου έμειναν/); assert.deepEqual([await has(p), await p.isVisible('#lgError')], [false, false]); p.erase = p.erased = false;
     // Ο server δεν δέχεται πια τη συνεδρία: αποσύνδεση μόνο εδώ, και το λέει.
     await login(p, 'tech'); await p.waitForFunction(() => !document.querySelector('#s-login.on')); await p.waitForTimeout(500);
     p.logout = 403; await open(); await all(p); await said(p, '#lgError', /^Αποσυνδέθηκες μόνο από αυτή τη συσκευή/);

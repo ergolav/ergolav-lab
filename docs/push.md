@@ -134,7 +134,7 @@ npx supabase functions deploy job-push delete-account --remote=xykffuqjeruljtwpb
 
 | | dev | prod |
 |---|---|---|
-| Βήματα 1–4 | ✗ | ✗ |
+| Βήματα 1–4 | ✓ 25/12/2026 | ✗ |
 
 - Στο prod, πριν από όλα: αντίγραφο ασφαλείας (`docs/backup.md`).
 - Το κλειδί (`PUSH_KEY`) μένει το ίδιο. Η `delete-account` δεν ξαναανεβαίνει: ό,τι γράφεται εδώ σβήνει μαζί με τον λογαριασμό.

@@ -63,6 +63,10 @@ export function repaint(root, html){
   if(!same || document.activeElement !== same) root.querySelector('h1')?.focus({preventScroll: true});      // έφυγε ή κλείδωσε όσο στέλνεται
 }
 
+/** Σύνολο και γραμμές μιας προσφοράς, ίδια για τον πελάτη και για τον τεχνικό που την έστειλε. */
+export const quoteLines = (q, eur) => `<div class="fd-total"><span>Σύνολο με ΦΠΑ</span><b>${eur(q.total)}</b></div>
+        <dl class="fd-offer">${q.rows.map(x => `<div><dt>${esc(x.name)}</dt><dd>${x.mat > 0 ? eur(x.mat) : 'στην εργασία'}</dd></div>`).join('')}<div><dt>Εργασία</dt><dd>${eur(q.lab ?? 0)}</dd></div></dl>`;
+
 /** Οι γραμμές της σύνοψης: [βήμα, τίτλος, κείμενο]. */
 export function summary(d, photos = 0, unsent = false){
   const j = (...x) => x.flat().filter(Boolean).join(' · ');
@@ -119,8 +123,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     <div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === r.trade)?.[1] || '')}</span><div><b>${esc(name)}</b><p>${esc(r.trade)}${at ? ` · <span data-ago="${esc(at)}">${ago(at)}</span>` : ''}</p></div></div>
     <dl class="fd-offer"><div><dt>Μπορεί</dt><dd>${esc(when)}</dd></div>${priceText(price) ? `<div><dt>Τιμή περίπου</dt><dd>${esc(priceText(price))}</dd></div>` : ''}</dl>${note ? `<p class="pj-text">${esc(note)}</p>` : ''}${extra}</article>`;
   const track = at => `<ol class="fd-track">${['Στάλθηκε', 'Απάντησαν', 'Διάλεξες', 'Προσφορά', 'Κλείστηκε'].map((t, i) => `<li${i <= at ? ' class="on"' : ''}${i === at ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`;
-  const quoteCard = (q, end) => `<article class="fd-card"><div class="fd-total"><span>Σύνολο με ΦΠΑ</span><b>${eur(q.total)}</b></div>
-        <dl class="fd-offer">${q.rows.map(x => `<div><dt>${esc(x.name)}</dt><dd>${x.mat > 0 ? eur(x.mat) : 'στην εργασία'}</dd></div>`).join('')}<div><dt>Εργασία</dt><dd>${eur(q.lab ?? 0)}</dd></div></dl>
+  const quoteCard = (q, end) => `<article class="fd-card">${quoteLines(q, eur)}
         ${end}</article>`;
   function doneView(){
     const r = readRequest(), q = r.quote, me = r.reply, won = q?.status === 'won';
@@ -378,6 +381,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       if(r && !live.mine().some(x => x.id === r.id)) return;      // έκλεισε κι αυτό: δεν πιάνουμε άλλο στη θέση του
     }
     if(r) return sendAgain(r);
+    if(step || d.trade){ done = false; note = ''; return render(); }      // μισογραμμένη από πριν
     reset(); done = false; go(0);
   }
   root.addEventListener('input', e => {
@@ -409,11 +413,15 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     drop(); d = blank(); done = false; step = 0; render(false);
   });
   return {
-    open(){
+    /** want: άνοιξε αυτό το αίτημα (από τις «Δουλειές κοντά σου»). */
+    open(want = ''){
       taps++;
       if(!live) done = !!readRequest();
+      // Το ζήτησε από τις «Δουλειές κοντά σου»: αυτό. Αν είχε μισογραμμένη φόρμα, τον περιμένει στο «Νέο αίτημα» (start).
+      else if(want && live.mine().some(r => r.id === want)){ sel = want; note = sure = ''; done = true; void live.refresh(); }
       // Μισογραμμένη φόρμα: μένει όπως ήταν. Αλλιώς τα αιτήματά του, αν έχει.
-      else if(!step && !d.trade){
+      else if(step || d.trade) done = false;
+      else {
         // Άλλο αίτημα τον περιμένει περισσότερο από αυτό που είδε τελευταίο: ανοίγει εκείνο, όπως λέει και η επιλογή ρόλου.
         const all = live.mine(), last = all.find(r => r.id === sel);
         if(last && all.some(r => need(r) > need(last))) sel = null;

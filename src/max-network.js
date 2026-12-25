@@ -2,6 +2,8 @@ import { newId } from './history.js';
 
 export const DEV = 'https://xykffuqjeruljtwpbrdf.supabase.co';
 export class NetworkNotice extends Error {}
+/** Ο τεχνικός της προσομοίωσης: απαντά στα αιτήματα που γράφονται ως πελάτης στην ίδια καρτέλα. */
+export const DEMO_TECH = 'demo-tech';
 const sample = () => ({
   requests:[
     {id:'sample1',owner_id:'demo-owner',kind:'job',trade:'Υδραυλικός',area:'Παγκράτι',description:'Επισκευή διαρροής στο κοινόχρηστο δίκτυο.'},
@@ -81,7 +83,7 @@ export function network({uid, url, db, current, store=()=>globalThis.sessionStor
         return result((await client()).from('max_replies').insert(row));
       }
       const data = read(), request = data.requests.find(r=>r.id===id);
-      const tech_id = simulate ? 'demo-tech' : uid;
+      const tech_id = simulate ? DEMO_TECH : uid;
       if(!request || request.booked || simulate !== (request.owner_id===uid) ||
         data.replies.some(r=>r.request_id===id && r.tech_id===tech_id)) throw new NetworkNotice('Η απάντηση δεν είναι διαθέσιμη.');
       data.replies.push({...row,tech_id});

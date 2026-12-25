@@ -1895,7 +1895,7 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), eur, live, push, busy: () => mic.listening,
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), see: (id, back) => play.see(id, back), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), eur, live, push, busy: () => mic.listening,
     mayLeave: () => !jumped?.writing || confirm('Έχεις μισή προσφορά ανοιχτή. Αν φτιάξεις νέα, θα σβηστεί. Συνέχεια;'),
     accept: (id, back) => {
       // back: ο πελάτης αποδέχτηκε αυτήν που του είχε σταλεί, και στο μεταξύ εδώ άλλαξε → ισχύει εκείνη.
@@ -1903,6 +1903,8 @@ if(PILOT){
       if(ok && back && SHOWN?.id === id && document.querySelector('.screen.on')?.id === 's-pdf') openSaved(id);
       return ok;
     },
+    // Αν ήρθε στο αίτημα από ειδοποίηση ενώ έφτιαχνε άλλη προσφορά, εκείνη μένει όπως ήταν.
+    openQuote: (id, back) => { const was = SHOWN; openSaved(id); histReturn = () => { SHOWN = was; back(); }; $('histBack').textContent = '← Αίτημα'; },
     markSent: id => { if(getQuote(id)?.status === 'draft' && updateQuote(id, {status: 'sent'}) && SHOWN?.id === id) SHOWN.status = 'sent'; },
     newClient: () => {
       // Με τη βάση, νέα προσφορά: ποτέ πάνω σε αυτήν που είναι ανοιχτή. false = ο τεχνικός δεν θέλει να χάσει μια μη αποθηκευμένη.
@@ -1928,7 +1930,7 @@ $('productCatalogOpen').onclick = () => {
   cta(null);
   if(!authLocked) void productCatalog.open();
 };
-function toStart(){ jumped = null; playHome?.refresh(); show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
+function toStart(){ jumped = histReturn = null; $('histBack').textContent = '← Προσφορές'; playHome?.refresh(); show('s-start', 'Νέα προσφορά'); cta(null); when.refresh(); syncHistoryButton(); clientsUi?.refresh(); }
 function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
@@ -1985,7 +1987,7 @@ registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () 
 const draft = authLocked ? null : takeDraft();
 if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotOwner && !authLocked){
   roles = roleModule?.mountRoles({show,cta,networkModule,
-    connection:{uid:pilotOwner.id,url:CONFIG.SUPABASE_URL,db:()=>account.db(),current:()=>!authLocked && samePilotAccount()},
+    connection:{uid:pilotOwner.id,url:CONFIG.SUPABASE_URL,db:()=>account.db(),current:()=>!authLocked && samePilotAccount(),requests:LIVE},
     technician:()=>PROFILE ? toStart() : openProfile(null)});
   club = clubModule?.mountClub({show,cta,profile:()=>PROFILE,uid:pilotOwner.id,
     current:()=>!authLocked && samePilotAccount(),eur,lines:okLines});
@@ -2072,12 +2074,14 @@ mountPhoneBack({
 });
 // Συνδεδεμένος από πριν (πριν υπάρξει η οδηγία): μία φορά και σε αυτόν, στο Safari του iPhone.
 if(!authLocked && account.enabled && authGate().required) offlineUi.iosHint();
-// Αιτήματα με τη βάση: στο άνοιγμα, όταν η σελίδα ξαναγίνεται ορατή, και κάθε 10″ όσο είναι ανοιχτή η σχετική οθόνη.
+// Αιτήματα με τη βάση: στο άνοιγμα, όταν η σελίδα ξαναγίνεται ορατή, και κάθε 10″ όσο είναι ανοιχτή η σχετική οθόνη. Στην αρχική του
+// τεχνικού κάθε 30″: ένα νέο αίτημα φαίνεται στο κουμπί «Δουλειές κοντά σου» χωρίς να φύγει και να ξαναγυρίσει.
 if(live){
   const on = () => document.querySelector('.screen.on')?.id;
+  let beat = 0;
   void live.refresh();
   document.addEventListener('visibilitychange', () => { if(liveViewer()) void live.refresh(); });
   // Μόνο όταν αλλάζει η ίδια η σύνδεση: άλλες εγγραφές από άλλη καρτέλα δεν διακόπτουν κάποιον που συνδέεται εδώ.
   window.addEventListener('storage', e => { if(e.key === null || /^sb-.+-auth-token$/.test(e.key)) liveViewer('other'); });
-  setInterval(() => { if(liveViewer() && (on() === 's-ads' || (on() === 's-wait' && play.polling()))) void live.refresh(); }, 10000);
+  setInterval(() => { beat++; if(liveViewer() && (on() === 's-ads' || (on() === 's-wait' && play.polling()) || (on() === 's-start' && beat % 3 === 0 && !document.hidden))) void live.refresh(); }, 10000);
 }

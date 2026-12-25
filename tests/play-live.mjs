@@ -1120,8 +1120,9 @@ async function outside(w){
   await p.click(O + ' a'); await p.waitForURL(ORIGIN + '/app/'); await p.waitForSelector('.screen.on:not(#s-login)');
   await p.goto(PLAY); await on(p); seen.length = 0;
   // Άλλος λογαριασμός: αποσύνδεση μόνο εδώ, το Google ρωτά ποιον, και ανοίγει η νέα έκδοση.
-  await p.click(O + ' .primary'); await says(p, '#s-login.on #lgStatus', /^Αποσυνδέθηκες\. Μπες με τον άλλον λογαριασμό σου\.$/); await step(p, 'outside-other');
-  assert.equal(await p.isVisible('#navBack'), true, 'από τη σύνδεση γυρίζει στην επιλογή ρόλου');
+  await p.click(O + ' .primary'); await says(p, '#s-login.on #lgStatus', /^Αποσυνδέθηκες\. Μπες με τον άλλον λογαριασμό σου\.$/);
+  await p.waitForSelector('#navBack');      // το μήνυμα φαίνεται και πριν από το ξαναφόρτωμα· το ‹, προς την επιλογή ρόλου, μόνο μετά
+  await says(p, '#s-login.on #lgStatus', /^Αποσυνδέθηκες\. Μπες με τον άλλον λογαριασμό σου\.$/); await step(p, 'outside-other');
   assert.deepEqual(p.logouts, ['local']); p.google = 'tech'; await p.click('#lgGoogle'); await isNew(p);
   assert.equal(p.asked.at(-1).get('prompt'), 'select_account'); assert.equal(await p.evaluate(() => localStorage['ergolav.quotes'] && JSON.parse(localStorage['ergolav.quotes'])[0].no), 7, 'σβήστηκε προσφορά');
   never(seen, 'άλλος λογαριασμός'); assert.deepEqual(p.errors, []); await p.context().close();

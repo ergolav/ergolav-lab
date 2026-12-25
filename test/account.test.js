@@ -107,6 +107,13 @@ const logged = [];
 for(const k of ['log', 'info', 'warn', 'error', 'debug']){ const o = console[k]; console[k] = (...a) => { logged.push(a.map(String).join(' ')); }; console[k].orig = o; }
 beforeEach(() => env());
 
+test('μία βιβλιοθήκη, και όταν τη ζητήσουν δύο μαζί: αλλιώς ο ίδιος κωδικός του Google θα ζητιόταν δύο φορές. Αν δεν φορτώσει, ξαναδοκιμάζει', async () => {
+  const cl = fakeClient(), asked = [], a = createAccount({config: CFG, win: makeWin(), getClient: () => new Promise((ok, fail) => asked.push({ok, fail}))});
+  const two = async (n, answer) => { const both = Promise.all([a.signIn(EMAIL, PW), a.signIn(EMAIL, PW)]); await new Promise(r => setTimeout(r)); assert.equal(asked.length, n); answer(asked[n - 1]); return both; };
+  for(const r of await two(1, x => x.fail(new TypeError('load failed')))) assert.ok(r.error && !r.user);
+  for(const r of await two(2, x => x.ok(cl))) assert.ok(r.user, r.error);
+  assert.ok((await a.signIn(EMAIL, PW)).user); assert.equal(asked.length, 2);
+});
 test('flag κλειστό: τίποτα δεν φορτώνεται, καμία αλλαγή στη συσκευή', async () => {
   env({...APP_DATA});
   const before = JSON.stringify(data);

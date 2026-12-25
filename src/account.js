@@ -258,7 +258,12 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
   const store = () => { try { return win.localStorage ?? null; } catch { return null; } };
   const ref = enabled ? new URL(config.SUPABASE_URL).hostname.split('.')[0] : '';
   const markProfileSynced = () => { try { if(user) store()?.setItem(PROFILE_SYNCED, user.id); } catch {} };
-  async function c(){ if(!client) client = await getClient(config); return client; }
+  // Μία βιβλιοθήκη, και όταν τη ζητήσουν δύο μαζί: η δεύτερη θα ζητούσε κι αυτή σύνδεση με τον ίδιο κωδικό του Google, που ισχύει μία φορά.
+  // Αν δεν φορτώσει (χωρίς σήμα), η επόμενη κλήση ξαναδοκιμάζει.
+  function c(){
+    if(!client){ client = (async () => getClient(config))(); client.catch(() => { client = null; }); }
+    return client;
+  }
   // Κλήση προς το Supabase: χωρίς ίντερνετ απαντά αμέσως, αλλιώς το πολύ σε TIMEOUT_MS.
   const call = async f => { if(!isOnline(win)) throw new TypeError('offline'); return timeout(f(await c()), timeoutMs); };
 

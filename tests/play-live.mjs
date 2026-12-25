@@ -125,8 +125,8 @@ function realDb(cmd){
 const db = process.env.PLAY_PSQL ? realDb(process.env.PLAY_PSQL) : fakeDb();
 
 const jwt = u => 'eyJhbGciOiJIUzI1NiJ9.' + Buffer.from(JSON.stringify({sub: u.id, email: u.email, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600})).toString('base64url') + '.x';
-const session = u => ({access_token: jwt(u), refresh_token: 'fixture-' + u.id, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
-  user: {id: u.id, email: u.email, aud: 'authenticated', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {provider: 'email'}, user_metadata: {}, identities: []}});
+const session = (u, via = 'email') => ({access_token: jwt(u), refresh_token: 'fixture-' + u.id, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
+  user: {id: u.id, email: u.email, aud: 'authenticated', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {provider: via, providers: [via]}, user_metadata: {}, identities: []}});
 const byToken = t => { try { return Object.values(USERS).find(u => u.id === JSON.parse(Buffer.from(t.split('.')[1], 'base64url')).sub); } catch { return null; } };
 
 const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
@@ -200,8 +200,8 @@ async function phone(who, width, {profile, photos = true, push = null, ...device
   const ctx = await (push ? await pushBrowser() : browser).newContext({viewport: {width, height: width === 320 ? 680 : 780}, hasTouch: true, serviceWorkers: push ? 'allow' : 'block', deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR', ...device});
   const p = await ctx.newPage();
   // logout: τι απαντά ο server στην αποσύνδεση (500, 403, 'cut' = κόβεται)· κενό = έγινε. google: με ποιον γυρίζει το Google. codes: πόσες φορές
-  // ζητήθηκε η σύνδεση με τον κωδικό του. asked: πού πήγε για το Google. rows: στοιχεία επιχείρησης κάθε λογαριασμού στη βάση. wait: πόσο αργούν η σελίδα και αυτά (ms).
-  Object.assign(p, {who, net: 'ok', errors: [], sent: [], logouts: [], google: 'client', codes: 0, asked: [], rows: {}, wait: {page: 0, rows: 0}, w: width});
+  // ζητήθηκε η σύνδεση με τον κωδικό του· δεύτερη φορά με τον ίδιο, ο server αρνείται. via: 'google' = λογαριασμός χωρίς κωδικό πρόσβασης. asked: πού πήγε για το Google. rows: στοιχεία επιχείρησης κάθε λογαριασμού στη βάση. wait: πόσο αργούν η σελίδα και αυτά (ms).
+  Object.assign(p, {who, net: 'ok', errors: [], sent: [], logouts: [], google: 'client', via: 'email', codes: 0, used: new Set(), asked: [], rows: {}, wait: {page: 0, rows: 0}, w: width});
   p.setDefaultTimeout(8000);
   // Λίγο μετά από κάθε αλλαγή οθόνης κινείται και το ιστορικό (src/phone-back.js), και αυτό ακυρώνει ένα goto που μόλις ξεκίνησε.
   const goto = p.goto.bind(p); p.goto = url => goto(url).catch(e => { if(!/ERR_ABORTED/.test(e.message)) throw e; return goto(url); });
@@ -244,14 +244,16 @@ async function phone(who, width, {profile, photos = true, push = null, ...device
     if(url.pathname.endsWith('/auth/v1/authorize')) p.asked.push(url.searchParams);
     if(url.pathname.endsWith('/auth/v1/authorize')) return p.abandon ? route.fulfill({contentType: 'text/html', body: 'Google'}) : route.fulfill({contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(url.searchParams.get('redirect_to') + '?code=fixture')})</script>`});
     if(url.pathname.endsWith('/auth/v1/token')){
-      const b = req.postDataJSON() || {}; if(b.auth_code) p.codes++;
+      const b = req.postDataJSON() || {};
+      if(b.auth_code){ p.codes++; if(p.used.has(b.code_verifier)) return json(404, {error_code: 'flow_state_not_found', msg: 'x'}); p.used.add(b.code_verifier); }
       const u = b.auth_code === 'fixture' ? USERS[p.google] : Object.values(USERS).find(u => u.email === b.email || 'fixture-' + u.id === b.refresh_token);
-      return u ? json(200, session(u)) : json(400, {code: 'invalid_credentials', message: 'x'});
+      return u ? json(200, session(u, p.via)) : json(400, {code: 'invalid_credentials', message: 'x'});
     }
     // erase: η διαγραφή γίνεται, και η απάντηση χάνεται.
     if(p.erase && url.pathname.endsWith('/functions/v1/delete-account')){ p.erased = true; return route.abort('connectionreset'); }
     if(p.erased && url.pathname.endsWith('/auth/v1/user')) return json(403, {error_code: 'user_not_found', msg: 'x'});
-    if(url.pathname.endsWith('/auth/v1/user')){ const u = byToken((req.headers().authorization || '').replace('Bearer ', '')); return u ? json(200, session(u).user) : json(401, {}); }
+    if(url.pathname.endsWith('/auth/v1/user')){ const u = byToken((req.headers().authorization || '').replace('Bearer ', '')); return u ? json(200, session(u, p.via).user) : json(401, {}); }
+    if(p.via === 'google' && url.pathname.endsWith('/rpc/has_password')) return json(200, false);
     if(url.pathname.endsWith('/auth/v1/logout')){
       p.logouts.push(url.searchParams.get('scope'));
       return p.logout === 'cut' ? route.abort('connectionreset') : p.logout ? json(p.logout, {error_code: p.logout === 403 ? 'session_not_found' : 'unexpected_failure', msg: 'x'}) : route.fulfill({status: 204, headers: cors});
@@ -1151,6 +1153,11 @@ async function google(w){
   const [m] = await away('/max/', old); await m.goto(ORIGIN + '/max/?code=fixture'); await m.waitForSelector('#roleTech'); assert.equal(m.url(), ORIGIN + '/max/');
   await m.context().close();
   const [a] = await away('/max/?preview=play', fresh); await visit(a, ORIGIN + '/app/'); await a.click('#lgGoogle'); await a.waitForSelector('.screen.on:not(#s-login)'); assert.equal(a.url(), ORIGIN + '/app/'); assert.deepEqual(a.errors, []); await a.context().close();
+  // Διαγραφή λογαριασμού που μπαίνει μόνο με Google: το Google τον ξαναρωτά, και γυρίζει στη νέα έκδοση, στην ερώτηση της διαγραφής.
+  const d = await phone(null, w), shown = await screens(d); Object.assign(d, {google: 'tech', via: 'google', rows: {[USERS.tech.id]: DETAILS}});
+  await visit(d); await fresh(d); await d.click('#lgGoogle'); await isNew(d); await d.waitForSelector('#s-start.on'); await d.click('#acctBtn'); await d.click('#acctDelete');
+  await says(d, '#s-account.on #acctDelYes', /^Σύνδεση με Google και διαγραφή$/); await d.click('#acctDelYes'); await says(d, '#s-account.on #acctDelYes', /^Ναι, σβήσε τον λογαριασμό$/);
+  assert.deepEqual([d.url(), d.codes], [PLAY, 2], 'δύο συνδέσεις, δύο κωδικοί'); never(shown, 'διαγραφή με Google'); assert.deepEqual(d.errors, []); await d.context().close();
   console.log('google', w, 'OK');
 }
 

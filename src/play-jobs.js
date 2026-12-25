@@ -103,7 +103,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
         ${own && !won ? '<button type="button" class="ghost wide" data-client>Δες το όπως ο πελάτης</button>' : ''}</div>
       ${live && q ? `<h2 class="play-h2">${won ? 'Η προσφορά που αποδέχτηκε' : 'Τι βλέπει ο πελάτης'}</h2><article class="fd-card">${quoteLines(q, eur)}</article>` : ''}` :
     lost(a.id) ? `<div class="card"><b>${live && !['picked', 'won'].includes(a.status) ? 'Το αίτημα έκλεισε' : 'Διάλεξε άλλον τεχνικό'}</b><p>Η δουλειά δεν είναι πια διαθέσιμη.</p></div>` :
-    s ? `<div class="card"><b>Απάντησες</b><p>${esc([s.when, priceText(s.price), s.note].filter(Boolean).join(' · '))}</p><p>Μόλις σε διαλέξει, βλέπεις όνομα και τηλέφωνο.</p>${live ? '' : `<button type="button" class="${own ? 'primary' : 'ghost wide'}" ${own ? 'data-client' : 'data-pick'}>${own ? 'Δες το όπως ο πελάτης' : 'Δες πώς είναι όταν σε διαλέξει'}</button>`}</div>` :
+    s ? `<div class="card"><b>Απάντησες</b><p>${esc([s.when, priceText(s.price), s.note].filter(Boolean).join(' · '))}</p><p>Μόλις σε διαλέξει, βλέπεις όνομα και τηλέφωνο.</p>${live ? '' : `<button type="button" class="${own ? 'primary' : 'ghost wide'}" ${own ? 'data-client' : 'data-pick'}>${own ? 'Δες το όπως ο πελάτης' : 'Δες πώς είναι όταν σε διαλέξει'}</button>`}</div>${live ? bell('tech') : ''}` :
     `<p class="fd-hint">Όνομα, τηλέφωνο και ακριβή διεύθυνση τα βλέπεις μόνο αν σε διαλέξει.</p>
     <form class="pj-form" novalidate><h2 class="play-h2">Η απάντησή σου</h2>
       <div class="field"><label for="pjWhen">Πότε μπορείς;</label><input id="pjWhen" autocomplete="off" maxlength="60" placeholder="π.χ. σήμερα μετά τις 5"></div>

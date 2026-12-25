@@ -110,6 +110,38 @@ test('Ειδοποίηση για νέο αίτημα: μόλις το γράψ�
   assert.deepEqual(told, ['κόπηκε η σύνδεση']);
 });
 
+test('Ειδοποίηση για απάντηση, επιλογή, προσφορά: μόλις τη γράψει η βάση, ποτέ αν δεν την έγραψε', async () => {
+  const told = [], out = {job_sync: {data: {member: true, mine: [], near: []}}, job_reply: {data: 'R1'}, job_pick: {data: null}, job_send_quote: {data: 3}};
+  const l = createLive({announce: (...what) => told.push(what), getDb: async () => ({userId: 'A', client: {rpc: async fn => out[fn]}})}); l.setUser('A');
+  const quote = {id: 'Q', sum: {total: 80, lab: 30}, rows: [{name: 'Ρελέ', mat: 50}]};
+  await l.reply('X', {name: 'Νίκος', when: 'Σήμερα', price: '', note: ''});
+  await l.pick('X', 'R1'); await l.quote('X', quote);
+  assert.deepEqual(told.splice(0), [['R1', 'reply'], ['X', 'pick'], ['X', 'quote', 3]], 'η απάντηση με το δικό της id, η προσφορά με την έκδοσή της');
+  for(const fn of ['job_reply', 'job_pick', 'job_send_quote']) out[fn] = {error: {message: 'job_not_open'}, status: 400};
+  await assert.rejects(l.reply('X', {name: 'Νίκος'})); await assert.rejects(l.pick('X', 'R1')); await assert.rejects(l.quote('X', quote));
+  assert.deepEqual(told, []);
+  await l.close('X').catch(() => {}); await l.accept('X', 3).catch(() => {}); assert.deepEqual(told, []);
+});
+
+test('Ειδοποίηση που δεν πρόλαβε να φύγει: ξανά στο άνοιγμα, μόνο για δικές του πρόσφατες πράξεις που ισχύουν ακόμα', async () => {
+  const ago = h => new Date(Date.now() - h * 3600e3).toISOString(), told = [];
+  const see = async (mine, near) => {
+    const l = createLive({announce: (...what) => told.push(what.join(' ').trim()), getDb: async () => ({userId: 'A', client: {rpc: async () => ({data: {member: true, mine, near}})}})});
+    l.setUser('A'); await l.refresh(); return told.splice(0);
+  };
+  const r = (id, more) => ({id, status: 'open', expired: false, at: ago(200), replies: [], picked: null, quote: null, ...more});
+  // Πελάτης: ποιον διάλεξε. Όχι αν πέρασε ώρα ή αν ο τεχνικός έστειλε ήδη προσφορά.
+  assert.deepEqual(await see([r('1', {status: 'picked', pickedAt: ago(.2)}), r('2', {status: 'picked', pickedAt: ago(2)}), r('3', {status: 'picked', pickedAt: ago(.2), quote: {version: 1}}),
+    r('4', {status: 'won', pickedAt: ago(.2), quote: {version: 1}}), r('5', {replies: [{id: 'R', at: ago(.1)}]})], []), ['1 pick']);
+  // Τεχνικός: η απάντησή του, όσο το αίτημα είναι ανοιχτό· η προσφορά του, όσο την περιμένει ο πελάτης, με την έκδοσή της.
+  const a = (id, more) => ({id, status: 'open', expired: false, at: ago(200), rel: 'replied', reply: {id: 'R' + id, at: ago(.2)}, ...more});
+  assert.deepEqual(await see([], [a('1'), a('2', {reply: {id: 'R2', at: ago(2)}}), a('3', {expired: true}), a('4', {status: 'picked', rel: 'lost'}), a('5', {rel: null, reply: null})]), ['R1 reply']);
+  const won = (id, more) => a(id, {status: 'picked', rel: 'picked', pickedAt: ago(5), ...more});
+  assert.deepEqual(await see([], [won('1', {quote: {version: 2, status: 'sent'}}), won('2'), won('3', {pickedAt: ago(80), quote: {version: 1, status: 'sent'}}), won('4', {status: 'won', quote: {version: 1, status: 'won'}})]), ['1 quote 2']);
+  // Χωρίς ημερομηνία, ή με χαλασμένη: τίποτα.
+  assert.deepEqual(await see([r('1', {status: 'picked'}), r('2', {status: 'picked', pickedAt: 'χθες'})], [a('3', {reply: {id: 'R3'}})]), []);
+});
+
 test('Πρόχειρο μέχρι τη σύνδεση: το παίρνει ο πρώτος, για μισή ώρα, και κανείς άλλος', () => {
   const s = mem(), d = Object.assign(blank(), {trade: 'Υδραυλικός', phone: '6900000000'}), t = 1e12;
   saveDraft('id1', d, '', s, t);

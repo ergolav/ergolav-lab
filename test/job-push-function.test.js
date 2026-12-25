@@ -71,7 +71,7 @@ async function fakes({take = null, takeError = null, answer = () => 201, ...over
   const deps = {
     admin: {
       auth: {getUser: async t => t === 'jwt-a' ? {data: {user: {id: A}}, error: null} : t === 'down' ? {data: {user: null}, error: {name: 'AuthRetryableFetchError'}} : {data: {user: null}, error: {status: 401}}},
-      rpc: async (fn, args) => { log.rpc.push([fn, args]); return fn === 'job_push_take' ? {data: take, error: takeError} : {data: null, error: null}; },
+      rpc: async (fn, args) => { log.rpc.push([fn, args]); return fn.endsWith('_take') ? {data: take, error: takeError} : {data: null, error: null}; },
     },
     fetch: async (url, o) => {
       log.sent.push({url, ...o});
@@ -95,6 +95,7 @@ async function run(body, f, opts){
 test('μόνο συνδεδεμένος, μόνο POST, μόνο γνωστό σχήμα· χωρίς κλειδί 503· το δημόσιο κλειδί, ποτέ το μυστικό', async () => {
   const f = await fakes();
   for(const [body, opts, status] of [[{}, {jwt: ''}, 401], [{}, {jwt: 'fake'}, 401], [{}, {jwt: 'down'}, 503], [null, {method: 'GET'}, 405], ['{', {}, 400], ['null', {}, 400], ['"x"', {}, 400],
+    [{reply: 'x'}, {}, 400], [{pick: null}, {}, 400], [{quote: [ID]}, {}, 400], [{request: ID, reply: ID}, {}, 400], [{pick: ID, quote: ID}, {}, 400],
     [{request: 'x'}, {}, 400], [{request: null}, {}, 400], [{request: [ID]}, {}, 400], [{request: ID + '\n'}, {}, 400], [{request: ID.replace('9', "'")}, {}, 400]]) assert.equal((await run(body, f, opts)).status, status, JSON.stringify([body, opts]));
   assert.deepEqual(f.log.sent, []);
   const key = await run({}, f), text = await key.text();
@@ -133,6 +134,36 @@ test('τίποτα να σταλεί (ξένο, παλιό, σταλμένο): �
   const bad = await fakes({takeError: {message: 'relation "job_push_log" does not exist ' + ID}});
   assert.equal((await run({request: ID}, bad)).status, 502);
   assert.deepEqual(bad.log.out, ['job-push: take_failed']);
+});
+
+// ── Οι προσωπικές: απάντηση, επιλογή, προσφορά ──
+const NOTE = '77777777-0000-4000-8000-000000000001', {id: _, ...ABOUT} = REQUEST;
+test('απάντηση, επιλογή, προσφορά: η βάση βρίσκει σε ποιον, με τον λογαριασμό που καλεί. Στο μήνυμα ποτέ όνομα, τηλέφωνο, ποσό ή κείμενο', async () => {
+  for(const [kind, id, topic, again] of [['reply', '66666666-0000-4000-8000-000000000001', NOTE, false], ['pick', ID, ID, false], ['quote', ID, ID, false], ['quote', ID, ID, true]]){
+    const ds = [await device(1), await device(2)];
+    const f = await fakes({take: {note: {id: NOTE, kind, request: ID, ...ABOUT, again, name: 'ΚΡΥΦΟ', phone: '6900000000', price: '70', total: 7000, note: 'ΚΡΥΦΟ'}, devices: ds.map(d => d.row)}, answer: url => url.endsWith('/2') ? 410 : 201});
+    const res = await run({[kind]: id, user: 'άλλος', p_kind: 'request', kind: 'άλλο'}, f);
+    assert.deepEqual([res.status, await res.json()], [200, {ok: true}]);
+    assert.deepEqual(f.log.rpc, [['job_note_take', {p_user: A, p_kind: kind, p_id: id}], ['job_note_done', {p_note: NOTE, p_gone: [ds[1].row.id]}]]);
+    const s = f.log.sent.find(s => s.url.endsWith('/1'));
+    assert.deepEqual([s.headers.Topic, s.headers.TTL, s.headers.Urgency], [topic.replaceAll('-', ''), '86400', 'high']);
+    assert.deepEqual(JSON.parse(await open(s.body, ds[0].keys, ds[0].row.auth)), {kind, id: ID, note: NOTE, ...ABOUT, ...(again && {again: true})});
+    assert.deepEqual(f.log.out.map(x => JSON.parse(x)), [{event: 'job-push', kind, devices: 2, ok: 1, gone: 1}]);
+    assert.equal(f.log.kept.length, 1, 'κλειστή σελίδα: συνεχίζει');
+  }
+});
+
+test('προσωπικές: τίποτα να σταλεί → ίδια απάντηση. Βάση χωρίς τη migration τους → 502, και τα νέα αιτήματα φεύγουν όπως πριν', async () => {
+  const f = await fakes();
+  for(const kind of ['reply', 'pick', 'quote']){
+    const res = await run({[kind]: ID}, f);
+    assert.deepEqual([res.status, await res.json(), f.log.sent.length], [200, {ok: true}, 0]);
+  }
+  const old = await fakes(), d = await device(1);
+  old.deps.admin.rpc = async (fn, args) => { old.log.rpc.push([fn, args]); return fn.startsWith('job_note') ? {data: null, error: {code: 'PGRST202', message: 'job_note_take ' + ID}} : {data: fn === 'job_push_take' ? {request: REQUEST, devices: [d.row]} : null, error: null}; };
+  assert.equal((await run({reply: ID}, old)).status, 502);
+  assert.deepEqual(old.log.out, ['job-push: take_failed']);
+  assert.deepEqual([(await run({request: ID}, old)).status, old.log.sent.length], [200, 1]);
 });
 
 test('αποτυχίες: 404/410 και χαλασμένο κλειδί σβήνουν τη συσκευή· 429, 5xx και δίκτυο ξαναδοκιμάζουν μία φορά· τα υπόλοιπα ούτε σβήνουν ούτε επιμένουν', async () => {
@@ -175,6 +206,9 @@ test('μεγάλα ή παράξενα κείμενα χωρούν πάντα σ
   await run({request: ID}, f);
   assert.equal(f.log.sent.length, 1);
   assert.equal(JSON.parse(await open(f.log.sent[0].body, d.keys, d.row.auth)).job.length, 120);
+  const n = await fakes({take: {note: {id: NOTE, kind: 'quote', request: ID, trade: '\u0001'.repeat(60), job: '\u0001'.repeat(600), area: '😀'.repeat(80), when: '"'.repeat(60), again: true}, devices: [d.row]}});
+  await run({quote: ID}, n);
+  assert.equal(JSON.parse(await open(n.log.sent[0].body, d.keys, d.row.auth)).job.length, 120);
 });
 
 test('οι δεκτές υπηρεσίες είναι ίδιες στη βάση και στη function', () => {

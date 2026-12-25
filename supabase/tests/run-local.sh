@@ -82,8 +82,15 @@ for t in settings-rls clients-rls signatures-rls market-prices locations-rls; do
 "${psql[@]}" -f "$here/../migrations/20261225000000_job_push.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/job-push-rls.sql" | grep -v '^$' | tail -1
 "$here/job-push-race.sh" "${psql[@]}"
-"${psql[@]}" -t -A -f "$here/job-photos-rls.sql" | grep -v '^$' | tail -1   # οι παλιοί κανόνες ισχύουν και με τις ειδοποιήσεις
+"${psql[@]}" -f "$here/../migrations/20261226000000_job_notes.sql"
+"${psql[@]}" -f "$here/../migrations/20261226000000_job_notes.sql"   # ξανατρέξιμο
+"${psql[@]}" -t -A -f "$here/job-notes-rls.sql" | grep -v '^$' | tail -1
+"$here/job-notes-race.sh" "${psql[@]}"
+"${psql[@]}" -t -A -f "$here/job-push-rls.sql" | grep -v '^$' | tail -1   # οι παλιοί κανόνες ισχύουν και με τις ειδοποιήσεις
+"${psql[@]}" -t -A -f "$here/job-photos-rls.sql" | grep -v '^$' | tail -1
 "${psql[@]}" -t -A -f "$here/job-requests-rls.sql" | grep -v '^$' | tail -1
+for again in 1 2; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t -A -f "$here/../rollback/20261226000000_job_notes.sql" | tail -1; done
+"${psql[@]}" -t -A -f "$here/job-push-rls.sql" | grep -v '^$' | tail -1   # και μετά την αναίρεσή τους
 "${psql[@]}" -t -A -f "$here/../rollback/20261225000000_job_push.sql" | tail -1
 "${psql[@]}" -t -A -f "$here/job-photos-rls.sql" | grep -v '^$' | tail -1   # και μετά την αναίρεσή τους
 "${psql[@]}" -t -A -f "$here/../rollback/20261224000000_job_photos.sql" | tail -1
@@ -93,6 +100,7 @@ for t in settings-rls clients-rls signatures-rls market-prices locations-rls; do
 "${psql[@]}" < "$here"/../migrations/20261223*_job_requests.sql
 "${psql[@]}" < "$here"/../migrations/20261224*_job_photos.sql
 "${psql[@]}" < "$here"/../migrations/20261225*_job_push.sql
+"${psql[@]}" < "$here"/../migrations/20261226*_job_notes.sql
 "${psql[@]}" -t -A -f "$here/definer-grants.sql" | tail -1   # και για τις νέες SECURITY DEFINER
 # Όλες οι migrations εφαρμοσμένες: το migration-status.sql (που τρέχει και σε dev/prod) πρέπει να δώσει μόνο true.
 status="$("${psql[@]}" -t -A -F '|' -f "$here/migration-status.sql")"

@@ -79,12 +79,15 @@ export function summary(d, photos = 0, unsent = false){
   ];
 }
 
-export function mountFind(root, {seeTech = () => {}, eur = String, live = null, login = () => {}, newId = () => crypto.randomUUID()} = {}){
+/** bell(): ο διακόπτης των ειδοποιήσεων (src/play-push.js), '' αν δεν υπάρχει. seen(id): ο πελάτης βλέπει τώρα αυτό το αίτημα. */
+export function mountFind(root, {seeTech = () => {}, eur = String, live = null, login = () => {}, newId = () => crypto.randomUUID(), bell = () => '', seen = () => {}} = {}){
   let d = blank(), step = 0, photos = [], done = !live && !!readRequest();
   // live: ποιο αίτημα δείχνει, τι στέλνεται τώρα, μήνυμα, «σίγουρα;», το id της τωρινής φόρμας και όσα δοκιμάστηκαν χωρίς απάντηση.
   let sel = null, busy = '', note = '', sure = '', id = null, sentAs = '', tried = [];
   // edit: πάτησε «Άλλαξε» στη σύνοψη, άρα γυρίζει εκεί. again: η αποστολή απέτυχε, άρα «Δοκίμασε ξανά». resent: ποιο αίτημα που έληξε ξαναστέλνει.
   let edit = false, again = false, resent = '', taps = 0;
+  // Από ειδοποίηση. want: το αίτημα που περιμένει να φορτωθεί. missed: δεν το είχε η τελευταία λίστα.
+  let want = '', missed = '';
   // Με REQUEST_PHOTOS_ENABLED οι φωτογραφίες φεύγουν: photos = έτοιμες εικόνες (base64), up = όσες ανεβαίνουν τώρα.
   const ph = !!live?.photos;
   const refused = new Set();      // αιτήματα με φωτογραφία που δεν δέχτηκε η βάση
@@ -162,7 +165,9 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     const r = cur(), old = live.failed() ? `<p class="fd-hint" role="status">Χωρίς σύνδεση. Βλέπεις ό,τι είχε φορτωθεί.</p>${retry}` : '';
     if(!live.loaded()) return `<h1 tabindex="-1">Το αίτημά σου</h1>${live.failed() ? `<div class="card"><b>Δεν φορτώθηκαν τα αιτήματά σου</b><p>Έλεγξε τη σύνδεση στο internet.</p>${retry}</div>` : '<p class="lede" role="status">Φόρτωση…</p>'}`;
     if(!live.member()) return `<h1 tabindex="-1">Το αίτημά σου</h1><div class="card"><b>Σύντομα κοντά σου</b><p>${jobError({message: 'job_not_member'})}</p></div>`;
-    if(!r) return `<h1 tabindex="-1">Το αίτημά σου</h1><div class="card"><b>Δεν έχεις ανοιχτό αίτημα</b></div><button type="button" class="linkbtn fd-new" data-new>Νέο αίτημα</button>`;
+    if(want) return '<h1 tabindex="-1">Το αίτημά σου</h1><p class="lede" role="status">Φόρτωση…</p>';
+    const lost = missed && !live.failed() ? '<p class="notice" role="alert">Αυτό το αίτημα δεν υπάρχει πια.</p>' : '';
+    if(!r) return `<h1 tabindex="-1">Το αίτημά σου</h1>${lost}<div class="card"><b>Δεν έχεις ανοιχτό αίτημα</b></div><button type="button" class="linkbtn fd-new" data-new>Νέο αίτημα</button>`;
     sel = r.id;                                   // ό,τι φαίνεται είναι αυτό που αλλάζουν τα κουμπιά
     if(note === JOB_MSG.job_limit_open && !full()) note = '';      // έκλεισε κάποιο, ίσως από άλλο κινητό
     const q = r.quote, won = r.status === 'won', chosen = r.replies.find(y => y.id === r.picked), dead = r.status === 'open' && r.expired;
@@ -184,8 +189,8 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       ${person(r, chosen.name, chosen.when, chosen.price, chosen.note, q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>')}`;
     const pickOne = live.mine().length > 1 ? `<div class="fd-chips pj-filter" role="group" aria-label="Τα αιτήματά σου">${live.mine().map(x =>
       `<button type="button" class="fd-chip" data-sel="${esc(x.id)}" aria-pressed="${x === r}">${esc([x.jobs[0] || x.trade, x.area].join(', '))}${['', ` (${x.replies.length})`, ' · προσφορά'][need(x)]}</button>`).join('')}</div>` : '';
-    return `<h1 tabindex="-1">Το αίτημά σου</h1>${pickOne}<p class="lede">${esc([r.jobs[0] || r.trade, r.area, r.when].join(' · '))}</p>${track(at)}${old}${ph ? uploadLine(r) + photoStrip(live, r) : ''}
-      ${note ? `<div class="fd-next"><p role="alert">${esc(note)}</p></div>` : ''}${body}
+    return `<h1 tabindex="-1">Το αίτημά σου</h1>${lost}${pickOne}<p class="lede">${esc([r.jobs[0] || r.trade, r.area, r.when].join(' · '))}</p>${track(at)}${old}${ph ? uploadLine(r) + photoStrip(live, r) : ''}
+      ${note ? `<div class="fd-next"><p role="alert">${esc(note)}</p></div>` : ''}${body}${dead || won ? '' : bell()}
       ${sure === r.id ? `<div class="card"><b>Να κλείσει το αίτημα;</b><p>Δεν θα δέχεται πια απαντήσεις. ${ph && r.photos?.length ? 'Το τηλέφωνό σου και οι φωτογραφίες σβήνονται.' : 'Το τηλέφωνό σου σβήνεται.'}</p>${b('primary', 'data-end', busy === 'close' ? 'Περίμενε…' : 'Ναι, κλείσ’ το')}<button type="button" class="ghost wide" data-keep>Όχι, κράτα το</button></div>` : ''}
       <button type="button" class="linkbtn fd-new" data-new>Νέο αίτημα</button>${won || sure === r.id ? '' : '<button type="button" class="linkbtn fd-new" data-ask>Κλείσε αυτό το αίτημα</button>'}`;
   }
@@ -195,7 +200,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     const u = ups.find(x => x.id === r.id), other = ups.find(x => x.failed && x.id !== r.id && live.mine().some(m => m.id === x.id));
     return (refused.has(r.id) ? '<p class="fd-hint" role="status">Μία φωτογραφία δεν έγινε δεκτή. Το αίτημα στάλθηκε κανονικά.</p>' : '') +
       (other ? `<p class="fd-hint" role="status">Σε άλλο αίτημά σου δεν ανέβηκαν φωτογραφίες. <button type="button" class="linkbtn" data-sel="${esc(other.id)}">Δες το</button></p>` : '') + (!u ? '' : u.failed ? `<div class="card"><b>${u.left.length === 1 ? 'Δεν ανέβηκε' : 'Δεν ανέβηκαν'} ${many(u.left.length)}</b><p>Το αίτημα στάλθηκε κανονικά.</p><button type="button" class="ghost wide" data-up>Δοκίμασε ξανά</button></div>` :
-      `<p class="fd-hint" role="status">Το αίτημα στάλθηκε. Ανεβαίνει ${u.total - u.left.length + 1} από ${many(u.total)}. Μην κλείσεις τη σελίδα.</p>`);
+      `<p class="fd-hint" role="status" data-uploading>Το αίτημα στάλθηκε. Ανεβαίνει ${u.total - u.left.length + 1} από ${many(u.total)}. Μην κλείσεις τη σελίδα.</p>`);
   }
   const show = () => { if(done && !busy && root.classList.contains('on')) render(false); };
   const store = () => saveUpload(ups.map(({id, uid, at, total, left}) => ({id, uid, at, total, left})));
@@ -275,6 +280,18 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     if(!live) root.insertAdjacentHTML('beforeend', '<p class="play-free">Προεπισκόπηση: δεν στέλνεται τίποτα. Το αίτημα μένει μόνο σε αυτή την καρτέλα.</p>');
     if(focus){ window.scrollTo({top: 0}); root.querySelector('h1').focus({preventScroll: true}); }
     if(ph && done) loadPhotos(live, root);
+    look();
+  }
+  const look = () => { if(live && done && sel && !want && !document.hidden && root.classList.contains('on')) seen(sel); };
+  /** Το αίτημα της ειδοποίησης, μόλις το έχουμε. asked: ρωτήσαμε και τη βάση, άρα αν λείπει, δεν περιμένουμε άλλο. Αν φανεί αργότερα (γύρισε
+   *  η σύνδεση), ανοίγει τότε, εκτός αν πάτησε στο μεταξύ κάτι άλλο. */
+  function arrive(asked = false){
+    const id = want || missed, has = !!id && live.mine().some(r => r.id === id);
+    if(!id || !live.loaded() || !(has || (want && asked))) return false;
+    if(has) sel = id;
+    want = ''; missed = has ? '' : id;
+    if(root.classList.contains('on')) render();
+    return true;
   }
   const alertBox = () => root.querySelector('[role=alert]');
   const go = n => { step = n; note = ''; again = false; if(n === 5) edit = false; render(); };
@@ -359,8 +376,9 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     if(step === 1){ paint(); alertBox().textContent = bad; } else if(step === 5 && !busy) render(false);
   }
   function liveClick(s){
-    if('up' in s){ for(const u of ups) if(u.id === sel) u.failed = false; show(); return void upload(); }
     if('retry' in s) return live.refresh();
+    missed = '';
+    if('up' in s){ for(const u of ups) if(u.id === sel) u.failed = false; show(); return void upload(); }
     if(s.sel){ sel = s.sel; note = ''; sure = ''; return render(false); }
     if(s.choose){ const r = sel; return doing(s.choose, () => live.pick(r, s.choose)); }
     if(s.yes){ const r = sel; return doing('yes', () => live.accept(r, +s.yes)); }
@@ -403,8 +421,8 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
   onRequest(() => {
     if(live){
       // Άλλος λογαριασμός: ούτε η φόρμα μένει. Όποιος μόλις συνδέθηκε κρατά ό,τι έγραψε.
-      if(owner && owner !== live.user()){ busy = ''; ups = []; refused.clear(); dropUpload(); reset(); seenQuote.clear(); sel = null; done = false; render(false); }
-      else if(done && !busy) render(false);
+      if(owner && owner !== live.user()){ busy = want = missed = ''; ups = []; refused.clear(); dropUpload(); reset(); seenQuote.clear(); sel = null; done = false; render(false); }
+      else if(done && !busy && !arrive(true)) render(false);
       owner = live.user();
       return;
     }
@@ -412,13 +430,19 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     if(readRequest()) return render(false);
     drop(); d = blank(); done = false; step = 0; render(false);
   });
+  if(live) document.addEventListener('visibilitychange', look);
   return {
-    /** want: άνοιξε αυτό το αίτημα (από τις «Δουλειές κοντά σου»). */
-    open(want = ''){
-      taps++;
+    /** id: άνοιξε αυτό το αίτημα (από τις «Δουλειές κοντά σου», ή από ειδοποίηση). */
+    open(id = ''){
+      taps++; want = missed = '';
       if(!live) done = !!readRequest();
-      // Το ζήτησε από τις «Δουλειές κοντά σου»: αυτό. Αν είχε μισογραμμένη φόρμα, τον περιμένει στο «Νέο αίτημα» (start).
-      else if(want && live.mine().some(r => r.id === want)){ sel = want; note = sure = ''; done = true; void live.refresh(); }
+      // Αν είχε μισογραμμένη φόρμα, τον περιμένει στο «Νέο αίτημα» (start). Αν το αίτημα δεν έχει φορτωθεί ακόμα, περιμένουμε τη βάση.
+      else if(id && live.user()){
+        note = sure = ''; done = true; want = id;
+        const asked = live.refresh();
+        if(arrive()) return;
+        void asked.then(() => { if(want === id) arrive(true); });
+      }
       // Μισογραμμένη φόρμα: μένει όπως ήταν. Αλλιώς τα αιτήματά του, αν έχει.
       else if(step || d.trade) done = false;
       else {

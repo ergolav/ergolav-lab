@@ -73,3 +73,47 @@ on('πάτημα με κλειστή εφαρμογή, ή παράθυρο πο�
   // Το δείγμα «είναι ανοιχτές» δεν έχει αίτημα: ανοίγει τη λίστα.
   assert.deepEqual(await worker().click(null), ['close', ['open', HOME + '?preview=play&job=']]);
 });
+
+// ── Προσωπικές (REQUEST_UPDATES_ENABLED): απάντηση, επιλογή, προσφορά ──
+const NOTE = '00000000-0000-4000-8000-0000000000aa', mineUrl = './?preview=play&mine=' + ID, jobUrl = './?preview=play&job=' + ID;
+const about = (kind, more) => ({kind, note: NOTE, id: ID, trade: 'Ηλεκτρολόγος', job: 'Πέφτει το ρελέ', area: 'Κυψέλη', when: 'Σήμερα', ...more});
+
+on('πελάτης: κάθε απάντηση δική της ειδοποίηση, χωρίς όνομα ή τιμή, και ανοίγει το αίτημά του', async () => {
+  const [n] = await worker().push(about('reply', {name: 'Νίκος', price: '50'}));
+  assert.deepEqual(n, {title: 'Σου απάντησε τεχνικός', body: 'Πέφτει το ρελέ · Κυψέλη', lang: 'el', tag: 'mine-reply-' + NOTE, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
+    data: {id: ID, url: mineUrl, mine: true}, navigate: mineUrl});
+  const [other] = await worker().push(about('reply', {note: NOTE.replace(/aa$/, 'bb')}));
+  assert.notEqual(other.tag, n.tag, 'δεύτερος τεχνικός: δεν κρύβει τον πρώτο');
+});
+
+on('πελάτης: η προσφορά, και η αλλαγμένη παίρνει τη θέση της αλλά ξαναχτυπάει', async () => {
+  const w = worker(), [first] = await w.push(about('quote')), [again] = await w.push(about('quote', {again: true, note: 'άλλο'}));
+  assert.deepEqual([first, again].map(n => [n.title, n.body, n.tag, n.renotify, n.data.url]), [
+    ['Ήρθε η προσφορά του τεχνικού', 'Πέφτει το ρελέ · Κυψέλη', 'mine-quote-' + ID, true, mineUrl],
+    ['Ο τεχνικός άλλαξε την προσφορά', 'Πέφτει το ρελέ · Κυψέλη', 'mine-quote-' + ID, true, mineUrl]]);
+});
+
+on('τεχνικός: τον διάλεξε πελάτης, και ανοίγει το αίτημα στις δουλειές', async () => {
+  const [n] = await worker().push(about('pick'));
+  assert.deepEqual([n.title, n.body, n.tag, n.data, n.renotify], ['Σε διάλεξε πελάτης', 'Πέφτει το ρελέ · Κυψέλη · Σήμερα', 'job-pick-' + ID, {id: ID, url: jobUrl}, undefined]);
+  assert.notEqual(n.tag, 'job-' + ID, 'δεν κρύβεται πίσω από το «νέο αίτημα»');
+});
+
+on('προσωπική χωρίς δουλειά, μισή, ή είδος που αυτή η έκδοση δεν ξέρει: πάντα κάτι λογικό, ποτέ σιωπή', async () => {
+  const [n] = await worker().push(about('reply', {job: '', area: 7})); assert.equal(n.body, 'Ηλεκτρολόγος');
+  const [bare] = await worker().push({kind: 'quote', id: '../../evil', note: {}});
+  assert.deepEqual([bare.title, bare.body, bare.data.url, bare.tag], ['Ήρθε η προσφορά του τεχνικού', 'Άνοιξε το ergolav για να το δεις.', './?preview=play&mine=', 'mine-quote-']);
+  for(const kind of ['won', 5, {}, true]){
+    const [later] = await worker().push(about(kind));
+    assert.deepEqual([later.title, later.body, later.data.url, later.navigate], ['Νέα ειδοποίηση από το ergolav', 'Άνοιξε το ergolav για να το δεις.', './?preview=play', './?preview=play'], String(kind));
+  }
+  for(const kind of ['', null, 0]) assert.equal((await worker().push(about(kind)))[0].title, 'Νέο αίτημα: Ηλεκτρολόγος');
+});
+
+on('πάτημα σε προσωπική: η ανοιχτή εφαρμογή ξέρει αν είναι δικό του αίτημα ή δουλειά· η κλειστή ανοίγει στη σωστή πλευρά', async () => {
+  const page = HOME + '?preview=play', tap = async data => { const windows = [], w = worker(windows); windows.push(win(page, w.did)); return (await w.click(data)).slice(2); };
+  assert.deepEqual(await tap({id: ID, url: mineUrl, mine: true}), [['post', page, {mine: ID}]]);
+  assert.deepEqual(await tap({id: ID, url: jobUrl}), [['post', page, {job: ID}]]);
+  assert.deepEqual(await tap({id: ID, url: './?preview=play'}), [], 'άγνωστο είδος: μόνο έρχεται μπροστά');
+  assert.deepEqual(await worker().click({id: ID, url: mineUrl, mine: true}), ['close', ['open', page + '&mine=' + ID]]);
+});

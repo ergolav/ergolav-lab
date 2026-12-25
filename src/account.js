@@ -28,6 +28,9 @@ export const DELETING = 'ergolav.account.deleting';
 export const DELETE_MS = {run: 30000, ask: 3000, retry: 20000};
 // Παράμετροι που αφήνει η σύνδεση Google στη διεύθυνση (PKCE): σβήνονται μόλις διαβαστούν.
 const AUTH_PARAMS = ['code', 'state', 'error', 'error_code', 'error_description'];
+// Έφυγε για το Google από το /max/: {at, play}. Η επιστροφή έρχεται σε σκέτη διεύθυνση, και όχι πάντα εκεί που ήταν: ίσως σε άλλο παράθυρο
+// (το εικονίδιο του κινητού), ίσως στο /app/ (η βασική διεύθυνση της Supabase, αν στη λίστα της λείπει το /max/). Μία χρήση, έως FROM_MS.
+export const FROM = 'ergolav.account.from', FROM_MS = 30 * 60e3;
 
 export const MSG = {
   offline: 'Δεν υπάρχει σύνδεση στο ίντερνετ. Η εφαρμογή δουλεύει κανονικά· δοκίμασε τη σύνδεση στον λογαριασμό αργότερα.',
@@ -159,6 +162,17 @@ export function authGate(cfg = CONFIG, win = globalThis){
   return {required, locked: required && !storedSession(cfg, win)};
 }
 
+/** Γύρισε από το Google (?code, ?error): η διεύθυνση της έκδοσης από την οποία έφυγε, ή '' αν είναι ήδη εκεί ή δεν το ξέρουμε. Διαβάζεται μία φορά. */
+export function cameBack(cfg = CONFIG, win = globalThis, now = Date.now()){
+  const {pathname, search, hash} = win.location;
+  if(!/[?&](code|error)=/.test(search)) return '';
+  let from = null;
+  try { from = JSON.parse(win.localStorage.getItem(FROM)); win.localStorage.removeItem(FROM); } catch { /* χωρίς μνήμη συσκευής */ }
+  if(!(now - from?.at < FROM_MS)) return '';
+  const max = cfg.INTERNAL_BUILD === true, play = from.play === true && !/[?&]preview=/.test(search);
+  return max && !play ? '' : (max ? pathname : '../max/') + (play ? '?preview=play&' : '?') + search.slice(1) + hash;
+}
+
 // ── εικόνα ↔ data URL χωρίς FileReader (δουλεύει και στα τεστ) ──
 export function dataUrlToBlob(url){
   const m = /^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(url || '');
@@ -244,7 +258,12 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
   const store = () => { try { return win.localStorage ?? null; } catch { return null; } };
   const ref = enabled ? new URL(config.SUPABASE_URL).hostname.split('.')[0] : '';
   const markProfileSynced = () => { try { if(user) store()?.setItem(PROFILE_SYNCED, user.id); } catch {} };
-  async function c(){ if(!client) client = await getClient(config); return client; }
+  // Μία βιβλιοθήκη, και όταν τη ζητήσουν δύο μαζί: η δεύτερη θα ζητούσε κι αυτή σύνδεση με τον ίδιο κωδικό του Google, που ισχύει μία φορά.
+  // Αν δεν φορτώσει (χωρίς σήμα), η επόμενη κλήση ξαναδοκιμάζει.
+  function c(){
+    if(!client){ client = (async () => getClient(config))(); client.catch(() => { client = null; }); }
+    return client;
+  }
   // Κλήση προς το Supabase: χωρίς ίντερνετ απαντά αμέσως, αλλιώς το πολύ σε TIMEOUT_MS.
   const call = async f => { if(!isOnline(win)) throw new TypeError('offline'); return timeout(f(await c()), timeoutMs); };
 
@@ -378,11 +397,16 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
       return {user, fresh, error};
     },
 
-    async signInGoogle(){
+    /** choose: το Google ρωτά ποιον λογαριασμό θέλει. Αλλιώς, με έναν μόνο ανοιχτό, γυρίζει κατευθείαν με αυτόν. */
+    async signInGoogle({choose = false} = {}){
       if(!enabled) return {error: MSG.notConfigured};
       try {
+        if(config.INTERNAL_BUILD === true) store()?.setItem(FROM, JSON.stringify({at: now(), play: /[?&]preview=play(&|$)/.test(win.location.search)}));
+        else store()?.removeItem(FROM);
+      } catch { /* γεμάτη ή κλειστή μνήμη: γυρίζει όπου το στείλει η Supabase */ }
+      try {
         const {error} = await call(cl => cl.auth.signInWithOAuth({provider: 'google',
-          options: {redirectTo: win.location.origin + win.location.pathname}}));
+          options: {redirectTo: win.location.origin + win.location.pathname, ...(choose && {queryParams: {prompt: 'select_account'}})}}));
         return {error: error ? err(error) : ''};
       } catch(e) { return {error: err(e)}; }
     },

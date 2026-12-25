@@ -98,9 +98,9 @@ test('εφαρμογή: διακόπτες από flagsFor(TEAM), μπάρα μ�
   assert.match(app, /const TEAM = CONFIG\.INTERNAL_BUILD === true && await isTeam\(storedSession\(\)\?\.user\?\.email\);/);
   assert.match(app, /const DEMO_MODE = FLAGS\.DEMO_MODE !== false;/);
   assert.match(app, /if\(TEAM\)\{\s*\$\('demoBar'\)\.textContent = '🔧 Εσωτερική έκδοση \(max\): μόνο για την ομάδα';\s*\$\('demoBar'\)\.hidden = false;/);
-  assert.match(app, /onLogin: \(\) => \{[^\n]*teamRecheck\(\); \},/);
-  assert.match(app, /onLockChange: v => \{[^\n]*teamRecheck\(\); \},/);
-  assert.match(app, /function teamRecheck\(\)\{\s*if\(CONFIG\.INTERNAL_BUILD !== true\) return;/);
+  assert.match(app, /onLogin: async \(\) => \{[^\n]*moving = await teamRecheck\(\);[^\n]*return moving; \},/);
+  assert.match(app, /onLockChange: v => \{[^\n]*if\(v\) teamRecheck\(\)\.then\(other => other && reload\(\)\); \},/);
+  assert.match(app, /async function teamRecheck\(\)\{\s*if\(CONFIG\.INTERNAL_BUILD !== true\) return false;/);
 });
 
 test('_headers: ίδιοι κανόνες για /max/ με το /app/', () => {

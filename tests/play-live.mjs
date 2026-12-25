@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,signout,own,offers → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,signout,own,offers,outside,google,opening → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -20,8 +20,9 @@ const ORIGIN = 'http://localhost:' + server.address().port, PLAY = ORIGIN + '/ma
 const out = build({out: fs.mkdtempSync(path.join(os.tmpdir(), 'live-')), version: 'abc1234'});
 const shots = process.env.PLAY_SHOTS;
 if(shots) fs.mkdirSync(shots, {recursive: true});
-const USERS = Object.fromEntries(['client', 'tech', 'other', 'stranger'].map((k, i) => [k, {id: `00000000-0000-4000-8000-0000000000a${i + 1}`, email: k + '@example.test'}]));
-const hashes = await Promise.all(Object.values(USERS).map(u => emailHash(u.email)));
+// stranger: της ομάδας, αλλά όχι στη δοκιμή των αιτημάτων (job_testers). guest: ούτε της ομάδας.
+const USERS = Object.fromEntries(['client', 'tech', 'other', 'stranger', 'guest'].map((k, i) => [k, {id: `00000000-0000-4000-8000-0000000000a${i + 1}`, email: k + '@example.test'}]));
+const hashes = await Promise.all(Object.values(USERS).filter(u => u !== USERS.guest).map(u => emailHash(u.email)));
 const MIME = {js: 'text/javascript', mjs: 'text/javascript', html: 'text/html', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png', jpg: 'image/jpeg'};
 // Ο service worker σημειώνει ποια ειδοποίηση εμφανίστηκε. Αν το ρωτούσαμε συνέχεια με getNotifications(), το Chromium θα «ξεχνούσε» όποια εμφανίζεται
 // εκείνη τη στιγμή (24 στις 528), και το test θα αποτύγχανε στην τύχη.
@@ -108,7 +109,7 @@ function realDb(cmd){
   const [bin, ...base] = cmd.split(' '), sql = q => execFileSync(bin, [...base, '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1'], {input: q, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe']}).trim();
   const list = v => `{${v.map(x => JSON.stringify(x)).join(',')}}`, args = a => Object.entries(a).map(([k, v]) => `${k} => ${lit(['p_trades', 'p_gone'].includes(k) ? list(v) : v)}`).join(', ');
   const lit = v => v === null || v === undefined ? 'null' : typeof v === 'number' ? String(v) : `'${(typeof v === 'object' ? JSON.stringify(v) : String(v)).replace(/'/g, "''")}'`;
-  sql(Object.entries(USERS).map(([k, u]) => `insert into auth.users (id, email) values ('${u.id}', '${u.email}') on conflict do nothing;` + (k === 'stranger' ? '' : `insert into public.job_testers values ('${u.id}') on conflict do nothing;`)).join(''));
+  sql(Object.entries(USERS).map(([k, u]) => `insert into auth.users (id, email) values ('${u.id}', '${u.email}') on conflict do nothing;` + (['stranger', 'guest'].includes(k) ? '' : `insert into public.job_testers values ('${u.id}') on conflict do nothing;`)).join(''));
   return {
     call(me, fn, a){
       try {
@@ -124,8 +125,8 @@ function realDb(cmd){
 const db = process.env.PLAY_PSQL ? realDb(process.env.PLAY_PSQL) : fakeDb();
 
 const jwt = u => 'eyJhbGciOiJIUzI1NiJ9.' + Buffer.from(JSON.stringify({sub: u.id, email: u.email, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600})).toString('base64url') + '.x';
-const session = u => ({access_token: jwt(u), refresh_token: 'fixture-' + u.id, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
-  user: {id: u.id, email: u.email, aud: 'authenticated', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {provider: 'email'}, user_metadata: {}, identities: []}});
+const session = (u, via = 'email') => ({access_token: jwt(u), refresh_token: 'fixture-' + u.id, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
+  user: {id: u.id, email: u.email, aud: 'authenticated', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {provider: via, providers: [via]}, user_metadata: {}, identities: []}});
 const byToken = t => { try { return Object.values(USERS).find(u => u.id === JSON.parse(Buffer.from(t.split('.')[1], 'base64url')).sub); } catch { return null; } };
 
 const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
@@ -198,7 +199,9 @@ const tap = async p => (await worker(p)).evaluate(async () => {
 async function phone(who, width, {profile, photos = true, push = null, ...device} = {}){
   const ctx = await (push ? await pushBrowser() : browser).newContext({viewport: {width, height: width === 320 ? 680 : 780}, hasTouch: true, serviceWorkers: push ? 'allow' : 'block', deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR', ...device});
   const p = await ctx.newPage();
-  Object.assign(p, {who, net: 'ok', errors: [], sent: [], logouts: [], w: width});      // logout: τι απαντά ο server στην αποσύνδεση (500, 403, 'cut' = κόβεται)· κενό = έγινε
+  // logout: τι απαντά ο server στην αποσύνδεση (500, 403, 'cut' = κόβεται)· κενό = έγινε. google: με ποιον γυρίζει το Google. codes: πόσες φορές
+  // ζητήθηκε η σύνδεση με τον κωδικό του· δεύτερη φορά με τον ίδιο, ο server αρνείται. via: 'google' = λογαριασμός χωρίς κωδικό πρόσβασης. asked: πού πήγε για το Google. rows: στοιχεία επιχείρησης κάθε λογαριασμού στη βάση. wait: πόσο αργούν η σελίδα και αυτά (ms).
+  Object.assign(p, {who, net: 'ok', errors: [], sent: [], logouts: [], google: 'client', via: 'email', codes: 0, used: new Set(), asked: [], rows: {}, wait: {page: 0, rows: 0}, w: width});
   p.setDefaultTimeout(8000);
   // Λίγο μετά από κάθε αλλαγή οθόνης κινείται και το ιστορικό (src/phone-back.js), και αυτό ακυρώνει ένα goto που μόλις ξεκίνησε.
   const goto = p.goto.bind(p); p.goto = url => goto(url).catch(e => { if(!/ERR_ABORTED/.test(e.message)) throw e; return goto(url); });
@@ -208,6 +211,7 @@ async function phone(who, width, {profile, photos = true, push = null, ...device
     const req = route.request(), url = new URL(req.url()), json = (status, body) => route.fulfill({status, headers: cors, contentType: 'application/json', body: JSON.stringify(body)});
     if(url.origin === ORIGIN){
       if(p.net === 'down' && req.method() === 'HEAD') return route.abort('internetdisconnected');
+      if(p.wait.page && url.pathname === '/max/') await new Promise(r => setTimeout(r, p.wait.page));
       const [body, contentType] = file(url.pathname, photos, !!push) || [];
       return body ? route.fulfill({body, contentType}) : route.abort();
     }
@@ -228,16 +232,28 @@ async function phone(who, width, {profile, photos = true, push = null, ...device
         return json(200, v);
       } catch(e) { return json(400, {code: 'P0001', message: e.message, details: null, hint: null}); }
     }
+    if(url.pathname.endsWith('/rest/v1/profiles')){
+      if(p.net === 'down') return route.abort('internetdisconnected');
+      const me = byToken((req.headers().authorization || '').replace('Bearer ', ''));
+      await p.wait.rows;
+      if(req.method() !== 'POST') return json(200, me && p.rows[me.id] ? [p.rows[me.id]] : []);
+      const {id, ...row} = req.postDataJSON(); p.rows[id] = row;
+      return route.fulfill({status: 201, headers: cors});
+    }
     // «Google»: γυρίζει αμέσως πίσω με ?code, όπως η Supabase.
+    if(url.pathname.endsWith('/auth/v1/authorize')) p.asked.push(url.searchParams);
     if(url.pathname.endsWith('/auth/v1/authorize')) return p.abandon ? route.fulfill({contentType: 'text/html', body: 'Google'}) : route.fulfill({contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(url.searchParams.get('redirect_to') + '?code=fixture')})</script>`});
     if(url.pathname.endsWith('/auth/v1/token')){
-      const b = req.postDataJSON() || {}, u = b.auth_code === 'fixture' ? USERS.client : Object.values(USERS).find(u => u.email === b.email || 'fixture-' + u.id === b.refresh_token);
-      return u ? json(200, session(u)) : json(400, {code: 'invalid_credentials', message: 'x'});
+      const b = req.postDataJSON() || {};
+      if(b.auth_code){ p.codes++; if(p.used.has(b.code_verifier)) return json(404, {error_code: 'flow_state_not_found', msg: 'x'}); p.used.add(b.code_verifier); }
+      const u = b.auth_code === 'fixture' ? USERS[p.google] : Object.values(USERS).find(u => u.email === b.email || 'fixture-' + u.id === b.refresh_token);
+      return u ? json(200, session(u, p.via)) : json(400, {code: 'invalid_credentials', message: 'x'});
     }
     // erase: η διαγραφή γίνεται, και η απάντηση χάνεται.
     if(p.erase && url.pathname.endsWith('/functions/v1/delete-account')){ p.erased = true; return route.abort('connectionreset'); }
     if(p.erased && url.pathname.endsWith('/auth/v1/user')) return json(403, {error_code: 'user_not_found', msg: 'x'});
-    if(url.pathname.endsWith('/auth/v1/user')){ const u = byToken((req.headers().authorization || '').replace('Bearer ', '')); return u ? json(200, session(u).user) : json(401, {}); }
+    if(url.pathname.endsWith('/auth/v1/user')){ const u = byToken((req.headers().authorization || '').replace('Bearer ', '')); return u ? json(200, session(u, p.via).user) : json(401, {}); }
+    if(p.via === 'google' && url.pathname.endsWith('/rpc/has_password')) return json(200, false);
     if(url.pathname.endsWith('/auth/v1/logout')){
       p.logouts.push(url.searchParams.get('scope'));
       return p.logout === 'cut' ? route.abort('connectionreset') : p.logout ? json(p.logout, {error_code: p.logout === 403 ? 'session_not_found' : 'unexpected_failure', msg: 'x'}) : route.fulfill({status: 204, headers: cors});
@@ -1058,7 +1074,146 @@ async function offers(w){
   console.log('offers', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos, daily, back, push, signout, own, offers}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+// ── Ποια έκδοση ανοίγει μετά τη σύνδεση. Η παλιά έχει την ίδια πρώτη οθόνη, άρα κοιτάμε τι ζωγραφίζεται σε κάθε καρέ, και μετά από ξαναφόρτωμα ──
+/** Οι οθόνες που φάνηκαν, με τη σειρά, σε κάθε καρτέλα αυτού του κινητού. «παλιά» μπροστά: δεν είναι της νέας έκδοσης. */
+async function screens(p){
+  const seen = [];
+  await p.context().exposeFunction('sawScreen', s => { seen.push(s); });
+  await p.context().addInitScript(() => {
+    let last = '';
+    const look = () => {
+      const id = document.querySelector('.screen.on')?.id, has = x => !!document.getElementById(x);
+      if(id && !document.body.hidden){
+        const old = !document.documentElement.classList.contains('play') || has('roleTech') || (['s-start', 's-profile'].includes(id) && !has('adsOpen')), now = (old ? 'παλιά ' : '') + id;
+        if(now !== last) window.sawScreen(last = now);
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  return seen;
+}
+const visit = async (p, url = PLAY) => { await p.goto(url); await p.waitForSelector('.screen.on'); };
+const never = (seen, name) => assert.deepEqual(seen.filter(s => /^παλιά/.test(s)), [], name + ': φάνηκε η παλιά έκδοση: ' + seen.join(', '));
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+const DETAILS = {business_name: 'Υδραυλικά Δοκιμή', specialty: 'Υδραυλικός', phone: '6911111111', logo_path: null};
+const kept = p => p.evaluate(() => JSON.parse(localStorage['ergolav.profile'] || 'null')?.name ?? null);
+const isNew = p => p.waitForFunction(() => document.documentElement.classList.contains('play') && document.getElementById('adsOpen') && document.querySelector('.screen.on'));
+const swap = (p, who) => p.evaluate(([ref, s]) => { localStorage['sb-' + ref + '-auth-token'] = JSON.stringify(s); }, [ref, session(USERS[who])]);      // σύνδεση από άλλη καρτέλα
+
+/** Λογαριασμός εκτός δοκιμής: η σελίδα το λέει, αντί να δείξει την παλιά έκδοση στην ίδια διεύθυνση. Από εκεί αλλάζει λογαριασμό, και τίποτα δεν σβήνεται. */
+async function outside(w){
+  const O = '#s-outside', on = p => p.waitForSelector(O + '.on'), QUOTE = JSON.stringify([{id: 'q1', no: 7, status: 'draft'}]);
+  const p = await phone(null, w), seen = await screens(p);
+  await visit(p); await p.evaluate(q => { localStorage['ergolav.quotes'] = q; }, QUOTE);
+  await role(p, '#playTech'); await login(p, 'guest'); await on(p);
+  assert.match(await p.innerText(O), /Αυτός ο λογαριασμός δεν είναι στη δοκιμή[^]*guest@example\.test[^]*Μπες με άλλον λογαριασμό[^]*Άνοιξε το σημερινό ergolav/);
+  assert.deepEqual([await p.isVisible(O + ' .notice'), await p.isVisible('#navBack'), await p.isVisible('#cta'), await p.isVisible('.disclaimer'), await p.innerText('#demoBar')], [false, false, false, false, 'Προεπισκόπηση']);
+  await step(p, 'outside');
+  // Κεφαλίδα, λογαριασμός, ‹ και «πίσω» του κινητού: πάντα εδώ.
+  await p.click('#brand'); assert.deepEqual([await p.isVisible(O + '.on'), await p.isVisible('#cta')], [true, false], 'κεφαλίδα');
+  for(const back of [() => p.click('#navBack'), () => p.goBack()]){ await p.click('#acctBtn'); await p.waitForSelector('#s-account.on'); await p.waitForTimeout(200); await back(); await on(p); await p.waitForTimeout(200); }
+  // Προσφορά που γραφόταν όταν ξαναφόρτωσε η σελίδα: περιμένει το /app/, δεν χάνεται εδώ.
+  await p.evaluate(() => { sessionStorage['ergolav.draft'] = '{"text":"μπαταρία νιπτήρα"}'; });
+  await p.reload(); await on(p); never(seen, 'εκτός δοκιμής'); assert.match(await p.evaluate(() => sessionStorage['ergolav.draft'] || ''), /μπαταρία/);
+  // Ο άλλος δρόμος: το σημερινό ergolav, συνδεδεμένος. Εκεί (/app/) η παλιά έκδοση είναι η σωστή.
+  await p.click(O + ' a'); await p.waitForURL(ORIGIN + '/app/'); await p.waitForSelector('.screen.on:not(#s-login)');
+  await p.goto(PLAY); await on(p); seen.length = 0;
+  // Άλλος λογαριασμός: αποσύνδεση μόνο εδώ, το Google ρωτά ποιον, και ανοίγει η νέα έκδοση.
+  await p.click(O + ' .primary'); await says(p, '#s-login.on #lgStatus', /^Αποσυνδέθηκες\. Μπες με τον άλλον λογαριασμό σου\.$/); await step(p, 'outside-other');
+  assert.equal(await p.isVisible('#navBack'), true, 'από τη σύνδεση γυρίζει στην επιλογή ρόλου');
+  assert.deepEqual(p.logouts, ['local']); p.google = 'tech'; await p.click('#lgGoogle'); await isNew(p);
+  assert.equal(p.asked.at(-1).get('prompt'), 'select_account'); assert.equal(await p.evaluate(() => localStorage['ergolav.quotes'] && JSON.parse(localStorage['ergolav.quotes'])[0].no), 7, 'σβήστηκε προσφορά');
+  never(seen, 'άλλος λογαριασμός'); assert.deepEqual(p.errors, []); await p.context().close();
+  // Αίτημα που περίμενε τη σύνδεση: δεν στέλνεται, δεν μένει στην καρτέλα, και το λέει. Άλλος λογαριασμός από άλλη καρτέλα: ανοίγει η νέα έκδοση.
+  const q = await phone(null, w, {userAgent: IPHONE}), was = db.count(), saw = await screens(q); q.google = 'guest';
+  await visit(q); await role(q, '#playFind'); await form(q); await next(q); await q.waitForSelector('#s-login.on'); await q.click('#lgGoogle'); await on(q);
+  assert.match(await q.innerText(O + ' .notice'), /^Το αίτημα που έγραψες δεν στάλθηκε και δεν κρατήθηκε\.$/); await step(q, 'outside-request');
+  assert.equal(q.asked.at(-1).get('prompt'), null, 'το Google ρωτά ποιον λογαριασμό μόνο όταν θέλει άλλον');
+  assert.doesNotMatch(await everything(q), SECRET); assert.equal(db.count(), was); assert.deepEqual(q.sent.filter(f => f !== 'job_sync'), []);
+  assert.equal(await q.isVisible('#iosBar'), false, 'η οδηγία «στην αρχική οθόνη» φαίνεται μία φορά: όχι εδώ');
+  await swap(q, 'tech'); await wake(q); await isNew(q); await q.waitForSelector('#iosBar'); never(saw, 'αίτημα'); assert.deepEqual(q.errors, []); await q.context().close();
+  console.log('outside', w, 'OK');
+}
+
+/** Το Google δεν γυρίζει πάντα εκεί από όπου έφυγε: σε άλλο παράθυρο (εικονίδιο του κινητού), ή στο /app/ και στη ρίζα (βασική διεύθυνση της Supabase). */
+async function google(w){
+  const away = async (url, open) => { const p = await phone(null, w), seen = await screens(p); p.google = 'tech'; p.abandon = true; await visit(p, ORIGIN + url); await open(p); await p.click('#lgGoogle'); await p.waitForURL(/authorize/); p.abandon = false; seen.length = 0; return [p, seen]; };
+  const fresh = p => role(p, '#playTech'), old = p => p.waitForSelector('#s-login.on');
+  await Promise.all(['/max/', '/app/', '/'].map(async back => {
+    const [p, seen] = await away('/max/?preview=play', fresh), q = await p.context().newPage(); q.setDefaultTimeout(8000);
+    await q.goto(ORIGIN + back + '?code=fixture'); await isNew(q);
+    assert.equal(q.url(), PLAY, back); assert.equal(p.codes, 1, back + ': ο κωδικός του Google ισχύει μία φορά'); never(seen, 'Google → ' + back);
+    // Το σημάδι ισχύει για μία επιστροφή.
+    await visit(q, ORIGIN + '/app/'); assert.equal(new URL(q.url()).pathname, '/app/'); assert.deepEqual(p.errors, []); await p.context().close();
+  }));
+  // Το ακύρωσε στο Google: η σύνδεση της νέας έκδοσης, με το μήνυμα.
+  const [c, saw] = await away('/max/?preview=play', fresh); await c.goto(ORIGIN + '/app/?error=access_denied&error_description=x'); await c.waitForSelector('#s-login.on #lgError:not([hidden])'); assert.equal(c.url(), PLAY); never(saw, 'ακύρωση'); await c.context().close();
+  // Όποιος έφυγε από το απλό /max/ ή το /app/ γυρίζει εκεί, και ας είχε αφήσει στη μέση μια σύνδεση στη νέα έκδοση.
+  const [m] = await away('/max/', old); await m.goto(ORIGIN + '/max/?code=fixture'); await m.waitForSelector('#roleTech'); assert.equal(m.url(), ORIGIN + '/max/');
+  await m.context().close();
+  const [a] = await away('/max/?preview=play', fresh); await visit(a, ORIGIN + '/app/'); await a.click('#lgGoogle'); await a.waitForSelector('.screen.on:not(#s-login)'); assert.equal(a.url(), ORIGIN + '/app/'); assert.deepEqual(a.errors, []); await a.context().close();
+  // Διαγραφή λογαριασμού που μπαίνει μόνο με Google: το Google τον ξαναρωτά, και γυρίζει στη νέα έκδοση, στην ερώτηση της διαγραφής.
+  const d = await phone(null, w), shown = await screens(d); Object.assign(d, {google: 'tech', via: 'google', rows: {[USERS.tech.id]: DETAILS}});
+  await visit(d); await fresh(d); await d.click('#lgGoogle'); await isNew(d); await d.waitForSelector('#s-start.on'); await d.click('#acctBtn'); await d.click('#acctDelete');
+  await says(d, '#s-account.on #acctDelYes', /^Σύνδεση με Google και διαγραφή$/); await d.click('#acctDelYes'); await says(d, '#s-account.on #acctDelYes', /^Ναι, σβήσε τον λογαριασμό$/);
+  assert.deepEqual([d.url(), d.codes], [PLAY, 2], 'δύο συνδέσεις, δύο κωδικοί'); never(shown, 'διαγραφή με Google'); assert.deepEqual(d.errors, []); await d.context().close();
+  console.log('google', w, 'OK');
+}
+
+/** Ανάμεσα στη σύνδεση και στο ξαναφόρτωμα: ένα μήνυμα, ποτέ η αρχική ή η φόρμα της παλιάς έκδοσης, και τα στοιχεία του λογαριασμού δεν ξαναζητούνται. */
+async function opening(w){
+  const start = async (opts, rows = {}, find = false) => {
+    const p = await phone(null, w, opts), seen = await screens(p); p.rows = rows; await visit(p);
+    if(find){ await role(p, '#playFind'); await form(p); await next(p); } else await role(p, '#playTech');
+    await p.waitForSelector('#s-login.on'); return [p, seen];
+  };
+  const T = USERS.tech.id, done = async (p, seen, name) => { never(seen, name); assert.deepEqual(p.errors, []); await p.context().close(); };
+  await Promise.all([
+    // Νέος λογαριασμός, αργό δίκτυο: η κεφαλίδα και το «πίσω» του κινητού δεν φεύγουν από το μήνυμα, και το αίτημα που περίμενε τη σύνδεση μένει.
+    // (Όσο η σελίδα ξαναφορτώνει, το Playwright περιμένει την επόμενη: το μήνυμα το διαβάζουμε πριν, όσο έρχονται τα στοιχεία.)
+    ...[['tech', '#s-profile.on'], ['client', '.fd-sum']].map(async ([who, first]) => {
+      const [p, seen] = await start({}, {}, who === 'client'); let come; p.wait = {page: 1200, rows: new Promise(ok => { come = ok; })};
+      await login(p, who); await says(p, '#lgStatus', /^Ανοίγει το ergolav…$/); await p.click('#brand');
+      for(let i = 0; i < 2; i++){ await p.goBack(); await p.waitForTimeout(200); assert.deepEqual([p.url(), await p.isVisible('#s-login.on'), await p.innerText('#lgTitle')], [PLAY, true, 'Μπήκες'], '«πίσω» του κινητού'); }
+      for(const id of ['#lgMain', '#lgSubmit', '#lgLede', '#navBack', '#cta']) assert.equal(await p.isVisible(id), false, id);
+      if(who === 'tech') await step(p, 'opening');
+      come(); await p.waitForSelector(first); await isNew(p); await done(p, seen, who);
+    }),
+    // Ο browser σταμάτησε το ξαναφόρτωμα (✕): σε λίγο βγαίνει κουμπί.
+    (async () => {
+      const [p, seen] = await start(); await p.clock.install(); await visit(p); await role(p, '#playTech'); p.wait.page = 4000;
+      await p.evaluate(() => { const t = setInterval(() => { if(document.querySelector('.entering')){ clearInterval(t); setTimeout(() => window.stop(), 700); } }, 50); }); await login(p, 'tech'); await says(p, '#lgStatus', /^Ανοίγει/); await p.waitForTimeout(1000);
+      assert.equal(await p.isVisible('#lgSubmit'), false); await p.clock.fastForward(8000); await p.waitForSelector('#lgSubmit'); assert.equal(await p.innerText('#lgSubmit'), 'Άνοιξέ το'); await step(p, 'opening-late');
+      p.wait.page = 0; await p.click('#lgSubmit'); await isNew(p); await done(p, seen, 'σταμάτησε');
+    })(),
+    // Λογαριασμός με στοιχεία, νέο κινητό: έρχονται πριν από το ξαναφόρτωμα. Αλλιώς θα τα ξαναζητούσε, και ό,τι έγραφε θα έμπαινε στη θέση τους.
+    (async () => {
+      const [p, seen] = await start({}, {[T]: DETAILS}); await login(p, 'tech'); await p.waitForSelector('#s-start.on'); assert.equal(await kept(p), DETAILS.business_name);
+      assert.equal(seen.includes('s-profile'), false, 'ξαναζήτησε τα στοιχεία'); await done(p, seen, 'με στοιχεία');
+    })(),
+    // Το κινητό έχει στοιχεία άλλου λογαριασμού: ρωτά ποια κρατά, και μετά ανοίγει. Σε λογαριασμό χωρίς στοιχεία ανεβαίνουν αυτά του κινητού.
+    ...['account', 'device', ''].map(async keep => {
+      const [p, seen] = await start({profile: {name: 'Παλιός', trade: 'Ηλεκτρολόγος', phone: '6922222222'}}, keep ? {[T]: DETAILS} : {}); await login(p, 'tech');
+      if(keep){ await p.waitForSelector('#s-pchoice.on'); assert.equal(await p.isVisible('#navBack'), false, '‹ που δεν κάνει τίποτα'); if(keep === 'account') await step(p, 'opening-choice'); await p.click(`[data-keep="${keep}"]`); }
+      await p.waitForSelector('#s-start.on'); const name = keep === 'account' ? DETAILS.business_name : 'Παλιός'; assert.deepEqual([await kept(p), p.rows[T].business_name], [name, name]); await done(p, seen, 'άλλα στοιχεία, ' + keep);
+    }),
+    // Η οδηγία του iPhone φαίνεται μία φορά: στη σελίδα που μένει, όχι σε αυτήν που φεύγει.
+    (async () => {
+      const [p, seen] = await start({userAgent: IPHONE}); await login(p, 'tech'); await isNew(p); await p.waitForSelector('#iosBar'); await done(p, seen, 'iPhone');
+    })(),
+    // Απλό /max/ (εσωτερική έκδοση, ίδια πρώτη οθόνη): η μπάρα λέει ποια είναι, και από εκεί ανοίγει η νέα. Εκτός ομάδας και στη νέα δεν υπάρχει τέτοιος σύνδεσμος.
+    (async () => {
+      const [p] = await start(); await p.goto(ORIGIN + '/max/'); await login(p, 'guest'); await p.waitForSelector('#s-profile.on'); assert.equal(await p.locator('#demoBar a').count(), 0); await p.context().close();
+      const [m] = await start(); await m.goto(ORIGIN + '/max/'); await login(m, 'tech'); await m.waitForSelector('#roleTech'); assert.match(await m.innerText('#demoBar'), /^🔧 Εσωτερική έκδοση \(max\): μόνο για την ομάδα\s*Άνοιξε τη νέα έκδοση$/);
+      assert.equal(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); if(shots && w === 360) await m.screenshot({path: path.join(shots, 'plain-bar.png')});
+      await m.click('#demoBar a'); await isNew(m); assert.deepEqual([m.url(), await m.innerText('#demoBar')], [PLAY, 'Προεπισκόπηση']); assert.deepEqual(m.errors, []); await m.context().close();
+    })()
+  ]);
+  console.log('opening', w, 'OK');
+}
+
+const parts = {journey, accounts, edges, photos, daily, back, push, signout, own, offers, outside, google, opening}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); await (await pushing)?.close(); server.close(); }

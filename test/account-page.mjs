@@ -1,4 +1,4 @@
-// Η εφαρμογή για τα tests του λογαριασμού που αφορούν τον server (signout.test.js, delete-lost.test.js).
+// Η εφαρμογή για τα tests του λογαριασμού που αφορούν τον server (signout.test.js, delete-lost.test.js, which-version.test.js).
 // Αληθινά: η βιβλιοθήκη (vendor/), το account.js και το account-ui.js. Ψεύτικα: ο server και η σελίδα (μόνο ό,τι αγγίζει το account-ui.js).
 import { test as run } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,13 +21,14 @@ export const json = (status, body) => new Response(status === 204 ? null : JSON.
 export const OK = () => json(204);
 /** Τι ρωτήθηκε (asked), και τι απαντά: κάθε test αλλάζει ό,τι χρειάζεται. */
 export const server = {};
-async function fetchFake(url){
+async function fetchFake(url, {method = 'GET', body} = {}){
   const u = new URL(url), what = u.pathname.replace(/^\/\w+\/v1\//, '') + u.search;
   server.asked.push(what);
   if(what.startsWith('logout')) return server.logout(u.searchParams.get('scope'));
   if(what === 'token?grant_type=refresh_token') return server.refresh();
   if(what === 'user') return server.user();
   if(what === 'delete-account') return server.erase();
+  if(what.startsWith('profiles')) return server.profiles(method, body && JSON.parse(body));
   return what.startsWith('token') ? server.password() : json(200, []);
 }
 
@@ -56,18 +57,20 @@ export const says = re => [...els.values()].some(e => !e.hidden && re.test(e.tex
 
 /**
  * Ανοίγει (ή ξαναφορτώνει) η εφαρμογή στην ίδια συσκευή. left: τι άκουσαν οι ειδοποιήσεις (leaving). reloads: πόσες φορές ζήτησε ξαναφόρτωμα.
+ * shown: οι οθόνες που άνοιξαν, με τη σειρά. onLogin: τι απαντά η εφαρμογή μόλις συνδεθεί κάποιος.
  * net: το αληθινό net.js καταλαβαίνει μόνο του πότε χάθηκε το σήμα.
  */
-export async function open({net = false, busy, ...opts} = {}){
+export async function open({net = false, busy, onLogin, ...opts} = {}){
   page?.close(); _reset();
   els = new Map(); on = '';
-  const mine = page = pageOf(localStorage), left = [], app = {left, reloads: 0};
+  const mine = page = pageOf(localStorage), left = [], app = {left, reloads: 0, shown: []};
   // Οι ρυθμίσεις είναι της εφαρμογής (loadClient). Στο Node η βιβλιοθήκη θέλει να της πούμε πού είναι η μνήμη.
   const win = {localStorage: mine, sessionStorage, navigator: {}, location: new URL('https://ergolav.app/app/'), history: {replaceState(){}}, fetch: fetchFake,
     supabase: {createClient: (url, key, o) => LIB.createClient(url, key, {...o, auth: {...o.auth, storage: mine}})}};
   if(net) watchNet({win});
   app.account = createAccount({config: CFG, win, timeoutMs: 3000, getClient: c => loadClient(c, win), ...opts});
-  app.ui = mountAccount({show: id => { on = id; }, cta(){}, here: () => { const was = on; return () => { on = was; }; }, home: () => { on = 's-start'; }, busy,
+  const show = id => { on = id; app.shown.push(id); };
+  app.ui = mountAccount({show, cta(){}, here: () => { const was = on; return () => show(was); }, home: () => show('s-start'), needProfile: () => show('s-profile'), busy, onLogin,
     leaving: async (how, uid) => { left.push(how === 'gone' ? `gone ${uid}` : how); }, reload: () => { app.reloads++; }, account: app.account});
   await settle();
   return app;
@@ -80,5 +83,5 @@ export function reset(){
   page?.close();
   globalThis.localStorage = memory(); globalThis.sessionStorage = memory();
   localStorage.setItem(KEY, JSON.stringify(session())); localStorage.setItem('ergolav.profile', '{"name":"Δοκιμή"}');
-  Object.assign(server, {asked: [], logout: OK, refresh: () => json(200, session()), user: () => json(200, user), password: () => json(200, session()), erase: () => json(200, {deleted: true})});
+  Object.assign(server, {asked: [], logout: OK, refresh: () => json(200, session()), user: () => json(200, user), password: () => json(200, session()), erase: () => json(200, {deleted: true}), profiles: () => json(200, [])});
 }

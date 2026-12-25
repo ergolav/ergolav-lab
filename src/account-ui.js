@@ -43,12 +43,14 @@ export const NOTICES = {
   maybe: MSG.delMaybe,
   all: 'Αποσυνδέθηκες από όλες τις συσκευές. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
   onlyHere: MSG.onlyHere,
+  other: 'Αποσυνδέθηκες. Μπες με τον άλλον λογαριασμό σου.',
 };
 export function keepNotice(key, win = globalThis){ try { if(Object.hasOwn(NOTICES, key)) win.sessionStorage.setItem(NOTICE, key); } catch {} }
 export function takeNotice(win = globalThis){
   try { const k = win.sessionStorage.getItem(NOTICE); win.sessionStorage.removeItem(NOTICE); return Object.hasOwn(NOTICES, k) ? NOTICES[k] : ''; }
   catch { return ''; }
 }
+const ENTER_LATE_MS = 8000;      // «Ανοίγει το ergolav…»: μετά από τόσο βγαίνει και κουμπί (enter)
 export const FIRST_TIME = 'Την πρώτη φορά σε αυτή τη συσκευή η σύνδεση θέλει σήμα. Μετά το ergolav δουλεύει και χωρίς σήμα.';
 const NET_LOGIN = ['lgGoogle', 'lgSubmit', 'lgResend', 'inConfirm'];
 const NET_ACCOUNT = ['acctPwOpen', 'acctPwSave', 'acctEmOpen', 'acctEmSend', 'acctEmVerify', 'acctSignOutAll', 'acctDelete', 'acctDelYes', 'acctDelGoogle'];
@@ -59,6 +61,7 @@ const NET_ACCOUNT = ['acctPwOpen', 'acctPwSave', 'acctEmOpen', 'acctEmSend', 'ac
  * home(): η αρχική οθόνη. onProfileChange(): ήρθαν στη συσκευή στοιχεία από τον λογαριασμό.
  * needProfile(): η υποχρεωτική φόρμα «Τα στοιχεία σου» (λογαριασμός ποτέ χωρίς όνομα επιχείρησης).
  * onLockChange(locked): η εφαρμογή κλειδώνει/ξεκλειδώνει τις οθόνες της. reload(): ξαναφορτώνει τη σελίδα.
+ * onLogin(): μόλις συνδέθηκε. true αν ο λογαριασμός έχει άλλες οθόνες από αυτές της σελίδας: τότε, αντί για την αρχική, ξαναφορτώνει (reload).
  * leaving(how, uid): ό,τι πρέπει να σταματήσει μαζί με τον λογαριασμό (ειδοποιήσεις, src/push.js). Πριν από την αποσύνδεση ('out',
  * 'all'), μετά τη διαγραφή ('gone'), και 'stay' αν η αποσύνδεση απέτυχε. Το περιμένουμε, άρα ποτέ σφάλμα και ποτέ πολλή ώρα.
  */
@@ -69,7 +72,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
 
   let returnTo = null, mode = 'in', email = '', locked = false, resume = null, lockedUser = null;
   let lastUserId = account.user()?.id || null;
-  let pending = false, cooldownUntil = 0, throttleUntil = 0, recovered = false, reauthDone = false;
+  let pending = false, cooldownUntil = 0, throttleUntil = 0, recovered = false, reauthDone = false, entering = false;
   const now = () => Date.now();
   const current = () => document.querySelector('.screen.on')?.id;
   const leave = () => { const r = returnTo || home; returnTo = null; r(); };
@@ -187,7 +190,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
   const needsCaptcha = m => ['in', 'up', 'forgot'].includes(m);
   function syncSubmit(){
     const s = $('lgSubmit');
-    if(pending) return;
+    if(pending || entering) return;
     s.disabled = !valid[mode]() || (needsCaptcha(mode) && !lgCaptcha.ready()) || throttleUntil > now();
     const left = Math.ceil((cooldownUntil - now()) / 1000);
     $('lgResend').disabled = left > 0 || !lgCaptcha.ready();
@@ -275,7 +278,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     if(pending) return;
     msg('lgError', ''); takeNotice();            // γυρίζοντας από το Google, όχι ξανά «αποσυνδέθηκες»
     const done = working($('lgGoogle'), 'Άνοιγμα Google…');
-    const r = await account.signInGoogle();     // επιτυχία = η σελίδα πάει στο Google και επιστρέφει μετά
+    const r = await account.signInGoogle({choose: notice === NOTICES.other});     // επιτυχία = η σελίδα πάει στο Google και επιστρέφει μετά
     if(r.error){ done(); msg('lgError', r.error); }
   };
 
@@ -385,13 +388,31 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     const back = resume && (!lockedUser || lockedUser === u?.id) ? resume : null;
     resume = null; lockedUser = null;
     setLocked(false);
-    try { onLogin(); } catch {}
+    try { if(await onLogin()) enter(status); } catch { /* μένει σε αυτή τη σελίδα */ }
     const r = await account.syncProfile();
     if(r.action === 'downloaded') onProfileChange();
     if(r.action === 'conflict') return openChoice(r.local, r.remote, back);
     finish(back, status);
   }
+  /**
+   * Η σελίδα θα ξαναφορτώσει με τις οθόνες αυτού του λογαριασμού, μόλις ταιριάξουν τα στοιχεία του (finish). Ως τότε μένει εδώ με ένα μήνυμα:
+   * η αρχική αυτής της σελίδας είναι άλλης έκδοσης, και ό,τι έγραφε εκεί θα χανόταν.
+   */
+  function enter(status){
+    entering = true;
+    $('s-login').classList.add('entering');       // μόνο το μήνυμα (index.html)
+    $('lgTitle').textContent = 'Μπήκες';
+    msg('lgStatus', [status, 'Ανοίγει το ergolav…'].filter(Boolean).join(' '));
+    show('s-login', 'Σύνδεση');
+    cta(null);
+    // Κακό σήμα, ή ο browser σταμάτησε το ξαναφόρτωμα (πατήθηκε το ✕): δεν μένει κολλημένος.
+    setTimeout(() => {
+      $('s-login').classList.add('late');
+      Object.assign($('lgSubmit'), {textContent: 'Άνοιξέ το', disabled: false, onclick: () => reload()});
+    }, ENTER_LATE_MS);
+  }
   function finish(back, status = ''){
+    if(entering) return reload();
     if(!loadProfile()) return needProfile();     // πρώτη φορά: «Τα στοιχεία σου» πριν από την αρχική
     (back || home)();
     if(status) $('micNote').textContent = status;
@@ -504,12 +525,13 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
   // δεδομένα (αν υπάρχει σήμα) και μετά η ερώτηση. Το «σβήσε από τη συσκευή» είναι τσεκαρισμένο (κοινή συσκευή) ΜΟΝΟ αν ο
   // γύρος ολοκληρώθηκε και δεν περιμένει τίποτα: ό,τι δεν είναι σίγουρα στον λογαριασμό ΔΕΝ σβήνεται ποτέ.
   let flushed = false;
-  async function signOutHere(wipe = false){
-    const done = working($('acctSignOut'), 'Αποσύνδεση…');
+  async function signOutHere(wipe = false, other = null){
+    const done = working(other || $('acctSignOut'), 'Αποσύνδεση…');
     const uid = account.user()?.id ?? null;     // πριν την αποσύνδεση: σβήνονται ΜΟΝΟ τα δικά του (κοινή συσκευή)
     await leaving('out');
     await account.signOut();       // μόνο αυτή η συσκευή
     done();
+    if(other){ keepNotice('other'); return signedOut(NOTICES.other); }
     if(wipe) quotes?.wipe(uid);
     signedOut(wipe ? 'Αποσυνδέθηκες. Τα δεδομένα του λογαριασμού σβήστηκαν από αυτή τη συσκευή· είναι στον λογαριασμό σου.'
       : 'Αποσυνδέθηκες. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
@@ -679,12 +701,13 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     locked: () => locked,
     /** Η σελίδα άνοιξε με κάτι που πρέπει να διαβάσει στην οθόνη σύνδεσης (NOTICES): η εφαρμογή δεν την αλλάζει. */
     notice,
-    /** Το «‹ Πίσω» φαίνεται; Κλειδωμένη εφαρμογή: μόνο μέσα στα βήματα της σύνδεσης (π.χ. ξέχασα → σύνδεση). */
-    canBack: id => !(locked && id === 's-login' && ['in', 'up'].includes(mode)),
+    /** Το «‹ Πίσω» φαίνεται; Κλειδωμένη εφαρμογή: μόνο μέσα στα βήματα της σύνδεσης (π.χ. ξέχασα → σύνδεση). Όχι όπου πρέπει να διαλέξει. */
+    canBack: id => id !== 's-pchoice' && !(id === 's-login' && (entering || (locked && ['in', 'up'].includes(mode)))),
     /** «‹ Πίσω» της εφαρμογής σε μία από τις οθόνες λογαριασμού. */
     back(){
       const cur = current();
       if(cur === 's-login'){
+        if(entering) return true;
         if(mode === 'confirm') setMode('up');
         else if(mode === 'forgot') setMode('in');
         else if(mode === 'reset') setMode(recovered ? 'in' : 'forgot');
@@ -695,6 +718,8 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
       if(SCREENS.includes(cur)){ leave(); return true; }
       return false;
     },
+    /** «Μπες με άλλον λογαριασμό» (src/play-outside.js): αποσύνδεση εδώ, χωρίς να σβηστεί τίποτα, και μετά η οθόνη σύνδεσης. btn: το κουμπί. */
+    change: btn => pending ? undefined : signOutHere(false, btn),
     profileSaved: () => account.profileSaved(),
     // Κάθε κλήση στη βάση: πρώτα ο έλεγχος «σε ποιον ανήκει η συσκευή» (onDb), ώστε τίποτα να μην ανέβει σε λάθος λογαριασμό.
     db: async () => { const d = await account.db(); if(d) try { onDb(d.userId); } catch {} return d; },

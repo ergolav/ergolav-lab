@@ -43,6 +43,12 @@ export function introFor(locked, search, cfg = CONFIG){
   return cfg.INTERNAL_BUILD === true && locked === true && new URLSearchParams(search).get('preview') === 'play';
 }
 
+// Συνδέθηκε στο /max/?preview=play λογαριασμός που δεν είναι της ομάδας. Βλέπει οθόνη που το λέει (src/play-outside.js), όχι την παλιά
+// έκδοση στην ίδια διεύθυνση: έμοιαζε σαν η νέα να ανοίγει «κάποιες φορές».
+export function outsideFor(team, signedIn, search, cfg = CONFIG){
+  return cfg.INTERNAL_BUILD === true && team !== true && signedIn === true && new URLSearchParams(search).get('preview') === 'play';
+}
+
 // Οι δημόσιοι διακόπτες παραμένουν κλειστοί. Το pilot εξαιρείται και από μελλοντικό rollout.
 export function visionFor(team, search, cfg = CONFIG){
   const flags = flagsFor(cfg.INTERNAL_BUILD === true && team === true,cfg);

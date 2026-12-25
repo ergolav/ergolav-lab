@@ -91,6 +91,8 @@ header.auth .brand b,header.auth .brand span{display:block;white-space:nowrap;ov
 .or{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:13px;margin:22px 0 0}
 .or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
 #s-login .primary,#s-account .primary{margin-top:16px}
+#s-login.entering>:not(.lg-logo,#lgTitle,#lgStatus){display:none}
+#s-login.entering.late>#lgSubmit{display:block}
 .otp{letter-spacing:.4em;font-size:26px!important}
 .acct-ok{color:var(--ok);font-weight:600;margin-top:14px}
 .legal{margin-top:22px}
@@ -257,6 +259,7 @@ h1{font-size:30px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:
 .linkbtn{font-size:14px;color:var(--pen);text-decoration:underline;min-height:44px;padding:0 8px}
 .topbar{margin:8px 16px 0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 8px;padding:6px 12px;border-radius:10px;background:var(--pen-soft);color:var(--ink);font-size:14px;line-height:1.4;text-align:center}
 .topbar .linkbtn{min-height:36px}
+.topbar a.linkbtn{display:flex;align-items:center}
 .topbar.ok{background:var(--ok);color:var(--paper)}
 .topbar.demo{background:var(--warn-soft);color:var(--ink);font-weight:600}
 .topbar.warn{background:var(--warn-soft);color:var(--ink)}
@@ -974,7 +977,10 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play .play-steps b{display:block;font-size:17px}
 .play .play-steps span{color:var(--dim);font-size:15px;line-height:1.45}
 .play .play-free{margin-top:14px;text-align:center;color:var(--dim);font-size:14px;line-height:1.45}
-.play main:has(> :is(#s-welcome,#s-wait,#s-profile,#s-login).on) ~ .disclaimer{display:none}
+.play main:has(> :is(#s-welcome,#s-wait,#s-profile,#s-login,#s-outside).on) ~ .disclaimer{display:none}
+.play #s-outside b{color:var(--ink);overflow-wrap:anywhere}
+.play #s-outside .primary{margin-top:24px}
+.play #s-outside a{display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}
 .play .mic-wrap{display:flex;margin:26px 0 14px;gap:14px}
 .play #mic{width:124px;height:124px;box-shadow:0 0 0 10px var(--pen-soft)}
 .play #mic svg{width:44px;height:44px}

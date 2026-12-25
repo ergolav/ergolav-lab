@@ -19,6 +19,8 @@ if(shots) fs.mkdirSync(shots, {recursive: true});
 async function open(dir, query, user, width, height, colorScheme, seed = {}){
   const p = await browser.newPage({viewport: {width, height}, hasTouch: true, serviceWorkers: 'block', colorScheme, deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR'});
   p.setDefaultTimeout(5000);
+  // Λίγο μετά από κάθε αλλαγή οθόνης κινείται και το ιστορικό (src/phone-back.js), και αυτό ακυρώνει ένα goto που μόλις ξεκίνησε.
+  const goto = p.goto.bind(p); p.goto = url => goto(url).catch(e => { if(!/ERR_ABORTED/.test(e.message)) throw e; return goto(url); });
   p.errors = [];
   p.modules = [];
   p.on('pageerror', e => p.errors.push(e.message));
@@ -282,13 +284,14 @@ try {
     await p.close();
   }
   console.log('signed out OK');
-  // Αλλού δεν φορτώνεται και δεν αλλάζει τίποτα.
+  // Αλλού δεν φορτώνεται και δεν αλλάζει τίποτα. Λογαριασμός εκτός ομάδας στην ίδια διεύθυνση: μόνο η οθόνη που του το λέει.
   for(const [dir, query, user] of [['app', '?preview=play', team], ['max', '?preview=play', 'other@example.test'], ['max', '', team], ['max', '?pilot=1', team], ['app', '?preview=play', null], ['max', '', null]]){
-    const p = await open(dir, query, user, 360, 780, 'light');
+    const p = await open(dir, query, user, 360, 780, 'light'), outside = user === 'other@example.test';
     await p.waitForSelector('.screen.on');
     await p.waitForTimeout(300);
-    assert.equal(p.modules.some(m => m.includes('play-preview')), false, dir + query);
-    assert.equal(await p.locator('html.play,#s-welcome,#s-wait,#playTech').count(), 0, dir + query);
+    assert.deepEqual(p.modules.filter(m => m.includes('/play-')), outside ? ['/max/src/play-outside.js'] : [], dir + query);
+    assert.equal(await p.locator('#s-welcome,#s-wait,#playTech').count(), 0, dir + query);
+    assert.deepEqual([await p.locator('html.play').count(), await p.locator('#s-outside.on').count()], outside ? [1, 1] : [0, 0], dir + query);
     assert.deepEqual(p.errors, []);
     await p.close();
   }

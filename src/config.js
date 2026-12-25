@@ -115,6 +115,10 @@ export const REQUEST_PHOTOS_ENABLED = false;
 // Η 20261225000000_job_push, το κλειδί (tools/push/make-key.mjs) και η Edge Function «job-push» μπήκαν στο prod 25/12, γι' αυτό είναι
 // ανοιχτό για την ομάδα στο MAX_FLAGS. Κλειστό: κανένας διακόπτης στην οθόνη, καμία ερώτηση, καμία κλήση.
 export const REQUEST_PUSH_ENABLED = false;
+// Προσωπικές ειδοποιήσεις (docs/push.md): στον πελάτη για κάθε απάντηση και για την προσφορά, στον τεχνικό όταν τον διαλέξει πελάτης.
+// Μόνο μαζί με το REQUEST_PUSH_ENABLED. Θέλει την 20261226000000_job_notes και τη νέα «job-push» στο prod· μετά μπαίνει στο MAX_FLAGS.
+// Κλειστό: καμία ερώτηση στον πελάτη, κανένας νέος διακόπτης, και οι ειδοποιήσεις για νέα αιτήματα όπως ήταν.
+export const REQUEST_UPDATES_ENABLED = false;
 export const MAX_FLAGS = {CONTACT_ENABLED: true, WORKBENCH_ENABLED: true, ROLES_ENABLED: true, NETWORK_ENABLED: true, CLUB_ENABLED: true, DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true, REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: true, REQUEST_PUSH_ENABLED: true};
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.

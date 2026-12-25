@@ -10,10 +10,10 @@ const store = () => { const m = new Map(); return {getItem: k => m.has(k) ? m.ge
 const bytes = k => Uint8Array.from(Buffer.from(k, 'base64url')).buffer;
 
 /** Μία συσκευή: ο browser, η μνήμη της και ο service worker μένουν, η σελίδα ξαναφορτώνει με load(). */
-function device(t, {trades = ['Ηλεκτρολόγος']} = {}){
+function device(t, {trades = ['Ηλεκτρολόγος'], updates = false} = {}){
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: 1e12});
   const d = {
-    uid: ANNA, online: true, key: KEY1, keyStatus: 200, sendStatus: [], answer: 'granted', permission: 'default', worker: true, trades, calls: [], shown: [], sub: null, made: 0,
+    updates, uid: ANNA, online: true, key: KEY1, keyStatus: 200, sendStatus: [], answer: 'granted', permission: 'default', worker: true, trades, calls: [], shown: [], sub: null, made: 0,
     rpcError: null, hang: '', local: store(), session: store(), href: PAGE, paints: 0, dbs: 0
   };
   const log = (...x) => d.calls.push(x.length === 1 ? x[0] : x);
@@ -55,17 +55,18 @@ function device(t, {trades = ['Ηλεκτρολόγος']} = {}){
       setTimeout: (f, ms) => setTimeout(f, ms),
       async fetch(url, o){
         const body = JSON.parse(o.body);
-        log(body.request ? 'send' : 'key', ...(body.request ? [body.request, o.keepalive] : []));
+        const [kind, id] = Object.entries(body)[0] || [];
+        log(kind ? 'send' : 'key', ...(kind ? [id, o.keepalive, ...(kind === 'request' ? [] : [kind])] : []));
         if(!d.online) throw new TypeError('Failed to fetch');
         assert.equal(url, 'https://db.test/functions/v1/job-push');
         assert.deepEqual([o.method, o.headers.Authorization, o.headers.apikey], ['POST', 'Bearer jwt-' + d.uid, 'public']);
-        const status = body.request ? d.sendStatus.shift() ?? 200 : d.keyStatus;
-        return {status, json: async () => status === 200 ? body.request ? {ok: true} : {key: d.key} : {error: 'x'}};
+        const status = kind ? d.sendStatus.shift() ?? 200 : d.keyStatus;
+        return {status, json: async () => status === 200 ? kind ? {ok: true} : {key: d.key} : {error: 'x'}};
       }
     };
     if(!d.noPush) win.PushManager = class {};
     if(!d.noPush) win.Notification = {get permission(){ return d.permission; }, requestPermission(){ log('ask'); d.permission = d.answer; return Promise.resolve(d.answer); }};
-    d.push = createPush({win, user: () => d.uid, db: async () => { d.dbs++; return d.online && d.uid ? {client, userId: d.dbUid || d.uid} : null; }, url: 'https://db.test', anonKey: 'public'});
+    d.push = createPush({win, user: () => d.uid, db: async () => { d.dbs++; return d.online && d.uid ? {client, userId: d.dbUid || d.uid} : null; }, url: 'https://db.test', anonKey: 'public', updates: d.updates});
     d.push.start({trades: () => d.trades, changed: () => { d.paints++; }});
     return d.push;
   };
@@ -395,4 +396,143 @@ test('είδε τις δουλειές: φεύγουν οι δικές μας ε
   d.shown.push({tag: 'job-1'}, {tag: 'other'});
   await d.push.clear();
   assert.deepEqual(d.shown.filter(n => !n.gone).map(n => n.tag), ['other']);
+});
+
+// ── Προσωπικές ειδοποιήσεις (REQUEST_UPDATES_ENABLED): απάντηση, επιλογή, προσφορά ──
+const both = d => [d.push.state(), d.push.state('mine')], asks = d => d.since().filter(c => Array.isArray(c) && c[0].startsWith('job_'));
+const reg = (trades, mine, n = 1) => ['job_note_on', {p_endpoint: 'https://fcm.googleapis.com/fcm/send/' + n, p_p256dh: 'p' + n, p_auth: 'a' + n, p_trades: trades, p_mine: mine}];
+/** Πελάτης, χωρίς ειδικότητα, που είπε «ναι» στο αίτημά του. */
+const client = async t => { const d = device(t, {trades: [], updates: true}), ok = d.push.turnOn('mine', {body: 'Δείγμα', client: true}); await d.wait(); assert.equal(await ok, true); return d; };
+
+test('κλειστός διακόπτης: καμία προσωπική ειδοποίηση, και η συσκευή γράφεται όπως πριν', async t => {
+  const d = await on(device(t));
+  assert.deepEqual([d.push.updates, d.push.state('mine'), d.push.mayAsk('mine'), d.push.closing(), d.push.closing('mine')], [false, 'off', false, '', '']);
+  assert.deepEqual(names(asks(d)), ['job_push_on']);
+  for(const [kind, part] of [['reply'], ['pick'], ['quote', 1]]) d.push.announce(ID, kind, part);
+  await d.wait(200e3); assert.deepEqual(d.since(), []);
+  d.push.turnOff(); await d.wait(); assert.deepEqual([d.pref().on, 'mine' in d.pref(), d.sub], [false, false, null]);
+});
+
+test('πελάτης: γράφεται χωρίς καμία ειδικότητα, και το δείγμα ανοίγει το αίτημά του', async t => {
+  const d = await client(t);
+  assert.deepEqual(d.since(), ['ask', 'key', 'subscribe', reg([], true)]);
+  assert.deepEqual([both(d), d.push.why()], [['off', 'on'], '']);
+  assert.deepEqual(d.shown.map(n => [n.body, n.tag, n.data]), [['Δείγμα', 'mine-hello', {id: '', url: './?preview=play&mine=', mine: true}]]);
+  // Κάθε άνοιγμα το λέει ξανά στη βάση, μία φορά.
+  d.load(); for(let i = 0; i < 3; i++){ d.push.check(); await d.wait(); } assert.deepEqual([asks(d), both(d)], [[reg([], true)], ['off', 'on']]);
+  d.push.turnOff('mine'); await d.wait();
+  assert.deepEqual([d.since(), d.sub, both(d)], [['unsubscribe', ['job_push_off', {p_endpoint: 'https://fcm.googleapis.com/fcm/send/1'}]], null, ['off', 'off']]);
+  assert.equal(d.push.mayAsk('mine'), false, 'τις έκλεισε ο ίδιος: δεν ξαναρωτά');
+});
+
+test('τεχνικός που είχε ήδη πει «ναι»: στο επόμενο άνοιγμα παίρνει και το «σε διάλεξε», χωρίς ερώτηση και χωρίς κενό', async t => {
+  const d = await on(device(t));
+  d.updates = true; d.since(); d.load();
+  assert.deepEqual([both(d), d.push.mayAsk(), d.push.mayAsk('mine')], [['on', 'late'], false, false]);
+  d.push.check(); await d.wait();
+  assert.deepEqual([d.since(), both(d), d.made], [[reg(['Ηλεκτρολόγος'], true)], ['on', 'on'], 1]);
+  // Και αν ο διακόπτης της εφαρμογής ξανακλείσει, μένει ό,τι είχε.
+  d.updates = false; d.load(); d.push.check(); await d.wait(); assert.deepEqual([names(d.since()), d.push.state()], [['job_push_on'], 'on']);
+});
+
+test('κλείνει το ένα, μένει το άλλο, με την ίδια συνδρομή· και τα δύο κλειστά: σταματά η συσκευή', async t => {
+  const d = device(t, {updates: true}), ok = d.push.turnOn('both'); await d.wait(); assert.equal(await ok, true);
+  assert.deepEqual([asks(d), both(d)], [[reg(['Ηλεκτρολόγος'], true)], ['on', 'on']]);
+  d.push.turnOff(); assert.deepEqual([both(d), d.push.closing(), d.push.closing('mine')], [['off', 'on'], 'now', '']); await d.wait();
+  assert.deepEqual([d.since(), both(d), d.push.closing()], [[reg([], true)], ['off', 'on'], '']);
+  d.push.turnOn(); await d.wait(); assert.deepEqual([asks(d), both(d)], [[reg(['Ηλεκτρολόγος'], true)], ['on', 'on']]);
+  d.push.turnOff('mine'); await d.wait(); assert.deepEqual([asks(d), both(d)], [[reg(['Ηλεκτρολόγος'], false)], ['on', 'off']]);
+  // Ανοίγει ξανά τις δουλειές από τον διακόπτη τους: οι προσωπικές, που τις έκλεισε ο ίδιος, μένουν κλειστές.
+  d.push.turnOff(); await d.wait(); assert.deepEqual([names(d.since()), d.sub, both(d)], [['unsubscribe', 'job_push_off'], null, ['off', 'off']]);
+  d.push.turnOn(); await d.wait(); assert.deepEqual([asks(d), both(d)], [[reg(['Ηλεκτρολόγος'], false, 2)], ['on', 'off']]);
+  // Η ερώτηση όμως λέει και για τα δύο, άρα το «ναι» εκεί τα ανοίγει και τα δύο.
+  d.push.turnOn('both'); await d.wait(); assert.deepEqual(both(d), ['on', 'on']);
+});
+
+test('κλείνει το ένα χωρίς σήμα: λέει ότι δεν έκλεισε ακόμα, και κλείνει μόνο του μόλις μπορέσει', async t => {
+  const d = device(t, {updates: true}); d.push.turnOn('both'); await d.wait();
+  d.online = false; d.since(); d.push.turnOff(); await d.wait();
+  assert.deepEqual([both(d), d.push.closing(), d.push.why(), !!d.sub], [['off', 'on'], 'late', 'offline', true], 'οι προσωπικές δεν σταματούν');
+  d.load(); assert.deepEqual([both(d), d.push.closing()], [['off', 'on'], 'late'], 'το ξέρει και μετά από ξαναφόρτωμα');
+  d.online = true; d.push.check(true); await d.wait();
+  assert.deepEqual([asks(d), d.push.closing()], [[reg([], true)], '']);
+});
+
+test('κόπηκε το δίκτυο στη μέση: λέει «χωρίς σύνδεση», όπως κι αν το λέει ο κάθε browser', async t => {
+  for(const said of ['TypeError: Failed to fetch', 'NetworkError when attempting to fetch resource.', 'Load failed']){
+    t.mock.timers.reset();
+    const d = device(t, {updates: true}); d.rpcError = said; d.push.turnOn('mine'); await d.wait();
+    assert.deepEqual([d.push.state('mine'), d.push.why()], ['late', 'offline'], said);
+  }
+});
+
+test('πατά γρήγορα πολλές φορές: ισχύει το τελευταίο, και η βάση συμφωνεί με την οθόνη', async t => {
+  for(const [presses, want] of [[['off', 'on'], [true, true]], [['off mine', 'on mine', 'off mine'], [true, false]], [['off', 'off mine', 'on mine'], [false, true]], [['off', 'off mine'], [false, false]]]){
+    t.mock.timers.reset();
+    const d = device(t, {updates: true}); d.push.turnOn('both'); await d.wait(); d.since();
+    d.hang = 'job_note_on';
+    for(const p of presses){ const [what, kind = 'jobs'] = p.split(' '); what === 'on' ? d.push.turnOn(kind) : d.push.turnOff(kind); await d.wait(); }
+    d.hang = ''; for(let i = 0; i < 4; i++){ d.release?.(); await d.wait(250); }
+    const last = asks(d).at(-1), name = presses.join(', ');
+    assert.deepEqual(both(d), want.map(w => w ? 'on' : 'off'), name);
+    if(want.includes(true)) assert.deepEqual([last[0], last[1].p_trades.length > 0, last[1].p_mine], ['job_note_on', ...want], name); else assert.equal(d.sub, null, name);
+    assert.deepEqual([d.push.closing(), d.push.closing('mine')], ['', ''], name);
+  }
+});
+
+test('άγνωστη ειδικότητα: οι προσωπικές μένουν ανοιχτές, και δεν ξαναρωτά τη βάση σε κάθε οθόνη', async t => {
+  const d = device(t, {updates: true}); d.push.turnOn('both'); await d.wait(); d.since();
+  d.trades = []; for(let i = 0; i < 40; i++){ d.push.check(); await d.wait(1000); }
+  assert.deepEqual([asks(d), both(d), d.push.why()], [[reg([], true)], ['late', 'on'], 'no_trade']);
+  d.trades = ['Πλακάς']; d.push.pick(['Πλακάς']); await d.wait(); assert.deepEqual([asks(d), both(d), d.push.why()], [[reg(['Πλακάς'], true)], ['on', 'on'], '']);
+});
+
+test('αποσύνδεση και επιστροφή, άλλος λογαριασμός, άρνηση του κινητού: ίδιοι κανόνες και για τον πελάτη', async t => {
+  const d = await client(t); d.since();
+  const out = d.push.leave('out'); await d.wait(); await out; assert.deepEqual([names(d.since()), d.sub], [['unsubscribe', 'job_push_off'], null]);
+  d.uid = null; d.load(); d.uid = ANNA; d.load(); assert.equal(d.push.state('mine'), 'late'); d.push.check(); await d.wait(); assert.equal(d.push.state('mine'), 'on');
+  d.uid = NIKOS; d.since(); d.load(); d.push.check(); await d.wait(); assert.deepEqual([both(d), d.since(), d.sub], [['off', 'off'], ['unsubscribe'], null], 'ποτέ με τη συνδρομή του προηγούμενου');
+  d.answer = 'denied'; assert.equal(await d.push.turnOn('mine'), false); assert.deepEqual([both(d), d.pref(NIKOS)], [['blocked', 'blocked'], undefined]);
+  d.uid = null; d.push.leave('gone', ANNA); await d.wait(); assert.equal(d.pref(ANNA), undefined);
+});
+
+test('ερώτηση στον πελάτη: δική της, μία φορά, άσχετα με το τι είπε για τις δουλειές', async t => {
+  const d = device(t, {updates: true});
+  d.push.asked(true); assert.deepEqual([d.push.mayAsk(), d.push.mayAsk('mine')], [false, true]);
+  d.push.asked(false, 'mine'); assert.equal(d.push.mayAsk('mine'), true); d.push.asked(false, 'mine'); assert.equal(d.push.mayAsk('mine'), false);
+  d.uid = NIKOS; assert.deepEqual([d.push.mayAsk(), d.push.mayAsk('mine')], [true, true]); d.push.asked(true, 'mine'); assert.deepEqual([d.push.mayAsk(), d.push.mayAsk('mine')], [true, false]);
+  d.uid = null; assert.equal(d.push.mayAsk('mine'), false);
+});
+
+test('απάντηση, επιλογή, προσφορά: μία κλήση για το καθένα, ούτε σε επόμενο άνοιγμα· ξανά μόνο αν δεν πέτυχε', async t => {
+  const d = device(t, {updates: true}), say = async () => { d.push.announce(ID, 'reply'); d.push.announce(ID, 'pick'); d.push.announce(ID, 'quote', 1); d.push.announce(ID, 'quote', 1); await d.wait(200e3); return d.since(); };
+  assert.deepEqual(await say(), [['send', ID, true, 'reply'], ['send', ID, true, 'pick'], ['send', ID, true, 'quote']]);
+  assert.deepEqual(await say(), []); d.load(); assert.deepEqual(await say(), [], 'η ίδια προσφορά μένει μέρες στη λίστα');
+  d.push.announce(ID, 'quote', 2); await d.wait(); assert.deepEqual(d.since(), [['send', ID, true, 'quote']], 'την άλλαξε');
+  const other = '00000000-0000-4000-8000-000000000002';
+  d.sendStatus = [502, 502, 502, 502]; d.push.announce(other, 'quote', 1); await d.wait(200e3); assert.equal(d.since().length, 4);
+  d.load(); d.push.announce(other, 'quote', 1); await d.wait(200e3); assert.equal(d.since().length, 1, 'στο επόμενο άνοιγμα ξαναδοκιμάζει');
+  // Τα νέα αιτήματα όπως πριν: ούτε μένουν στη συσκευή ούτε εξαρτώνται από αυτό.
+  d.push.announce(ID); await d.wait(); assert.deepEqual(d.since(), [['send', ID, true]]); assert.ok(!d.pref().said.some(k => k === ID)); assert.ok(d.pref().said.length <= 50);
+  for(let i = 0; i < 60; i++) d.push.announce('x' + i, 'reply'); await d.wait(); assert.equal(d.pref().said.length, 50, 'δεν μεγαλώνει για πάντα');
+  // Χαλασμένη μνήμη: δεν σταματά τίποτα.
+  d.local.setItem(KEY, JSON.stringify({[ANNA + '@/max/']: {said: {x: 1}}})); d.load(); d.since(); d.push.announce(ID, 'pick'); await d.wait(); assert.equal(d.since().length, 1);
+});
+
+test('πάτημα σε ειδοποίηση για δικό του αίτημα: περιμένει χωριστά από τις δουλειές', t => {
+  const d = device(t, {updates: true});
+  d.href = PAGE + '&mine=' + ID; d.load(); d.push.arrive();
+  assert.deepEqual([d.href, d.push.waits(), d.push.waits('mine')], [PAGE, false, true]);
+  assert.equal(d.push.take(), ID); assert.equal(d.push.waits('mine'), false);
+  d.push.keep(ID); assert.deepEqual([d.push.waits(), d.push.waits('mine')], [true, false]);
+  d.session.setItem(JOB, JSON.stringify({id: ID, at: Date.now()})); assert.equal(d.push.waits(), true, 'από την προηγούμενη έκδοση');
+});
+
+test('είδε το αίτημά του: φεύγουν μόνο οι ειδοποιήσεις αυτού του αιτήματος', async t => {
+  const d = await client(t), other = '00000000-0000-4000-8000-000000000002', left = () => d.shown.filter(n => !n.gone).map(n => n.tag);
+  d.shown = []; const show = (tag, id) => d.shown.push({tag, data: {id}});
+  d.reg.getNotifications = async () => d.shown.filter(n => !n.gone).map(n => ({tag: n.tag, data: n.data, close(){ n.gone = true; }}));
+  show('mine-reply-1', ID); show('mine-quote-' + ID, ID); show('mine-reply-2', other); show('job-3', '3'); d.shown.push({tag: 'mine-χωρίς'});
+  await d.push.clear('mine', ID); assert.deepEqual(left(), ['mine-reply-2', 'job-3', 'mine-χωρίς']);
+  await d.push.clear(); assert.deepEqual(left(), ['mine-reply-2', 'mine-χωρίς']);
 });

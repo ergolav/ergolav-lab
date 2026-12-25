@@ -25,8 +25,8 @@ function screen(id, html){
   return el;
 }
 
-/** Οι οθόνες πριν από οτιδήποτε άλλο: δουλεύουν και χωρίς λογαριασμό. */
-export function mountIntro({show, cta, begin, eur, live = null, login = () => {}}){
+/** Οι οθόνες πριν από οτιδήποτε άλλο: δουλεύουν και χωρίς λογαριασμό. bell, seen: ειδοποιήσεις στο αίτημα του πελάτη (src/play-find.js). */
+export function mountIntro({show, cta, begin, eur, live = null, login = () => {}, bell, seen: viewed}){
   document.documentElement.classList.add('play');
   addEventListener('pagehide', () => dropUnowned());
   addEventListener('pageshow', e => { 
@@ -71,7 +71,7 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
   const wait = screen('s-wait', '');
   // Μετά τη σύνδεση με Google γυρίζει εδώ, με το αίτημα συμπληρωμένο.
   if(live) $('lgGoogle').addEventListener('click', () => leaveForGoogle(), true);
-  const find = mountFind(wait, {eur, live, login, seeTech: () => roles.querySelector('#playTech').click()});
+  const find = mountFind(wait, {eur, live, login, bell, seen: viewed, seeTech: () => roles.querySelector('#playTech').click()});
   if(live){
     // Απάντηση ή προσφορά που περιμένει τον πελάτη φαίνεται ήδη στην επιλογή ρόλου.
     const card = roles.querySelector('#playFind'), text = card.querySelector('.role-copy span'), usual = text.textContent;
@@ -87,8 +87,8 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
     /** Αίτημα που περίμενε τη σύνδεση: ανοίγει συμπληρωμένο. */
     resume(){ if(!live?.user() || !readDraft(live.user())) return false; show('s-wait', 'Ψάχνω τεχνικό'); cta(null); return find.resume(); },
     polling: () => find.polling(),
-    /** Από τις «Δουλειές κοντά σου», το δικό του αίτημα όπως το έχει ο πελάτης. back: και πίσω εκεί. */
-    see: (id, back) => seek(back, id),
+    /** Από τις «Δουλειές κοντά σου» ή από ειδοποίηση, το δικό του αίτημα όπως το έχει ο πελάτης. back: και πίσω εκεί. Χωρίς back, όπου γύριζε ήδη. */
+    see: (id, back = from) => seek(back, id),
     /** «Πίσω» στις οθόνες της προεπισκόπησης. */
     back(id){
       if(id === 's-wait' && find.back()) return;
@@ -162,7 +162,7 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
   const links = live && quoteLinks(live);
   const alerts = live && push && mountPush({push, live, busy, trade: () => profile() ? profile().trade || '' : null});
   const again = id => { show('s-ads', 'Δουλειές'); cta(null); jobs.again(id); };      // πίσω στο ίδιο αίτημα
-  const jobs = mountJobsNear(screen('s-ads', ''), {eur, live, bell: () => alerts?.bell() || '', saved: id => quotes().some(q => q.id === id), told: id => links.told(id), tell: id => links.tell(id), trade: () => profile()?.trade || '', name: () => profile()?.name || '',
+  const jobs = mountJobsNear(screen('s-ads', ''), {eur, live, bell: side => alerts?.bell(side) || '', saved: id => quotes().some(q => q.id === id), told: id => links.told(id), tell: id => links.tell(id), trade: () => profile()?.trade || '', name: () => profile()?.name || '',
     seeClient: id => live ? see(id, () => again(id)) : document.getElementById('playFind').click(),
     written: () => links.written(quotes), openQuote: (quote, id) => openQuote(quote, () => again(id)),
     quote: (a, c) => {
@@ -195,6 +195,8 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
       openJob,
       /** Κάθε φορά που ανοίγει οθόνη. */
       at: id => alerts?.shown(id),
+      /** Ο διακόπτης των ειδοποιήσεων στο αίτημα του πελάτη. */
+      bell: () => alerts?.bell('client') || '',
       /** was: πού ήταν όταν πάτησε την ειδοποίηση. */
       adsBack(was){ if(!jobs.back(!!was)) (was || home)(); }};
   }

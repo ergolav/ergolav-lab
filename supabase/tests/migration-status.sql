@@ -48,6 +48,8 @@ select migration, coalesce(applied, false) as applied from (values
   ('20261224000000_job_photos',
     to_regclass('public.job_request_photos') is not null and to_regprocedure('public.job_photo(uuid, integer)') is not null),
   ('20261225000000_job_push',
-    to_regclass('public.job_push_devices') is not null and to_regprocedure('public.job_push_take(uuid, uuid)') is not null)
+    to_regclass('public.job_push_devices') is not null and to_regprocedure('public.job_push_take(uuid, uuid)') is not null),
+  ('20261226000000_job_notes',
+    to_regclass('public.job_notes') is not null and to_regprocedure('public.job_note_take(uuid, text, uuid)') is not null)
 ) as m(migration, applied)
 order by migration;

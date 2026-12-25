@@ -30,7 +30,9 @@ test('MAX_FLAGS: μόνο υπαρκτοί διακόπτες, ποτέ όσοι
   if(CONFIG.MAX_FLAGS.REQUESTS_ENABLED) assert.match(read('docs/migrations.md'), /^\| \d+ \| `20261223000000_job_requests` \|.*\| ✓ \| ✓ \|/m);
   if(CONFIG.MAX_FLAGS.REQUEST_PHOTOS_ENABLED) assert.match(read('docs/migrations.md'), /^\| \d+ \| `20261224000000_job_photos` \|.*\| ✓ \| ✓ \|/m);
   if(CONFIG.MAX_FLAGS.REQUEST_PUSH_ENABLED) assert.match(read('docs/migrations.md'), /^\| \d+ \| `20261225000000_job_push` \|.*\| ✓ \| ✓ \|/m);
-  assert.deepEqual([CONFIG.REQUESTS_ENABLED, CONFIG.REQUEST_PHOTOS_ENABLED, CONFIG.REQUEST_PUSH_ENABLED], [false, false, false], 'όχι ακόμα σε όλους');
+  // Χωρίς την 20 η συσκευή δεν γράφεται πουθενά (job_note_on), άρα θα έκλειναν και οι ειδοποιήσεις που ήδη δουλεύουν.
+  if(CONFIG.MAX_FLAGS.REQUEST_UPDATES_ENABLED) assert.match(read('docs/migrations.md'), /^\| \d+ \| `20261226000000_job_notes` \|.*\| ✓ \| ✓ \|/m);
+  assert.deepEqual([CONFIG.REQUESTS_ENABLED, CONFIG.REQUEST_PHOTOS_ENABLED, CONFIG.REQUEST_PUSH_ENABLED, CONFIG.REQUEST_UPDATES_ENABLED], [false, false, false, false], 'όχι ακόμα σε όλους');
   // Καρτέλα πελάτη/υπογραφή στο /max/ ΜΟΝΟ όσο ο συγχρονισμός είναι κλειστός (αλλιώς θα ζητούσαν στήλες/πίνακες στη βάση).
   if(CONFIG.MAX_FLAGS.CLIENTS_ENABLED || CONFIG.MAX_FLAGS.SIGNATURE_ENABLED || CONFIG.MAX_FLAGS.MAP_ENABLED) assert.equal(CONFIG.QUOTES_SYNC_ENABLED, false);
   // Ο χάρτης θέλει την καρτέλα πελάτη (οι τοποθεσίες ανήκουν σε πελάτη).

@@ -102,16 +102,18 @@ const getDb = async () => {
   return null;
 };
 // Ειδοποιήσεις για νέα αιτήματα (REQUEST_PUSH_ENABLED, docs/push.md). Και στο απλό /max/, ώστε η αποσύνδεση από εκεί να τις σταματά.
+// updates: και οι προσωπικές, δηλαδή απάντηση, επιλογή, προσφορά (REQUEST_UPDATES_ENABLED).
 const PUSH = LIVE && SW_ENABLED && (CONFIG.REQUEST_PUSH_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_PUSH_ENABLED === true);
 const push = PUSH ? (await import('./push.js' + new URL(import.meta.url).search)).createPush({user: () => storedSession()?.user?.id ?? null, db: getDb,
-  url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY}) : null;
-let openJob = id => push.keep(id);      // πάτημα σε ειδοποίηση πριν ετοιμαστεί η σελίδα: περιμένει, όπως και το ?job= της διεύθυνσης
+  url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, updates: CONFIG.REQUEST_UPDATES_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_UPDATES_ENABLED === true}) : null;
+// Πάτημα σε ειδοποίηση πριν ετοιμαστεί η σελίδα: περιμένει, όπως και το ?job= της διεύθυνσης. openMine: δικό του αίτημα, στην πλευρά του πελάτη.
+let openJob = id => push.keep(id), openMine = id => push.keep(id, 'mine');
 if(push){
   if(!storedSession()) void push.leave('gone');      // ποτέ ειδοποιήσεις σε συσκευή χωρίς λογαριασμό
   push.arrive();
-  navigator.serviceWorker?.addEventListener('message', e => { if(typeof e.data?.job === 'string') void openJob(e.data.job); });
+  navigator.serviceWorker?.addEventListener('message', e => { if(typeof e.data?.job === 'string') void openJob(e.data.job); else if(typeof e.data?.mine === 'string') void openMine(e.data.mine); });
 }
-const live = LIVE ? playModule?.createLive({photos: PHOTOS, current: () => storedSession()?.user?.id, getDb, announce: push && (id => push.announce(id))}) ?? null : null;
+const live = LIVE ? playModule?.createLive({photos: PHOTOS, current: () => storedSession()?.user?.id, getDb, announce: push && ((...what) => push.announce(...what))}) ?? null : null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
   PLAY ? null : import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),      // «Εργασίες και εισπράξεις»: όχι στη νέα έκδοση
@@ -192,6 +194,8 @@ function show(id, step){
   playHome?.at?.(id);
   // Πάτησε ειδοποίηση και έπρεπε πρώτα να συνδεθεί: το αίτημα ανοίγει στην πρώτη οθόνη μετά.
   if(playHome && !authLocked && PROFILE && push?.waits() && !['s-login', 's-account', 's-pchoice', 's-profile'].includes(id)) queueMicrotask(() => push.waits() && openJob(push.take()));
+  // Δικό του αίτημα: ο πελάτης δεν έχει στοιχεία επιχείρησης, άρα δεν τα περιμένουμε.
+  if(playHome && !authLocked && push?.waits('mine') && !['s-login', 's-account', 's-pchoice'].includes(id)) queueMicrotask(() => push.waits('mine') && openMine(push.take()));
 }
 // «Πίσω» πάνω αριστερά: παντού εκτός από την αρχική — και την πρώτη φόρμα στοιχείων, όταν δεν υπάρχει πού να γυρίσει.
 function syncBack(id){
@@ -1934,7 +1938,7 @@ if(PILOT){
 function openLogin(){ $('tabUp').click(); if(document.querySelector('.screen.on')?.id !== 's-login'){ show('s-login', 'Σύνδεση'); cta(null); } }
 if(PLAY || INTRO){
   for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
-  play = playModule.mountIntro({show, cta, eur, live, login: () => openLogin(), begin: () => {
+  play = playModule.mountIntro({show, cta, eur, live, bell: () => playHome?.bell?.() || '', seen: push?.updates ? id => void push.clear('mine', id) : undefined, login: () => openLogin(), begin: () => {
     if(authLocked) return openLogin();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
     PROFILE ? toStart() : openProfile(null);
   }});
@@ -2045,20 +2049,31 @@ if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotO
   document.addEventListener('visibilitychange',checkOwner);
 }
 // ─── Από ειδοποίηση κατευθείαν στο αίτημα (docs/push.md). Ό,τι έκανε εκείνη την ώρα μένει, και το πρώτο «Πίσω» τον γυρίζει εκεί ───
-if(push && playHome) openJob = async id => {
+if(push && playHome){
   const cur = () => document.querySelector('.screen.on')?.id;
-  if(authLocked || !PROFILE || ['s-login', 's-pchoice'].includes(cur())) return push.keep(id);
-  if(mic.listening) await finishListening();
-  for(let i = 0; i < 5 && over(); i++) closeOver();
-  if(!['s-ads', 's-start'].includes(cur())){
-    const here = returnHere(), writing = quoteNo == null && (cur() === 's-lines' || (cur() === 's-listen' && !!transcript.textContent.trim()));
-    jumped = {writing, back(){ jumped = null; here(); }};
-  }
-  playHome.openJob(id);
-};
+  const settle = async () => { if(mic.listening) await finishListening(); for(let i = 0; i < 5 && over(); i++) closeOver(); };
+  openJob = async id => {
+    if(authLocked || !PROFILE || ['s-login', 's-pchoice'].includes(cur())) return push.keep(id);
+    await settle();
+    if(!['s-ads', 's-start'].includes(cur())){
+      const here = returnHere(), writing = quoteNo == null && (cur() === 's-lines' || (cur() === 's-listen' && !!transcript.textContent.trim()));
+      jumped = {writing, back(){ jumped = null; here(); }};
+    }
+    playHome.openJob(id);
+  };
+  // Από την επιλογή ρόλου, ή τη φόρμα στοιχείων που ένας πελάτης δεν χρειάζεται, το «Πίσω» πάει στην επιλογή ρόλου.
+  openMine = async id => {
+    if(authLocked || ['s-login', 's-pchoice'].includes(cur())) return push.keep(id, 'mine');
+    await settle();
+    play.see(id, cur() === 's-wait' ? undefined : ['s-roles', 's-welcome'].includes(cur()) || (cur() === 's-profile' && !PROFILE) ? null : returnHere());
+  };
+}
 // Επιστροφή από Google ή σύνδεσμο email (?code, ?error): η σύνδεση συνεχίζει χωρίς να ξαναρωτήσουμε.
 if(play && !draft && !authLocked && play.resume()) { /* το αίτημα που περίμενε τη σύνδεση */ }
 else if(playHome && !draft && !authLocked && PROFILE && push?.waits()) void openJob(push.take());
+else if(playHome && !draft && !authLocked && push?.waits('mine')) void openMine(push.take());
+// Αποσυνδεμένος πελάτης από ειδοποίηση: μένει στη σύνδεση, και μετά ανοίγει το αίτημά του.
+else if(play && !draft && authLocked && push?.waits('mine')){ if(!account.notice && !/[?&](code|error)=/.test(location.search)){ $('lgStatus').textContent = 'Συνδέσου για να δεις το αίτημά σου.'; $('lgStatus').hidden = false; } }
 else if(play && !draft && (authLocked ? !account.notice && !/[?&](code|error)=/.test(location.search) : play.pending())) play.choose();
 if(draft){
   $('client').value = draft.client;

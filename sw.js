@@ -7,10 +7,10 @@
 // - Το aggelosemiris.github.io είναι κοινό για όλα τα repos: κάθε cache λέγεται «ergolav-<scope>-<VERSION>» και
 //   σβήνονται μόνο οι παλιές ΑΥΤΟΥ του scope.
 // - Νέα έκδοση: περιμένει μέχρι να πατήσει ο τεχνίτης «Ανανέωση» (μήνυμα 'skipWaiting' από το src/offline.js).
-// - Ειδοποίηση για νέο αίτημα (docs/push.md): τη δείχνει, και στο πάτημα ανοίγει αυτό το αίτημα. Τίποτα δεν αποθηκεύεται εδώ.
+// - Ειδοποιήσεις (docs/push.md): τις δείχνει, και στο πάτημα ανοίγει το αίτημα που αφορούν. Τίποτα δεν αποθηκεύεται εδώ.
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '573b2b8d683a';
+const VERSION = 'ae4653868dcc';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/badge-96.png',
@@ -180,11 +180,21 @@ self.addEventListener('fetch', event => {
   // Οτιδήποτε άλλο (π.χ. /api/ του server δοκιμών, το βίντεο): ο browser το φέρνει όπως πριν.
 });
 
-// ── Ειδοποιήσεις για νέα αιτήματα (docs/push.md) ──
-// Το μήνυμα έρχεται κρυπτογραφημένο από την Edge Function job-push: {id, trade, job, area, when}.
-// Οι δουλειές είναι μόνο στην προεπισκόπηση του /max/. Όταν ανοίξουν σε όλους, αλλάζει και εδώ η διεύθυνση.
-const JOBS = './?preview=play&job=';
-const said = v => typeof v === 'string' ? v.trim() : '';
+// ── Ειδοποιήσεις (docs/push.md) ──
+// Το μήνυμα έρχεται κρυπτογραφημένο από την Edge Function job-push. Νέο αίτημα στην ειδικότητά του: {id, trade, job, area, when}. Προσωπική:
+// και {kind, note}, όπου reply = απάντηση και quote = προσφορά στο αίτημά του (again: άλλαξε), pick = τον διάλεξε πελάτης.
+// Τα αιτήματα είναι μόνο στην προεπισκόπηση του /max/. Όταν ανοίξουν σε όλους, αλλάζει και εδώ η διεύθυνση.
+const HOME = './?preview=play', JOBS = HOME + '&job=', MINE = HOME + '&mine=';
+const said = v => typeof v === 'string' ? v.trim() : '', uuid = v => /^[0-9a-f-]{36}$/.test(v) ? v : '';
+/** [τίτλος, από κάτω, ετικέτα, πού ανοίγει]. Κάθε απάντηση είναι δική της ειδοποίηση· η αλλαγμένη προσφορά παίρνει τη θέση της προηγούμενης. */
+function wording(d){
+  const id = uuid(d?.id), trade = said(d?.trade), job = said(d?.job) || trade, area = said(d?.area), when = said(d?.when);
+  if(d?.kind === 'reply') return ['Σου απάντησε τεχνικός', [job, area], 'mine-reply-' + uuid(d.note), MINE + id];
+  if(d?.kind === 'quote') return [d.again === true ? 'Ο τεχνικός άλλαξε την προσφορά' : 'Ήρθε η προσφορά του τεχνικού', [job, area], 'mine-quote-' + id, MINE + id];
+  if(d?.kind === 'pick') return ['Σε διάλεξε πελάτης', [job, area, when], 'job-pick-' + id, JOBS + id];
+  if(d?.kind) return ['Νέα ειδοποίηση από το ergolav', [], 'job-', HOME];      // είδος που αυτή η έκδοση δεν ξέρει ακόμα
+  return [trade ? 'Νέο αίτημα: ' + trade : 'Νέο αίτημα στο ergolav', [said(d?.job), area, when], 'job-' + id, JOBS + id];
+}
 
 // Τα ανοιχτά παράθυρα που έχουν τις δουλειές, πρώτο αυτό που είδε τελευταίο. Όχι οι Όροι, το /app/ ή το απλό /max/.
 async function jobWindows(){
@@ -198,11 +208,12 @@ self.addEventListener('push', event => event.waitUntil((async () => {
   let d = null;
   // Χαλασμένο μήνυμα: γενικό κείμενο, ποτέ σιωπή. Το iPhone παίρνει πίσω την άδεια από όποιον δεν δείχνει τίποτα.
   try { d = event.data.json(); } catch { /* πιο κάτω */ }
-  const id = /^[0-9a-f-]{36}$/.test(d?.id) ? d.id : '', trade = said(d?.trade), url = JOBS + id;
+  const [title, body, tag, url] = wording(d), mine = url.startsWith(MINE);
   const open = await jobWindows().catch(() => []);
-  await self.registration.showNotification(trade ? 'Νέο αίτημα: ' + trade : 'Νέο αίτημα στο ergolav', {
-    body: [d?.job, d?.area, d?.when].map(said).filter(Boolean).join(' · ') || 'Άνοιξε το ergolav για να το δεις.',
-    lang: 'el', tag: 'job-' + id, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: {id, url},
+  await self.registration.showNotification(title, {
+    body: body.filter(Boolean).join(' · ') || 'Άνοιξε το ergolav για να το δεις.',
+    lang: 'el', tag, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: {id: uuid(d?.id), url, ...(mine && {mine})},
+    ...(d?.kind === 'quote' && {renotify: true}),      // ίδια ετικέτα με την προηγούμενη, και πάλι να χτυπήσει
     // Κλειστή εφαρμογή στο iPhone: το notificationclick δεν φτάνει πάντα (WebKit 268797), ενώ το navigate ανοίγει το αίτημα.
     // Ανοιχτή εφαρμογή: όχι navigate, γιατί ξαναφορτώνει τη σελίδα και χάνεται ό,τι γράφει εκείνη την ώρα.
     ...(!open.length && {navigate: url})
@@ -211,10 +222,10 @@ self.addEventListener('push', event => event.waitUntil((async () => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const {id = '', url = JOBS} = event.notification.data || {};
+  const {id = '', url = JOBS, mine = false} = event.notification.data || {};
   event.waitUntil((async () => {
     const [w] = await jobWindows();
-    if(w) try { await w.focus(); return w.postMessage({job: id}); } catch { /* δεν έρχεται μπροστά: ανοίγει νέο */ }
+    if(w) try { await w.focus(); return url === HOME ? undefined : w.postMessage(mine ? {mine: id} : {job: id}); } catch { /* δεν έρχεται μπροστά: ανοίγει νέο */ }
     await self.clients.openWindow(url);
   })());
 });

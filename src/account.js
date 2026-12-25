@@ -20,6 +20,12 @@ export const PENDING = 'ergolav.account.pendingUpload';   // στοιχεία π
 // Ο λογαριασμός (id) για τον οποίο η συσκευή έχει ήδη ταιριάξει τα στοιχεία επιχείρησης (μετά την πρώτη σύνδεση ή την
 // ερώτηση «Σε αυτή τη συσκευή / Στον λογαριασμό σου»). Μόνο τότε κατεβαίνουν αλλαγές άλλων συσκευών χωρίς ερώτηση.
 export const PROFILE_SYNCED = 'ergolav.account.profileSynced';
+// Ζητήθηκε διαγραφή και δεν ξέρουμε ακόμα αν έγινε: {id, at, wipe, ended}. Μπαίνει ΠΡΙΝ ζητηθεί, φεύγει με τη βέβαιη απάντηση: έτσι ο έλεγχος
+// γίνεται και αν κοπεί η σύνδεση ή κλείσει η εφαρμογή (settleDelete). ended: η function απάντησε με σφάλμα, άρα δεν σβήνει ακόμα.
+export const DELETING = 'ergolav.account.deleting';
+// run: τόσο μπορεί να σβήνει ακόμα ο server αφού κοπεί η σύνδεση, άρα ως τότε «ο λογαριασμός υπάρχει» δεν σημαίνει «δεν σβήστηκε».
+// ask, retry: πότε ξαναρωτάμε, μέχρι τότε και μετά.
+export const DELETE_MS = {run: 30000, ask: 3000, retry: 20000};
 // Παράμετροι που αφήνει η σύνδεση Google στη διεύθυνση (PKCE): σβήνονται μόλις διαβαστούν.
 const AUTH_PARAMS = ['code', 'state', 'error', 'error_code', 'error_description'];
 
@@ -58,6 +64,11 @@ export const MSG = {
   // «Αποσύνδεση από όλες τις συσκευές» που δεν την επιβεβαίωσε ο server: τι ισχύει εδώ, τι για τις άλλες, και τι κάνει.
   allFailed: 'Η αποσύνδεση δεν ολοκληρώθηκε. Αυτή η συσκευή είναι ακόμα συνδεδεμένη, και μπορεί να είναι και οι άλλες. Ξαναδοκίμασε σε λίγο.',
   onlyHere: 'Αποσυνδέθηκες μόνο από αυτή τη συσκευή. Οι άλλες μπορεί να είναι ακόμα συνδεδεμένες: συνδέσου ξανά και πάτα πάλι «Αποσύνδεση από όλες τις συσκευές».',
+  // Διαγραφή λογαριασμού χωρίς απάντηση: ούτε «έγινε» ούτε «δεν έγινε» πριν το πει ο server.
+  delUnknown: 'Δεν ήρθε απάντηση, και δεν ξέρουμε ακόμα αν διαγράφηκε ο λογαριασμός. Θα το ελέγξουμε μόλις υπάρξει σήμα και θα σου πούμε.',
+  delWipes: 'Αν διαγράφηκε, θα σβηστούν και τα δεδομένα αυτής της συσκευής, όπως ζήτησες.',
+  delFailed: 'Η διαγραφή δεν ολοκληρώθηκε. Ο λογαριασμός υπάρχει ακόμα, αλλά κάποια στοιχεία του μπορεί να σβήστηκαν. Ξαναδοκίμασε σε λίγο.',
+  delMaybe: 'Ζήτησες διαγραφή του λογαριασμού και δεν ήρθε ποτέ απάντηση. Μάλλον διαγράφηκε: αν δεν μπορείς να συνδεθείς, δεν υπάρχει πια. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
 };
 /** Μετά από 5 λάθος κωδικούς: αναμονή (30″, 60″, … έως 5′) — ποτέ κλείδωμα για πάντα. */
 export const throttleText = sec => `Πολλές λάθος προσπάθειες. Ξαναδοκίμασε σε ${sec >= 60 ? `${Math.ceil(sec / 60)}′` : `${sec}″`}.`;
@@ -212,7 +223,7 @@ export function loadClient(cfg, win = globalThis){
  * config: {AUTH_ENABLED, SUPABASE_URL, SUPABASE_ANON_KEY}. getClient(config) → client του Supabase.
  * win: window (location, history, localStorage, navigator). now(): η ώρα (για τα τεστ).
  */
-export function createAccount({config = CONFIG, getClient = c => loadClient(c), win = globalThis, now = Date.now, timeoutMs = TIMEOUT_MS} = {}){
+export function createAccount({config = CONFIG, getClient = c => loadClient(c), win = globalThis, now = Date.now, timeoutMs = TIMEOUT_MS, deleteMs = DELETE_MS} = {}){
   let client = null, sentAt = 0, expectSignOut = false, pwKnown = null;
   const listeners = new Set(), lockListeners = new Set();
   const emit = () => listeners.forEach(f => { try { f(user); } catch {} });
@@ -226,7 +237,8 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
   const setThr = v => { try { ss()?.setItem(THR, JSON.stringify(v)); } catch {} };
   const waitLeft = () => Math.max(0, Math.ceil(((thr().until || 0) - now()) / 1000));
   const fail = field => e => ({error: err(e), field});
-  const setUser = u => { user = summarize(u); emit(); return user; };
+  // Μόλις συνδέθηκε ή άλλαξε κάτι στον λογαριασμό: υπάρχει, άρα δεν εκκρεμεί διαγραφή.
+  const setUser = u => { user = summarize(u); markDelete(null); emit(); return user; };
   const knowPw = v => { pwKnown = user ? {id: user.id, v} : null; };
   const err = e => errorText(e, {sentAt, now: now(), online: isOnline(win)});
   const store = () => { try { return win.localStorage ?? null; } catch { return null; } };
@@ -274,6 +286,59 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
     const tell = async () => { const {auth} = await c(); if(!(await auth.getSession()).data?.session) await auth.signOut({scope: 'local'}); };
     await timeout(tell(), Math.min(timeoutMs, 1000)).catch(() => {});
   }
+  let unsaved = null;                              // γεμάτη μνήμη: το DELETING ζει όσο η σελίδα
+  function pendingDelete(){ try { const d = JSON.parse(store()?.getItem(DELETING) || 'null'); return d?.id ? d : unsaved; } catch { return unsaved; } }
+  function markDelete(d){
+    unsaved = null;
+    try { if(d) store().setItem(DELETING, JSON.stringify(d)); else store().removeItem(DELETING); } catch { unsaved = d; }
+  }
+  /**
+   * Υπάρχει ακόμα ο λογαριασμός; 'exists' ή 'gone' μόνο αν το είπε ο server γι' αυτόν τον χρήστη, με το δικό του token. 'out': δεν υπάρχει
+   * συνεδρία για να ρωτήσουμε. 'other': στη συσκευή συνδέθηκε άλλος. '': δεν απάντησε.
+   */
+  async function fate(id){
+    const left = () => storedSession(config, win) ? '' : 'out';
+    if(left()) return 'out';
+    try {
+      const {data: {session}} = await call(cl => cl.auth.getSession());
+      if(!session) return left();
+      if(session.user?.id !== id) return 'other';
+      const {data, error} = await call(cl => cl.auth.getUser(session.access_token));
+      if(error?.code === 'user_not_found') return 'gone';
+      // AuthSessionMissingError: ο server βρήκε τον χρήστη, και μετά είδε ότι έκλεισε η συνεδρία του.
+      if(data?.user || error?.name === 'AuthSessionMissingError') return 'exists';
+      if(error?.code !== 'bad_jwt') return '';
+      // Δεν δέχεται πια το token (π.χ. λάθος ώρα στο κινητό): αν δώσει καινούργιο, ο λογαριασμός υπάρχει· αν το αρνηθεί, η συνεδρία τελείωσε.
+      const r = await call(cl => cl.auth.refreshSession());
+      return r.data?.session ? 'exists' : r.error?.status === 400 ? 'out' : '';
+    } catch { return ''; }
+  }
+  /** Ο λογαριασμός δεν υπάρχει πια: φεύγει η συνεδρία, και αν το ζήτησε, όλα τα δεδομένα της συσκευής (ergolav.*). */
+  async function erased(wipeLocal){
+    markDelete(null);
+    await forget();
+    if(wipeLocal){
+      const s = store(), keys = [];
+      for(let i = 0; s && i < s.length; i++){ const k = s.key(i); if(k?.startsWith('ergolav.')) keys.push(k); }
+      keys.forEach(k => { try { s.removeItem(k); } catch {} });
+    }
+    emit();
+    return {error: '', wiped: wipeLocal};
+  }
+  const unknown = d => d.wipe ? `${MSG.delUnknown} ${MSG.delWipes}` : MSG.delUnknown;
+  /** Έγινε η διαγραφή d; Τι δίνει, και free: βλ. settleDelete. Χωρίς free (μόλις ζητήθηκε εδώ) δίνει πάντα απάντηση, και αν το έμαθε πρώτη άλλη καρτέλα. */
+  async function settle(d, free){
+    const over = d.ended || Math.abs(now() - d.at) >= deleteMs.run, f = await fate(d.id);
+    if(free && (pendingDelete()?.at !== d.at || !free())) return null;
+    if(f === 'gone') return erased(d.wipe);
+    if(!f || f === 'exists' && !over){ markDelete(d); return {error: unknown(d), wait: over ? deleteMs.retry : deleteMs.ask}; }
+    markDelete(null);
+    if(f === 'exists') return {error: MSG.delFailed};
+    if(f === 'other') return free ? null : {error: MSG.delMaybe};
+    await forget();
+    emit();
+    return {error: MSG.delMaybe, out: true};
+  }
   /** Η συνεδρία έληξε ή ανακλήθηκε (π.χ. «Αποσύνδεση από όλες τις συσκευές» αλλού) ΧΩΡΙΣ να το ζητήσει εδώ. */
   function expire(){ user = null; emit(); lockListeners.forEach(f => { try { f('expired'); } catch {} }); }
 
@@ -293,7 +358,7 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
         // Το getSession περιμένει να ολοκληρωθεί η ανταλλαγή του ?code= (PKCE) από τη βιβλιοθήκη.
         const {data, error: e} = await cl.auth.getSession();
         user = summarize(data?.session?.user);
-        if(fromGoogle && user) fresh = true;
+        if(fromGoogle && user){ fresh = true; markDelete(null); }
         if(denied) error = MSG.google;
         else if(fromGoogle && !user) error = !isOnline(win) ? MSG.offline : (e ? err(e) : MSG.google);
         // Χωρίς σήμα η βιβλιοθήκη δεν ανανεώνει τη συνεδρία· η αποθηκευμένη ισχύει μέχρι να βρει σήμα.
@@ -501,26 +566,39 @@ export function createAccount({config = CONFIG, getClient = c => loadClient(c), 
       return global && failed ? {error: MSG.onlyHere, out: true} : {error: ''};
     },
 
-    /** Διαγραφή λογαριασμού (Edge Function). wipeLocal: σβήνονται και τα δεδομένα της συσκευής (ergolav.*). */
+    /**
+     * Διαγραφή λογαριασμού (Edge Function). wipeLocal: σβήνονται και τα δεδομένα της συσκευής (ergolav.*), ΜΟΝΟ αν διαγράφηκε ο λογαριασμός.
+     * {error: '', wiped}: έγινε. {error, reauth}: θέλει ξανά επιβεβαίωση ταυτότητας. Χωρίς καθαρή απάντηση: ό,τι δώσει το settleDelete.
+     */
     async deleteAccount({wipeLocal = false} = {}){
+      let d;
       try {
-        const cl = await c();
-        const {error} = await call(() => cl.functions.invoke('delete-account', {method: 'POST', body: {}}));
-        if(error){
-          const st = error.context?.status;
-          if(st === 403) return {error: MSG.reauth, reauth: true};
-          return {error: st === 401 ? MSG.session : err(error)};
-        }
-      } catch(e) { return {error: err(e)}; }
-      await forget();
-      if(wipeLocal){
-        const s = store(), keys = [];
-        for(let i = 0; s && i < s.length; i++){ const k = s.key(i); if(k?.startsWith('ergolav.')) keys.push(k); }
-        keys.forEach(k => { try { s.removeItem(k); } catch {} });
-      }
-      emit();
-      return {error: ''};
+        const {data, error} = await call(cl => cl.auth.getSession());
+        if(!data?.session) return {error: error ? err(error) : MSG.session};
+        d = {id: data.session.user.id, at: now(), wipe: wipeLocal};
+      } catch(e) { return {error: err(e)}; }       // δεν ζητήθηκε τίποτα
+      markDelete(d);
+      try {
+        const {data, error} = await call(cl => cl.functions.invoke('delete-account', {method: 'POST', body: {}}));
+        if(data?.deleted) return await erased(wipeLocal);
+        const st = error?.context?.status;
+        if(st === 403){ markDelete(null); return {error: MSG.reauth, reauth: true}; }
+        if(st) markDelete(d = {...d, ended: true});
+      } catch { /* δεν ήρθε απάντηση */ }
+      return settle(d);
     },
+    /**
+     * Διαγραφή που δεν ξέρουμε αν έγινε: ρωτά τον server αν υπάρχει ακόμα ο λογαριασμός. null: δεν εκκρεμεί τίποτα. {error: '', wiped}: έγινε,
+     * και η συσκευή καθάρισε όπως είχε ζητηθεί. {error, wait}: ακόμα δεν ξέρουμε, ξανά σε wait ms. {error}: δεν έγινε. {error, out}: η
+     * συνεδρία τελείωσε πριν μάθουμε, άρα δεν σβήνεται τίποτα.
+     * free(): όσο ρωτούσαμε, δεν ζήτησε κάτι άλλο ο χρήστης; Αλλιώς η απάντηση δεν μετράει: null, και ξαναρωτάμε μετά. Το ίδιο αν στο
+     * μεταξύ το έλυσε άλλη καρτέλα, ή έγινε νέα προσπάθεια.
+     */
+    async settleDelete(free = () => true){ const d = pendingDelete(); return d && settle(d, free); },
+    /** Όσο δεν ξέρουμε αν έγινε η διαγραφή: το μήνυμα. Αλλιώς ''. */
+    deleting(){ const d = pendingDelete(); return d ? unknown(d) : ''; },
+    /** Πριν ζητήσουμε ξανά ταυτότητα για διαγραφή, ή όταν ο κωδικός δεν πέρασε: μήπως ο λογαριασμός δεν υπάρχει πια; Αλλιώς null. */
+    async alreadyDeleted({wipeLocal = false} = {}){ return user && await fate(user.id) === 'gone' ? erased(wipeLocal) : null; },
 
     /** Ο client της βάσης για τον συνδεδεμένο χρήστη (συγχρονισμός του «Άλλαξέ το»)· null χωρίς σύνδεση. */
     // Χωρίς σήμα: null (οι συγχρονισμοί στο παρασκήνιο δεν ξεκινούν καν, ούτε περιμένουν).

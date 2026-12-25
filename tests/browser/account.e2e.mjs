@@ -46,12 +46,12 @@ async function supabase(route){
   }
   if(path === '/auth/v1/token' && grant === 'password'){
     if(p.email === UNCONFIRMED) return fail(route, 400, 'email_not_confirmed', 'Email not confirmed');
-    if(p.email !== server.email || p.password !== server.password) return fail(route, 400, 'invalid_credentials', 'Invalid login credentials');
+    if(server.deleted || p.email !== server.email || p.password !== server.password) return fail(route, 400, 'invalid_credentials', 'Invalid login credentials');
     return json(route, 200, session());
   }
   if(path === '/auth/v1/token' && grant === 'refresh_token'){
     if(server.refreshOffline) return route.abort('internetdisconnected');
-    if(server.refreshFail) return fail(route, 400, 'refresh_token_not_found', 'Invalid Refresh Token: Refresh Token Not Found');
+    if(server.refreshFail || server.deleted) return fail(route, 400, 'refresh_token_not_found', 'Invalid Refresh Token: Refresh Token Not Found');
     return json(route, 200, session());
   }
   if(path === '/auth/v1/token' && grant === 'pkce'){ server.providers = [...new Set(['google', ...server.providers])]; return json(route, 200, session()); }
@@ -69,7 +69,7 @@ async function supabase(route){
     }
     return json(route, 200, user());
   }
-  if(path === '/auth/v1/user') return json(route, 200, user());
+  if(path === '/auth/v1/user') return server.deleted ? fail(route, 403, 'user_not_found', 'User from sub claim in JWT does not exist') : json(route, 200, user());
   if(path === '/auth/v1/authorize'){
     return route.fulfill({status: 302, headers: {Location: url.searchParams.get('redirect_to') + '?code=test-code-123'}});
   }
@@ -95,7 +95,14 @@ async function supabase(route){
     return f ? route.fulfill({status: 200, contentType: 'image/png', body: f, headers: H}) : json(route, 404, {error: 'not_found'});
   }
   if(path === '/rest/v1/rpc/has_password'){ server.rpcCalls = (server.rpcCalls || 0) + 1; return json(route, 200, server.hasPw ?? server.providers.includes('email')); }
-  if(path === '/functions/v1/delete-account'){ server.deleted = true; server.row = null; server.files = {}; return json(route, 200, {deleted: true}); }
+  if(path === '/functions/v1/delete-account'){       // server.erase: τι παθαίνει (500 = δεν σβήνει, 'cut' = σβήνει και η απάντηση χάνεται, 'late' = κόβεται πρώτα και σβήνει σε λίγο)
+    if(server.erase === 500) return json(route, 500, {error: 'delete_failed'});
+    const erase = () => { server.deleted = true; server.row = null; server.files = {}; };
+    if(server.erase === 'late') setTimeout(erase, 1500); else erase();
+    if(!server.erase) return json(route, 200, {deleted: true});
+    await server.onCut?.();
+    return route.abort('connectionreset');
+  }
   console.log('  (άγνωστο αίτημα)', m, path);
   return json(route, 404, {});
 }
@@ -468,7 +475,7 @@ try {
     await p.click('#acctDelete'); await p.waitForSelector('#acctDelBox:not([hidden])');
     if(hasPw){
       ok('Google + κωδικός: η διαγραφή δέχεται ΚΑΙ κωδικό ΚΑΙ Google', await p.isVisible('#acctDelPw') && await p.isVisible('#acctDelGoogle'));
-      await Promise.all([p.waitForURL(/127\.0\.0\.1|localhost/), p.click('#acctDelGoogle')]);
+      await Promise.all([p.waitForEvent('load'), p.click('#acctDelGoogle')]);      // πρώτα ρωτά αν υπάρχει ο λογαριασμός, και μετά φεύγει για το Google
       await p.waitForSelector('#s-account.on #acctDelBox:not([hidden])', {timeout: 15000});
       ok('επιβεβαίωση με Google → πίσω στη διαγραφή, χωρίς να ζητά κωδικό', /Επιβεβαιώθηκες με Google/.test(await text(p, '#acctStatus')) &&
         !(await p.isVisible('#acctDelPw')) && await p.isEnabled('#acctDelYes') && !server.deleted);
@@ -537,6 +544,86 @@ try {
     await p.reload(); await p.waitForSelector('#s-login.on');
     ok('το μήνυμα φαίνεται μία φορά: μετά από νέο ξαναφόρτωμα, όχι πια', !(await visible(p, '#lgStatus')));
     await p.context().close();
+  }
+
+  // ── 9γ. Διαγραφή που η απάντησή της χάθηκε: «έγινε» και «δεν έγινε» το λέει μόνο ο server (πριν: «δεν υπάρχει σύνδεση», μετά «λάθος κωδικός») ──
+  {
+    const has = p => p.evaluate(k => !!localStorage.getItem(k), `sb-${REF}-auth-token`), wrong = async p => /Δεν υπάρχει σύνδεση|Λάθος email/.test(await p.innerText('body'));
+    const row = {id: UID, business_name: 'Νέος Τεχνίτης', specialty: null, phone: null, logo_path: null};
+    const ready = p => p.waitForSelector('#s-start.on').then(() => p.waitForFunction(() => !!window.supabase));
+    const open = async (o, set = {}) => {
+      Object.assign(server, {deleted: false, erase: null, onCut: null, hasPw: undefined, providers: ['email'], email: 'allos@example.com', password: PW, row, ...set});
+      const p = await page(o); await seed(p, {...APP, 'ergolav.profile': JSON.stringify({name: 'Νέος Τεχνίτης'}), ...storedSession()});
+      await p.goto(BASE); await ready(p); return p;
+    };
+    const erase = async (p, wipe = false) => {
+      await p.click('#acctBtn'); await p.waitForSelector('#s-account.on'); await p.click('#acctDelete'); await p.waitForSelector('#acctDelBox:not([hidden])');
+      if(await p.isVisible('#acctDelPw')) await p.fill('#acctDelPw', PW);
+      if(wipe) await p.check('#acctWipe');
+      await p.waitForFunction(() => !document.getElementById('acctDelYes').disabled); await p.click('#acctDelYes');
+    };
+    const inView = async p => { const b = await p.locator('#acctError').boundingBox(), h = p.viewportSize().height; return b?.y >= 0 && b.y + b.height <= h; };
+    const small = {viewport: {width: 320, height: 568}};
+
+    // Κόπηκε για μια στιγμή, αφού σβήστηκε.
+    const p = await open(small, {erase: 'cut'});
+    await erase(p); await p.waitForSelector('#s-login.on', {timeout: 10000});
+    ok('διαγράφηκε και η απάντηση χάθηκε → «διαγράφηκε», όχι «δεν υπάρχει σύνδεση»· οι προσφορές μένουν', /^Ο λογαριασμός διαγράφηκε\. Οι προσφορές σου έμειναν/.test(await text(p, '#lgStatus')) &&
+      !(await wrong(p)) && !(await has(p)) && !!(await ls(p, 'ergolav.quotes')) && await ls(p, 'ergolav.account.deleting') === null);
+    await p.context().close();
+
+    // Ο server σβήνει ακόμα όταν κόβεται η σύνδεση.
+    const l = await open(small, {erase: 'late'});
+    await erase(l); await l.waitForSelector('#acctError:not([hidden])');
+    ok('ο server σβήνει ακόμα → «δεν ξέρουμε ακόμα», και το μήνυμα φαίνεται στα 320 px', /δεν ξέρουμε ακόμα αν διαγράφηκε/.test(await text(l, '#acctError')) && await inView(l) && await has(l) && !server.deleted);
+    await shot(l, 'delete-unknown-320');
+    await l.waitForSelector('#s-login.on', {timeout: 15000});
+    ok('…και μόλις τελειώσει → «διαγράφηκε»', server.deleted && /^Ο λογαριασμός διαγράφηκε\./.test(await text(l, '#lgStatus')) && !(await wrong(l)));
+    await shot(l, 'delete-done-320');
+    await l.context().close();
+
+    // Χάθηκε το σήμα· ζήτησε να σβηστεί και η συσκευή.
+    const o = await open({viewport: {width: 360, height: 640}}, {erase: 'cut'});
+    server.onCut = () => o.context().setOffline(true);
+    await erase(o, true); await o.waitForFunction(() => /δεν ξέρουμε ακόμα[^]*θα σβηστούν και τα δεδομένα/.test(document.getElementById('acctError').textContent));
+    await o.waitForTimeout(1500);
+    ok('χωρίς σήμα → λέει ότι δεν ξέρει ακόμα, η συσκευή δεν σβήστηκε, το κουμπί κλειδωμένο', await screen(o) === 's-account' && await has(o) && !!(await ls(o, 'ergolav.quotes')) && await o.isDisabled('#acctDelYes') && !(await wrong(o)) && await inView(o));
+    await shot(o, 'delete-offline-360');
+    await Promise.all([o.waitForEvent('load'), o.context().setOffline(false)]); await o.waitForSelector('#s-login.on');
+    ok('γύρισε το σήμα → «διαγράφηκε και τα δεδομένα αυτής της συσκευής σβήστηκαν», και η συσκευή άδεια', /διαγράφηκε και τα δεδομένα αυτής της συσκευής σβήστηκαν/.test(await text(o, '#lgStatus')) &&
+      (await o.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('ergolav.') || k.startsWith('sb-')))).length === 0);
+    await o.context().close();
+
+    // Έκλεισε την εφαρμογή χωρίς σήμα, και την ανοίγει ξανά.
+    const c = await open({}, {erase: 'cut'}), ctx = c.context();
+    server.onCut = () => ctx.setOffline(true);
+    await erase(c); await c.waitForFunction(() => /δεν ξέρουμε ακόμα/.test(document.getElementById('acctError').textContent));
+    await c.close(); await ctx.setOffline(false);
+    const c2 = await page({ctx}); await c2.goto(BASE); await c2.waitForSelector('#s-login.on', {timeout: 15000});
+    ok('έκλεισε η εφαρμογή πριν μάθει → στο επόμενο άνοιγμα το ελέγχει και το λέει', /^Ο λογαριασμός διαγράφηκε\./.test(await text(c2, '#lgStatus')) && !(await has(c2)) && !!(await ls(c2, 'ergolav.quotes')));
+    await ctx.close();
+
+    // Ο server απέτυχε: ο λογαριασμός υπάρχει.
+    const f = await open(small, {erase: 500});
+    await erase(f, true); await f.waitForSelector('#acctError:not([hidden])');
+    ok('ο server απέτυχε (500) → «ο λογαριασμός υπάρχει ακόμα», φαίνεται στα 320 px, η συσκευή δεν σβήστηκε', /Ο λογαριασμός υπάρχει ακόμα/.test(await text(f, '#acctError')) && await inView(f) && await has(f) && !!(await ls(f, 'ergolav.quotes')));
+    await shot(f, 'delete-failed-320');
+    server.erase = null;
+    await f.fill('#acctDelPw', PW); await f.waitForFunction(() => !document.getElementById('acctDelYes').disabled);
+    await Promise.all([f.waitForEvent('load'), f.click('#acctDelYes')]); await f.waitForSelector('#s-login.on');
+    ok('…ξαναδοκιμάζει → διαγράφηκε', server.deleted && /διαγράφηκε/.test(await text(f, '#lgStatus')));
+    await f.context().close();
+
+    // Διαγράφηκε από άλλη συσκευή: ο κωδικός δεν περνά πια, και το Google θα έφτιαχνε καινούργιο λογαριασμό.
+    const d = await open(); server.deleted = true;
+    await erase(d); await d.waitForSelector('#s-login.on');
+    ok('ο λογαριασμός είχε ήδη διαγραφεί → «διαγράφηκε», όχι «λάθος email ή κωδικός»', /^Ο λογαριασμός διαγράφηκε\./.test(await text(d, '#lgStatus')) && !(await wrong(d)));
+    await d.context().close();
+    const g = await open({}, {providers: ['google']}), google = reqs('/auth/v1/authorize').length; server.deleted = true;
+    await erase(g); await g.waitForSelector('#s-login.on');
+    ok('…και με Google: δεν πάει στο Google', reqs('/auth/v1/authorize').length === google && /^Ο λογαριασμός διαγράφηκε\./.test(await text(g, '#lgStatus')));
+    await g.context().close();
+    Object.assign(server, {deleted: false, erase: null, onCut: null, providers: ['email']});
   }
 
   // ── 10. Turnstile που δεν φορτώνει, χωρίς ίντερνετ ──

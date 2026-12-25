@@ -1,67 +1,18 @@
 // «Αποσύνδεση από όλες τις συσκευές» όταν ο server της Supabase αποτυγχάνει, αρνείται ή δεν απαντά: η οθόνη δεν λέει ποτέ ότι έγινε αν δεν
 // το επιβεβαίωσε εκείνος. Για κάποιον που έχασε το κινητό του, ένα ψεύτικο «έγινε» σημαίνει ότι αυτό μένει συνδεδεμένο χωρίς να το ξέρει.
-// Αληθινά: η βιβλιοθήκη (vendor/), το account.js και το account-ui.js. Ψεύτικα: ο server και η σελίδα (μόνο ό,τι αγγίζει το account-ui.js).
+// Αληθινά η βιβλιοθήκη και ο κώδικας, ψεύτικα ο server και η σελίδα: test/account-page.mjs.
 // Σε αληθινό browser: tests/browser/account.e2e.mjs (8γ) και tests/play-live.mjs (signout).
-import { test as run, beforeEach } from 'node:test';
+import { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { createAccount, loadClient, LIB_URL, MSG } from '../src/account.js';
-import { mountAccount, NOTICES } from '../src/account-ui.js';
+import { MSG } from '../src/account.js';
+import { NOTICES } from '../src/account-ui.js';
+import { test, server, json, OK, KEY, session, on, el, text, says, press, open, openAccount, signIn, settle, reset } from './account-page.mjs';
 
-const CFG = {AUTH_ENABLED: true, SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_ANON_KEY: 'test-key'}, KEY = 'sb-abcdefgh-auth-token';
-const LIB = new Function(fs.readFileSync(new URL('../' + LIB_URL, import.meta.url), 'utf8') + '\nreturn supabase;')();
-const user = {id: '00000000-0000-4000-8000-0000000000aa', email: 'a@example.com', app_metadata: {provider: 'email', providers: ['email']}, identities: [], user_metadata: {}};
-let n = 0;
-const session = (expiresIn = 3600) => ({access_token: 'jwt' + ++n, refresh_token: 'r' + n, token_type: 'bearer', expires_in: expiresIn, expires_at: Math.floor(Date.now() / 1000) + expiresIn, user});
-const settle = () => new Promise(ok => setTimeout(ok, 20));
-const test = (name, f) => run(name, {timeout: 5000}, f);      // κουμπί που περιμένει για πάντα = αποτυχία, όχι test που κολλάει
-
-// ── Ο server ──
-const json = (status, body) => new Response(status === 204 ? null : JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}});
-const OK = () => json(204);
-let server;
 const logouts = () => server.asked.filter(x => x.startsWith('logout')).map(x => x.split('=')[1]);
-async function fetchFake(url){
-  const u = new URL(url), what = u.pathname.replace(/^\/\w+\/v1\//, '') + u.search;
-  server.asked.push(what);
-  if(what.startsWith('logout')) return server.logout(u.searchParams.get('scope'));
-  if(what === 'token?grant_type=refresh_token') return server.refresh();
-  if(what === 'user') return server.user();
-  return what.startsWith('token') ? json(200, session()) : json(200, []);
-}
-
-// ── Η συσκευή και η σελίδα ──
-const memory = () => { const m = new Map(); return {getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); }, key: i => [...m.keys()][i] ?? null, get length(){ return m.size; }}; };
-let on, els;      // η οθόνη που φαίνεται, και τα στοιχεία της σελίδας
-const el = id => { if(!els.has(id)) els.set(id, {id, hidden: false, disabled: false, checked: false, textContent: '', value: '', dataset: {}, classList: {add(){}, remove(){}, toggle(){}},
-  setAttribute(){}, removeAttribute(){}, addEventListener(){}, focus(){}, scrollIntoView(){ this.inView = true; }, querySelectorAll: () => [], closest: s => el(id + s)}); return els.get(id); };
-globalThis.document = {getElementById: el, querySelector: s => s === '.screen.on' ? {id: on} : el(s), querySelectorAll: () => []};
-let token; globalThis.turnstile = {render: (_, o) => { token = () => o.callback('tok'); token(); return 1; }, reset: () => token()};
-const every = globalThis.setInterval; globalThis.setInterval = (...a) => every(...a).unref();
-const text = id => el(id).hidden ? '' : el(id).textContent;
-const press = async id => { await el(id).onclick(); };
 /** Η οθόνη λέει κάπου ότι αποσυνδέθηκαν όλες; */
-const claims = () => [...els.values()].some(e => !e.hidden && /Αποσυνδέθηκες από όλες/.test(e.textContent));
+const claims = () => says(/Αποσυνδέθηκες από όλες/);
 
-/** Ανοίγει (ή ξαναφορτώνει) η εφαρμογή στην ίδια συσκευή. left: τι άκουσαν οι ειδοποιήσεις (leaving). */
-async function open({timeoutMs = 3000} = {}){
-  els = new Map(); on = '';
-  // Οι ρυθμίσεις είναι της εφαρμογής (loadClient). Στο Node η βιβλιοθήκη θέλει να της πούμε πού είναι η μνήμη.
-  const win = {localStorage, navigator: {}, location: new URL('https://ergolav.app/app/'), history: {replaceState(){}}, fetch: fetchFake,
-    supabase: {createClient: (url, key, o) => LIB.createClient(url, key, {...o, auth: {...o.auth, storage: localStorage}})}};
-  const left = [], account = createAccount({config: CFG, win, timeoutMs, getClient: c => loadClient(c, win)});
-  mountAccount({show: id => { on = id; }, cta(){}, here: () => () => {}, home: () => { on = 's-start'; }, leaving: async how => { left.push(how); }, account});
-  await settle();
-  return {left, account};
-}
-const openAccount = async o => { const d = await open(o); await press('acctBtn'); assert.equal(on, 's-account'); return d; };
-async function signIn(){ el('inEmail').value = user.email; el('inPw').value = 'ergolav2026'; await press('lgSubmit'); }
-
-beforeEach(() => {
-  globalThis.localStorage = memory(); globalThis.sessionStorage = memory();
-  localStorage.setItem(KEY, JSON.stringify(session())); localStorage.setItem('ergolav.profile', '{"name":"Δοκιμή"}');
-  server = {asked: [], logout: OK, refresh: () => json(200, session()), user: () => json(200, user)};
-});
+beforeEach(reset);
 
 const DOWN = {
   'σφάλμα του server (500)': () => json(500, {error_code: 'unexpected_failure', msg: 'x'}),

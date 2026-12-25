@@ -27,7 +27,7 @@ test('μόνο γνωστά μηνύματα: άγνωστο ή πειραγμέ
     w.data[NOTICE] = k;
     assert.equal(takeNotice(w), '', k);
   }
-  assert.deepEqual(Object.keys(NOTICES), ['deleted', 'all', 'onlyHere']);
+  assert.deepEqual(Object.keys(NOTICES), ['deleted', 'gone', 'maybe', 'all', 'onlyHere']);
 });
 
 test('χωρίς sessionStorage (ιδιωτική λειτουργία, μπλοκαρισμένη αποθήκευση): κανένα σφάλμα', () => {
@@ -38,7 +38,7 @@ test('χωρίς sessionStorage (ιδιωτική λειτουργία, μπλο
 
 test('το «σβήσε τη συσκευή» δεν σβήνει το μήνυμα: είναι στο sessionStorage, όχι στο localStorage', () => {
   const ui = fs.readFileSync(new URL('../src/account-ui.js', import.meta.url), 'utf8');
-  assert.match(ui, /if\(wipe\)\{ keepNotice\('deleted'\); return reload\(\); \}/);
+  assert.match(ui, /if\(r\.wiped\)\{ keepNotice\('deleted'\); return reload\(\); \}/);
   assert.match(ui, /const notice = takeNotice\(\);[^\n]*\n\s*if\(locked\) openLogin\(said\(notice\)\);/);
   assert.match(NOTICE, /^ergolav\./);
   const acc = fs.readFileSync(new URL('../src/account.js', import.meta.url), 'utf8');

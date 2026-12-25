@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,signout → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,signout,own,offers → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -977,7 +977,88 @@ async function signout(w){
   console.log('signout', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos, daily, back, push, signout}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+/** Αίτημα από τη βάση, χωρίς τη φόρμα. pick: ο τεχνικός απάντησε και ο πελάτης τον διάλεξε. */
+function ask(area, {who = USERS.client.id, trade = 'Υδραυλικός', job = 'Διαρροή', pick = false} = {}){
+  const id = randomUUID(), T = USERS.tech.id;
+  db.call(who, 'job_create', {p_id: id, p_request: {trade, jobs: [job], text: 'Στάζει ο σωλήνας', area, place: 'Σπίτι', floor: '', when: 'Τις επόμενες μέρες', hours: [], want: [], budget: '', offers: ''}, p_name: 'Μαρία Δοκιμαστική', p_phone: '690 000 0001', p_contact: 'Τηλέφωνο'});
+  if(pick){ db.call(T, 'job_reply', {p_request: id, p_name: 'Τεχνικός Ένα', p_available: 'Αύριο', p_price: '', p_note: ''}); db.call(who, 'job_pick', {p_request: id, p_reply: db.call(who, 'job_sync', {}).mine.find(r => r.id === id).replies[0].id}); }
+  return id;
+}
+/** Περιμένει να το γράψει αυτή η οθόνη. */
+const says = (p, sel, re) => p.waitForFunction(([s, r]) => new RegExp(r).test(document.querySelector(s)?.innerText), [sel, re.source]);
+
+/** Ο ίδιος λογαριασμός ζητά τεχνικό και είναι τεχνικός: το αίτημά του φαίνεται στις «Δουλειές κοντά σου», και λέει γιατί δεν απαντιέται. */
+async function own(w){
+  db.reset();
+  const T = USERS.tech.id, S = '#s-ads', t = await phone('tech', w, {profile: {name: 'Τεχνικός Ένα', trade: 'Υδραυλικός', phone: '6911111111'}, push: {answer: 'denied'}});
+  // Το ζητά ο ίδιος, για ειδικότητα που δεν είναι η δική του, και το ψάχνει ως τεχνικός.
+  await role(t, '#playFind'); await form(t, {trade: 'Ηλεκτρολόγος', job: 'Πέφτει το ρελέ', name: 'Τεχνικός Ένα', tel: '6911111111'}); await next(t); await t.waitForSelector('.fd-track');
+  await t.click('#navBack'); await role(t, '#playTech'); await t.waitForSelector('#s-start.on'); assert.doesNotMatch(await t.innerText('#adsOpen'), /Νέο αίτημα/, 'το δικό του δεν είναι νέα δουλειά');
+  await t.click('#adsOpen'); await says(t, S, /Δικό σου αίτημα[^]*Πέφτει το ρελέ[^]*Το βλέπουν οι άλλοι τεχνικοί[^]*Καμία άλλη δουλειά εδώ τώρα/); assert.match(await t.innerText('[data-f=all]'), /\(1\)/); await step(t, 'own-list');
+  await t.click('[data-f=sent]'); await says(t, S, /Δεν έχεις απαντήσει ακόμα/); assert.equal(await t.locator(S + ' [data-open]').count(), 0); await t.click('[data-f=mine]');
+  // Μετρά μόνο τις ξένες δουλειές σε άλλη ειδικότητα. Στη δική του, η νεότερη πρώτη.
+  ask('Κυψέλη', {trade: 'Πλακάς', job: 'Πλακάκια'}); await wake(t); await says(t, S, /Καμία άλλη δουλειά στην ειδικότητά σου τώρα[^]*Υπάρχει 1 σε άλλη ειδικότητα/); ask('Βύρωνας'); await wake(t); await says(t, S, /Διαρροή[^]*Βύρωνας[^]*Δικό σου αίτημα/); assert.doesNotMatch(await t.innerText(S), /Καμία/);
+  // Μέσα: ό,τι βλέπουν οι άλλοι, χωρίς φόρμα απάντησης και χωρίς τα στοιχεία του.
+  const first = db.call(T, 'job_sync', {}).mine[0].id; await t.click(`[data-open="${first}"]`); await says(t, S, /Είναι δικό σου αίτημα/);
+  assert.equal(await t.locator(S + ' form').count(), 0, 'φόρμα που θα απαντούσε job_own'); assert.doesNotMatch(await t.innerText(S), /6911111111/); await step(t, 'own-ad');
+  // Απάντησε άλλος: το λέει, και ανοίγει αυτό το αίτημα στην πλευρά του πελάτη. «Πίσω»: στο ίδιο αίτημα.
+  db.call(USERS.other.id, 'job_reply', {p_request: first, p_name: 'Τεχνικός Δύο', p_available: 'Αύριο', p_price: '', p_note: ''}); const second = ask('Καλλιθέα', {who: T}); await wake(t); await says(t, S, /Δες τις απαντήσεις/);
+  await t.click('#navBack'); await says(t, S, /Έχεις 1 απάντηση/); await t.click(`[data-open="${second}"]`); await t.click(S + ' [data-client]'); await t.waitForSelector('#s-wait.on'); assert.match(await t.innerText('#s-wait .lede'), /Καλλιθέα/, 'άνοιξε άλλο αίτημα'); await step(t, 'own-client');
+  await t.click('#navBack'); await t.waitForSelector(S + '.on'); assert.match(await t.innerText(S), /Καλλιθέα[^]*Είναι δικό σου αίτημα/); await t.click('#navBack'); await t.click('#navBack'); await t.waitForSelector('#s-start.on');
+  // Μισογραμμένο νέο αίτημα, ειδοποίηση που δεν ισχύει πια, και από τη λίστα το δικό του: ανοίγει το αίτημα, και η φόρμα περιμένει.
+  await role(t, '#playFind'); await t.click('[data-new]'); await t.click('[data-trade="Πλακάς"]'); await t.fill('#fd-text', 'Μισό κείμενο');
+  await t.evaluate(id => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {data: {job: id}})), randomUUID()); await says(t, S, /δεν είναι πια διαθέσιμο/);
+  await t.click(`[data-open="${second}"]`); await t.click(S + ' [data-client]'); await t.waitForSelector('#s-wait .fd-track'); assert.match(await t.innerText('#s-wait .lede'), /Καλλιθέα/);
+  await t.click('[data-new]'); await t.waitForSelector('#fd-text'); assert.equal(await t.inputValue('#fd-text'), 'Μισό κείμενο', 'χάθηκε η μισογραμμένη φόρμα');
+  // Έκλεισε ή διάλεξε τεχνικό: δεν το βλέπει πια κανείς, άρα ούτε εδώ.
+  db.call(T, 'job_close', {p_request: second}); db.call(T, 'job_pick', {p_request: first, p_reply: db.call(T, 'job_sync', {}).mine.find(r => r.id === first).replies[0].id});
+  await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await t.click('#adsOpen'); await says(t, S, /Βύρωνας/); assert.doesNotMatch(await t.innerText(S), /Δικό σου/);
+  // Η αρχική μένει ανοιχτή: το νέο αίτημα φαίνεται μόνο του, χωρίς να φύγει και να ξαναγυρίσει.
+  for(const r of db.call(USERS.client.id, 'job_sync', {}).mine) db.call(USERS.client.id, 'job_close', {p_request: r.id});
+  await t.clock.install(); await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await t.clock.runFor(1000); assert.doesNotMatch(await t.innerText('#adsOpen'), /Νέο αίτημα/); ask('Νέα Σμύρνη'); await t.clock.runFor(31000); await says(t, '#adsOpen', /Νέο αίτημα: Διαρροή, Νέα Σμύρνη/);
+  assert.deepEqual(t.errors, []); await t.context().close();
+  console.log('own', w, 'OK');
+}
+
+/** Η προσφορά μέσα στο αίτημά της: γραμμένη που δεν στάλθηκε, σταλμένη, αλλαγμένη, αποδεκτή. Και όσες γράφτηκαν χωρίς το «Φτιάξε προσφορά». */
+async function offers(w){
+  db.reset();
+  const C = USERS.client.id, T = USERS.tech.id, S = '#s-ads', send = '#playSend button', near = id => db.call(T, 'job_sync', {}).near.find(r => r.id === id);
+  const t = await tech('tech', w, 'Τεχνικός Ένα');
+  const pdf = async () => {
+    await t.click('#mic'); await t.waitForFunction(() => document.querySelector('#transcript').textContent.includes('μπαταρία')); await t.click('#ctaBtn');
+    await t.waitForFunction(() => document.querySelector('#ctaBtn').textContent === 'Βγάλε τιμές'); await t.click('#ctaBtn'); await t.waitForSelector('#s-lines.on'); await t.click('#ctaBtn'); await t.waitForSelector('#s-pdf.on'); await t.waitForTimeout(200);
+  };
+  const home = async () => { await t.goto(PLAY); await t.waitForSelector('#s-start.on'); }, open = async id => { await t.click('#adsOpen'); await t.click(`[data-open="${id}"]`); await t.waitForSelector('.pj-won'); };
+  const plain = async () => { await home(); await t.fill('#client', 'Μαρία Δοκιμαστική'); await t.click('#playClient summary'); await t.fill('#clientPhone', '6900000001'); await pdf(); };
+  // Γράφτηκε και δεν στάλθηκε: το λένε η αρχική, η λίστα και το αίτημα. Από εκεί ανοίγει, γυρίζει στο ίδιο αίτημα, και στέλνεται.
+  const a = ask('Παγκράτι', {pick: true}); await role(t, '#playTech'); await open(a); await t.click('[data-quote]'); await t.waitForSelector('#s-start.on'); await pdf(); await t.waitForSelector(send);
+  await home(); await says(t, '#adsOpen', /Έγραψες προσφορά: στείλε τη από το ergolav/); await t.click('#adsOpen'); await says(t, S, /Έγραψες προσφορά · στείλε τη/); assert.doesNotMatch(await t.innerText(S), /γράψε του/); await step(t, 'offer-list');
+  await t.click(`[data-open="${a}"]`); await says(t, '.pj-won', /Έγραψες προσφορά 178,56.€\. Ο πελάτης δεν τη βλέπει ακόμα στο ergolav\./); assert.equal(await t.innerText('[data-quote]'), 'Γράψε νέα προσφορά στη θέση της'); assert.equal(near(a).quote, null, 'έφυγε χωρίς αποστολή'); await step(t, 'offer-written');
+  await t.click(S + ' .primary[data-show]'); await t.waitForSelector('#s-pdf.on'); assert.equal(await t.innerText('#histBack'), '← Αίτημα'); await t.click('#navBack'); await t.waitForSelector(S + '.on'); assert.match(await t.innerText(S), /Παγκράτι[^]*Σε διάλεξε ο πελάτης/);
+  await t.click(S + ' .primary[data-show]'); await t.click(send); await says(t, '#playSend', /Στάλθηκε στον πελάτη/); assert.equal(near(a).quote.total, 17856);
+  // Στάλθηκε: μέσα στο αίτημα φαίνεται ό,τι βλέπει ο πελάτης, και σε άλλο κινητό του ίδιου τεχνικού.
+  const sent = /Έστειλες προσφορά 178,56.€\. Περιμένεις τον πελάτη\.[^]*Τι βλέπει ο πελάτης[^]*178,56[^]*Μπαταρία νιπτήρα[^]*64,00[^]*Εργασία[^]*80,00/;
+  await t.click('#histBack'); await says(t, S, sent); assert.equal(await t.locator(S + ' .ghost[data-show]').count(), 1); assert.equal(await t.locator(S + ' .primary').count(), 0); await step(t, 'offer-sent');
+  const t2 = await tech('tech', w, 'Τεχνικός Ένα'); await role(t2, '#playTech'); await t2.click('#adsOpen'); await t2.click(`[data-open="${a}"]`); await says(t2, S, sent); assert.equal(await t2.locator(S + ' [data-show]').count(), 0, 'δεν είναι σε αυτό το κινητό'); await step(t2, 'offer-elsewhere');
+  // Την αλλάζει χωρίς να τη στείλει: φαίνονται και τα δύο ποσά. Μετά την αποδοχή, μόνο αυτό που αποδέχτηκε.
+  await t.click('[data-quote]'); await t.waitForSelector('#s-start.on'); await pdf(); await t.click('#navBack'); await t.waitForSelector('#s-lines.on');
+  await t.evaluate(() => { const i = document.querySelector('#laborBox input'); i.value = '200'; for(const e of ['input', 'change']) i.dispatchEvent(new Event(e, {bubbles: true})); }); await t.click('#ctaBtn'); await t.waitForSelector('#s-pdf.on'); await home(); await open(a);
+  await says(t, S, /Έστειλες προσφορά 178,56[^]*Έγραψες και άλλη, 327,36.€\. Ο πελάτης δεν τη βλέπει ακόμα στο ergolav\.[^]*Τι βλέπει ο πελάτης[^]*178,56/); await step(t, 'offer-second');
+  db.call(C, 'job_accept', {p_request: a, p_version: near(a).quote.version}); await wake(t); await says(t, S, /Αποδέχτηκε την προσφορά\. Είναι στις Προσφορές[^]*Η προσφορά που αποδέχτηκε[^]*178,56/);
+  assert.doesNotMatch(await t.innerText(S), /327,36|δεν τη βλέπει/); assert.deepEqual([await t.locator(S + ' [data-quote]').count(), await t.locator(S + ' [data-show]').count()], [0, 1]); await step(t, 'offer-won');
+  // Χωρίς το «Φτιάξε προσφορά»: το ίδιο τηλέφωνο αρκεί, και λέει για ποιο αίτημα είναι.
+  const b = ask('Κυψέλη', {pick: true}); await plain(); await says(t, '#playSend', /Για το αίτημα «Διαρροή, Κυψέλη»/); await step(t, 'offer-found'); await home(); await open(b); await t.click(S + ' .primary[data-show]'); await t.click(send); await says(t, '#playSend', /Στάλθηκε στον πελάτη/); assert.equal(near(b).quote.total, 17856);
+  // Το πάτησε, και την έγραψε ώρες μετά, από την αρχή.
+  const c = ask('Βύρωνας', {pick: true}); await home(); await open(c); await t.click('[data-quote]'); await t.waitForSelector('#s-start.on');
+  await t.evaluate(() => { const v = JSON.parse(localStorage['ergolav.play.links']); for(const x of Object.values(v)) if(x.next) x.next.at -= 3 * 36e5; localStorage['ergolav.play.links'] = JSON.stringify(v); }); await plain(); await says(t, '#playSend', /Βύρωνας/);
+  // Δύο αιτήματα του ίδιου πελάτη περιμένουν προσφορά: δεν μαντεύει σε ποιο πάει.
+  ask('Καλλιθέα', {pick: true}); await plain(); assert.equal(await t.isVisible('#playSend'), false, 'μάντεψε'); await home(); await says(t, '#adsOpen', /Σε διάλεξε πελάτης: γράψε του προσφορά/);
+  for(const p of [t, t2]){ assert.deepEqual(p.errors, []); await p.context().close(); }
+  console.log('offers', w, 'OK');
+}
+
+const parts = {journey, accounts, edges, photos, daily, back, push, signout, own, offers}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); await (await pushing)?.close(); server.close(); }

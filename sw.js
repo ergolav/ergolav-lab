@@ -10,7 +10,7 @@
 // - Ειδοποίηση για νέο αίτημα (docs/push.md): τη δείχνει, και στο πάτημα ανοίγει αυτό το αίτημα. Τίποτα δεν αποθηκεύεται εδώ.
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '763a4e307006';
+const VERSION = 'e22e394f0298';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/badge-96.png',

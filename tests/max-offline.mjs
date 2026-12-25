@@ -103,6 +103,33 @@ try {
   await second.tap('#networkOpen');
   await second.waitForSelector('#techNetwork article');
   await fits();
+  // Ό,τι έγραψε ως πελάτης φαίνεται στον τεχνικό της ίδιας καρτέλας, ως το ραντεβού. Τα αληθινά αιτήματα είναι στην άλλη έκδοση: το λέει.
+  const seen=text=>second.locator('#techNetwork article',{hasText:text}), asked=text=>second.locator('#requesterHome article',{hasText:text});
+  assert.match(await seen('ααα').innerText(),/Δικό σου αίτημα[^]*Δήλωσες διαθεσιμότητα/);
+  assert.equal(await second.getAttribute('#techNetwork .net-real','href'),'?preview=play&job=');
+  const asClient=async()=>{ await second.tap('#navBack'); await second.tap('#s-start .role-change'); await second.tap('#roleFind'); };
+  const asTech=async()=>{ await second.tap('#navBack'); await second.tap('#roleTech'); await second.tap('#networkOpen'); };
+  await asClient();
+  assert.equal(await second.getAttribute('#requesterHome .net-real','href'),'?preview=play');
+  await second.tap('#requesterHome summary');
+  await second.fill('#requesterHome [name=trade]','Πλακάς');
+  await second.fill('#requesterHome [name=area]','Κυψέλη');
+  await second.fill('#requesterHome textarea','Πλακάκια στο μπάνιο');
+  await second.click('#requesterHome details button');
+  await asked('Πλακάκια').waitFor();
+  await asTech();
+  await seen('Πλακάκια').locator('[name=alias]').fill('Νίκος');
+  await seen('Πλακάκια').locator('[type=submit]').click();
+  await seen('Πλακάκια').getByText('Δήλωσες διαθεσιμότητα.').waitFor();
+  await fits();
+  await asClient();
+  await asked('Πλακάκια').locator('[name=at]').fill('2099-12-01T10:00');
+  second.once('dialog',d=>d.accept());
+  await asked('Πλακάκια').locator('[type=submit]').click();
+  await asked('Πλακάκια').getByText('Ανάθεση · Νίκος').waitFor();
+  await asTech();
+  await seen('Πλακάκια').getByText('Ανάθεση · Σε εσένα').waitFor();
+  await fits();
   await second.evaluate(()=>{
     const key=Object.keys(sessionStorage).find(k=>k.startsWith('ergolav.max.network.'));
     sessionStorage.setItem(key,'private-text');

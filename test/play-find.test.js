@@ -146,6 +146,29 @@ test('Προσφορά για αίτημα: μόνο προς τον ίδιο π
   assert.deepEqual(got, [['q', 100]]); assert.ok(links.isWon('q'));
 });
 
+test('Για ποιο αίτημα είναι μια προσφορά: το κουμπί, η βάση, αλλιώς το τηλέφωνο και μόνο αν ταιριάζει ένα', async () => {
+  const {quoteLinks} = await import('../src/play-preview.js');
+  const T = Date.parse('2026-12-25T10:00:00Z'), ask = (id, more) => ({id, rel: 'picked', contact: {name: 'Μαρία', phone: '690 000 0001'}, quote: null, pickedAt: new Date(T).toISOString(), ...more});
+  let near = [ask('r')];
+  const s = mem(), links = quoteLinks({user: () => 'A', near: () => near}, s), of = (id, more) => links.of(q(id, more)), written = (...l) => [...links.written(() => l)].map(([r, x]) => r + ':' + x.id).join();
+  const q = (id, more) => ({id, at: T + 5 * 36e5, client: 'Μαρία', client_phone: '+30 6900000001', status: 'draft', sum: {total: 100, lab: 50}, rows: [{name: 'Χ', mat: 50}], ...more}), sent = (id, more) => ({id, total: 100, lab: 50, rows: [{name: 'Χ', mat: 50}], status: 'sent', version: 1, ...more});
+  // Γράφτηκε χωρίς το «Φτιάξε προσφορά», ή ώρες μετά από αυτό.
+  assert.equal(links.request('α'), undefined); assert.equal(of('α'), 'r'); assert.equal(written(q('α')), 'r:α');
+  for(const [why, more] of Object.entries({'άλλο τηλέφωνο': {client_phone: '6977777777'}, 'χωρίς τηλέφωνο': {client_phone: ''}, 'πριν τον διαλέξει': {at: T - 36e5}, 'χάθηκε': {status: 'lost'}, 'κλείστηκε': {status: 'won'}})){ assert.equal(of('α', more), undefined, why); assert.equal(written(q('α', more)), '', why); }
+  // Δύο αιτήματα του ίδιου πελάτη περιμένουν: δεν μαντεύουμε. Με το κουμπί, ή όταν μείνει ένα, ναι.
+  near = [ask('r'), ask('r2')]; assert.equal(of('α'), undefined); assert.equal(written(q('α')), '');
+  links.next('r2'); links.bind(q('β')); assert.equal(of('β'), 'r2'); assert.equal(written(q('α'), q('β')), 'r2:β');
+  near = [ask('r'), ask('r2', {quote: sent('β')})]; assert.equal(of('α'), 'r'); assert.equal(written(q('α'), q('β')), 'r:α', 'αυτή που στάλθηκε δεν περιμένει');
+  // Την άλλαξε αφού στάλθηκε, ή έγραψε νεότερη: ο πελάτης βλέπει ακόμα την παλιά. Μετά την αποδοχή δεν μετράει πια.
+  assert.equal(written(q('β', {sum: {total: 300, lab: 250}})), 'r2:β');
+  links.next('r2'); links.bind(q('γ')); assert.equal(written(q('β'), q('γ', {at: T + 6 * 36e5})), 'r2:γ'); assert.equal(written(q('β', {at: T + 7 * 36e5}), q('γ')), '');
+  near = [ask('r2', {quote: sent('β', {status: 'won'})})]; assert.equal(written(q('γ')), '');
+  // Στάλθηκε από άλλο κινητό: το λέει η βάση. Η αποστολή κρατά τον δεσμό, χωρίς στοιχεία πελάτη.
+  near = [ask('r3', {quote: sent('δ')})]; assert.equal(of('δ', {client_phone: ''}), 'r3'); links.sent(q('ε'), 'r9'); assert.equal(links.request('ε'), 'r9'); assert.doesNotMatch(s.all(), /Μαρία|690/);
+  // Άλλαξε πελάτη στην προσφορά, ή ο πελάτης διάλεξε άλλον: δεν φαίνεται σε εκείνο το αίτημα.
+  near = [ask('r2')]; assert.equal(written(q('γ', {client: 'Γιώργος', client_phone: '6977777777'})), ''); near = [ask('r2', {rel: 'replied', contact: null})]; assert.equal(written(q('γ')), '');
+});
+
 test('Φωτογραφίες: φεύγει ό,τι κρυφό γράφει η κάμερα, μένει η εικόνα, και το μέγεθος πέφτει κάτω από το όριο', async () => {
   const {stripMeta, shrink, MAX_BYTES, readUpload, saveUpload, src, isB64} = await import('../src/play-photos.js');
   const seg = (m, body) => { const b = Buffer.from(body, 'latin1'); return Buffer.concat([Buffer.from([0xff, m, (b.length + 2) >> 8, (b.length + 2) & 255]), b]); };

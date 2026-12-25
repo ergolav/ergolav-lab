@@ -49,7 +49,9 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
     if(seen()) return begin();
     show('s-welcome', 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus();
   };
-  roles.querySelector('#playFind').onclick = () => { show('s-wait', 'Ψάχνω τεχνικό'); cta(null); find.open(); };
+  let from = null;      // πού γυρίζει το «πίσω» από το «Ψάχνω τεχνικό», αν δεν το άνοιξε από εδώ
+  const seek = (back = null, id = '') => { from = back; show('s-wait', 'Ψάχνω τεχνικό'); cta(null); find.open(id); };
+  roles.querySelector('#playFind').onclick = () => seek();
 
   const welcome = screen('s-welcome', `
     <div class="lg-logo" role="img" aria-label="ergolav"></div>
@@ -85,8 +87,15 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
     /** Αίτημα που περίμενε τη σύνδεση: ανοίγει συμπληρωμένο. */
     resume(){ if(!live?.user() || !readDraft(live.user())) return false; show('s-wait', 'Ψάχνω τεχνικό'); cta(null); return find.resume(); },
     polling: () => find.polling(),
+    /** Από τις «Δουλειές κοντά σου», το δικό του αίτημα όπως το έχει ο πελάτης. back: και πίσω εκεί. */
+    see: (id, back) => seek(back, id),
     /** «Πίσω» στις οθόνες της προεπισκόπησης. */
-    back(id){ if(id !== 's-wait' || !find.back()) choose(); }
+    back(id){
+      if(id === 's-wait' && find.back()) return;
+      const back = id === 's-wait' && from;
+      from = null;
+      back ? back() : choose();
+    }
   };
 }
 
@@ -117,8 +126,9 @@ async function readLegal(from){
   box.showModal(); text.focus({preventScroll: true});
 }
 
-/** Η αρχική του τεχνικού. push: ειδοποιήσεις (src/push.js). busy(): μιλάει στο μικρόφωνο. mayLeave(): δεν χάνεται μισή προσφορά. */
-export function mountPlay({type, choose, show, cta, home, profile, quotes, accept, eur, newClient = () => {}, live = null, markSent = () => {}, push = null, busy, mayLeave = () => true}){
+/** Η αρχική του τεχνικού. push: ειδοποιήσεις (src/push.js). busy(): μιλάει στο μικρόφωνο. mayLeave(): δεν χάνεται μισή προσφορά.
+ *  see(id, back): το αίτημα στην πλευρά του πελάτη. openQuote(id, back): το PDF αποθηκευμένης προσφοράς. back(): πού γυρίζει το «πίσω» τους. */
+export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, show, cta, home, profile, quotes, accept, eur, newClient = () => {}, live = null, markSent = () => {}, push = null, busy, mayLeave = () => true}){
   // Αρχική: πρώτα η νέα προσφορά με μεγάλο μικρόφωνο, μετά τα υπόλοιπα.
   const start = $('s-start');
   start.querySelector('h1').textContent = 'Τι δουλειά έχεις;';
@@ -151,8 +161,10 @@ export function mountPlay({type, choose, show, cta, home, profile, quotes, accep
   // Με τη βάση: ποια προσφορά γράφεται για ποιο αίτημα. Μόνο κωδικοί, ανά λογαριασμό, στη συσκευή.
   const links = live && quoteLinks(live);
   const alerts = live && push && mountPush({push, live, busy, trade: () => profile() ? profile().trade || '' : null});
+  const again = id => { show('s-ads', 'Δουλειές'); cta(null); jobs.again(id); };      // πίσω στο ίδιο αίτημα
   const jobs = mountJobsNear(screen('s-ads', ''), {eur, live, bell: () => alerts?.bell() || '', saved: id => quotes().some(q => q.id === id), told: id => links.told(id), tell: id => links.tell(id), trade: () => profile()?.trade || '', name: () => profile()?.name || '',
-    seeClient: () => document.getElementById('playFind').click(),
+    seeClient: id => live ? see(id, () => again(id)) : document.getElementById('playFind').click(),
+    written: () => links.written(quotes), openQuote: (quote, id) => openQuote(quote, () => again(id)),
     quote: (a, c) => {
       if(!mayLeave()) return;
       home();
@@ -209,6 +221,14 @@ export function quoteLinks(live, store = () => localStorage){
   const mine = () => ({q: {}, won: [], sent: {}, next: null, ...all()[live.user()]});
   const save = v => { try { store().setItem(KEY, JSON.stringify({...all(), [live.user()]: v})); return true; } catch { return false; } };
   const near = id => live.near().find(a => a.id === id);
+  /** Για ποιο αίτημα είναι αυτή η προσφορά. Το ξέρουμε από το «Φτιάξε προσφορά», ή από τη βάση αν στάλθηκε (ίσως από άλλο κινητό). Όποια γράφτηκε χωρίς το
+   *  κουμπί, ή ώρες μετά, τη δένει το τηλέφωνο: το αίτημα του ίδιου πελάτη που περιμένει προσφορά, μόνο αν είναι ένα και τον είχε ήδη διαλέξει (10′: ρολόι κινητού). */
+  const about = (q, known) => {
+    const id = known[q.id] || live.near().find(a => a.rel === 'picked' && a.quote?.id === q.id)?.id, tel = digits(q.client_phone);
+    if(id || tel.length < 10 || ['won', 'lost'].includes(q.status)) return id;
+    const fit = live.near().filter(a => a.rel === 'picked' && !a.quote && digits(a.contact?.phone) === tel && q.at > Date.parse(a.pickedAt) - 10 * 60e3);
+    return fit.length === 1 ? fit[0].id : undefined;
+  };
   return {
     /** Η επόμενη προσφορά για αυτόν τον πελάτη είναι για αυτό το αίτημα. Μένει και μετά από ξαναφόρτωμα, για δύο ώρες. */
     next(request){ if(live.user()) save({...mine(), next: {id: request, at: Date.now()}}); },
@@ -218,8 +238,22 @@ export function quoteLinks(live, store = () => localStorage){
       v.q[q.id] = v.next.id; v.next = null; save(v);
     },
     request: quote => mine().q[quote],
+    of: q => about(q, mine().q),
+    /** Όσες γράφτηκαν για αίτημα και ο πελάτης δεν τις έχει: αίτημα → η πιο πρόσφατη. */
+    written(quotes){
+      const out = new Map(), seen = new Set();
+      if(!live.near().some(a => a.rel === 'picked' && a.quote?.status !== 'won')) return out;
+      const known = mine().q;
+      for(const q of [...quotes()].sort((a, b) => b.at - a.at)){
+        const id = about(q, known), a = id && near(id);
+        if(a?.rel !== 'picked' || seen.has(id) || !fitsClient(q, a.contact)) continue;
+        seen.add(id);
+        if(a.quote?.status !== 'won' && !['won', 'lost'].includes(q.status) && !sameQuote(q, a.quote)) out.set(id, q);
+      }
+      return out;
+    },
     /** Τι ακριβώς στάλθηκε: αν ο τεχνικός την αλλάξει μετά και ο πελάτης αποδεχτεί την παλιά, ισχύει η παλιά. */
-    sent(q){ const v = mine(); v.sent[q.id] = [{title: q.title, vatRate: q.vatRate, sum: q.sum, rows: q.rows}, ...(v.sent[q.id] || [])].slice(0, 5); save(v); },
+    sent(q, request){ const v = mine(); if(request) v.q[q.id] = request; v.sent[q.id] = [{title: q.title, vatRate: q.vatRate, sum: q.sum, rows: q.rows}, ...(v.sent[q.id] || [])].slice(0, 5); save(v); },
     isWon: id => mine().won.includes(id),
     /** Αποδοχές που είδε ήδη στις «Δουλειές κοντά σου»: μόνο οι κωδικοί των αιτημάτων. */
     told: id => (mine().told || []).includes(id),
@@ -249,7 +283,7 @@ function quoteSender({live, links, quotes, markSent, eur}){
   let q = null, busy = false, bad = '';
   function paint(){
     if(busy) return;
-    const a = q && live.near().find(x => x.id === links.request(q.id));
+    const id = q && links.of(q), a = id && live.near().find(x => x.id === id);
     box.hidden = !a || a.rel !== 'picked' || !!q.unsaved;
     if(box.hidden) return;
     if(a.quote?.status !== 'won' && !fitsClient(q, a.contact)){
@@ -260,7 +294,7 @@ function quoteSender({live, links, quotes, markSent, eur}){
     box.innerHTML = '<b></b><p></p><p role="alert"></p><button type="button" class="primary"></button>';
     box.querySelector('b').textContent = won ? same ? 'Ο πελάτης αποδέχτηκε την προσφορά' : 'Ο πελάτης αποδέχτηκε άλλη προσφορά σου' : same ? 'Στάλθηκε στον πελάτη' : 'Στείλ’ τη στον πελάτη';
     box.querySelector('p').textContent = won ? same ? 'Δεν αλλάζει πια.' : 'Αποδέχτηκε αυτήν των ' + eur(a.quote.total) + '. Αυτή εδώ δεν ισχύει.' : same ? 'Μόλις την αποδεχτεί, θα γράψει «Κλείστηκε» στις Προσφορές.' :
-      (a.contact?.name || 'Ο πελάτης') + ' θα τη δει στο ergolav και θα απαντήσει από εκεί.' + (a.quote ? ' Τώρα βλέπει την προηγούμενη, των ' + eur(a.quote.total) + '.' : '');
+      (links.request(q.id) ? '' : `Για το αίτημα «${[a.jobs[0] || a.trade, a.area].join(', ')}». `) + (a.contact?.name || 'Ο πελάτης') + ' θα τη δει στο ergolav και θα απαντήσει από εκεί.' + (a.quote ? ' Τώρα βλέπει την προηγούμενη, των ' + eur(a.quote.total) + '.' : '');
     box.querySelector('[role=alert]').textContent = bad;
     const btn = box.querySelector('button');
     btn.hidden = won || same;
@@ -270,7 +304,7 @@ function quoteSender({live, links, quotes, markSent, eur}){
       const mine = q, me = live.user();
       busy = true; bad = ''; btn.disabled = true; btn.textContent = 'Στέλνεται…';
       let err = '';
-      links.sent(mine);      // πριν φύγει: αν χαθεί η απάντηση, ξέρουμε τι μπορεί να έχει ο πελάτης
+      links.sent(mine, a.id);      // πριν φύγει: αν χαθεί η απάντηση, ξέρουμε τι μπορεί να έχει ο πελάτης
       try { await live.quote(a.id, mine); } catch(e) { err = jobError(e); }
       busy = false;
       if(me !== live.user()) return paint();

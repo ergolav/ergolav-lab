@@ -1,4 +1,4 @@
-import { network, NetworkNotice } from './max-network.js';
+import { network, NetworkNotice, DEMO_TECH } from './max-network.js';
 import { esc } from './html.js';
 
 /** Τώρα, σε τοπική ώρα, όπως το γράφει ένα πεδίο datetime-local. */
@@ -41,6 +41,9 @@ export function mountNetwork({show,cta,screen,requester,connection}){
     root.prepend(refresh);
     root.querySelector('summary').insertAdjacentHTML('afterbegin',glyph('M12 5v14M5 12h14'));
     if(api.local) root.querySelector('.warn').textContent='Δοκιμή μόνο στην καρτέλα. Χωρίς αποστολή. Βάλε μόνο πλασματικά στοιχεία.';
+    // Τα αληθινά αιτήματα είναι στην άλλη έκδοση: χωρίς αυτό, όποιος τα περιμένει εδώ βλέπει μόνο παραδείγματα.
+    if(connection.requests) root.querySelector('.warn').insertAdjacentHTML('afterend',
+      partner ? '<a class="ghost wide net-real" href="?preview=play&amp;job=">Δες τα αληθινά αιτήματα πελατών</a>' : '<a class="ghost wide net-real" href="?preview=play">Στείλε αληθινό αίτημα</a>');
     const posts = root.querySelector('[data-posts]'), status = root.querySelector('[role=status]');
     const form = root.querySelector('form');
     let busy = false, alias = '';      // alias: το ψευδώνυμο γράφεται μία φορά, μόνο στη μνήμη της σελίδας
@@ -59,17 +62,18 @@ export function mountNetwork({show,cta,screen,requester,connection}){
         if(!connection.current()){ posts.replaceChildren(); return; }
         posts.replaceChildren();
         const mine = data.requests.filter(r=>r.owner_id===api.uid && r.kind===kind);
-        function group(text,rows){
+        function group(text,rows,asTech=false){
           const h = document.createElement('h2');
           const count=document.createElement('span');
           count.textContent=String(rows.length);
           h.replaceChildren(text,' ',count);
           posts.append(h);
-          for(const row of rows) posts.append(card(row,data));
+          for(const row of rows) posts.append(card(row,data,asTech));
         }
         if(mine.length) group(partner?'Οι συνεργασίες μου':'Τα αιτήματά μου',mine);
-        if(partner) group('Δουλειές και συνεργασίες',data.requests.filter(r=>r.owner_id!==api.uid &&
-          (!r.booked || data.bookings.some(b=>b.request_id===r.id && b.tech_id===api.uid))));
+        // Στην προσομοίωση πελάτης και τεχνικός είναι ο ίδιος λογαριασμός: το αίτημα που έγραψε ως πελάτης φαίνεται και εδώ.
+        if(partner) group('Δουλειές και συνεργασίες',data.requests.filter(r=>r.owner_id===api.uid ? api.local && r.kind==='job' :
+          !r.booked || data.bookings.some(b=>b.request_id===r.id && b.tech_id===api.uid)),true);
         status.textContent = success || (posts.querySelector('article') ? '' : partner ? 'Δεν υπάρχουν ακόμα καταχωρίσεις.' : 'Δεν έχεις αίτημα ακόμα. Πάτα «Νέο αίτημα» για το πρώτο.');
       } catch(e){
         if(!action || committed || !connection.current()) posts.replaceChildren();
@@ -86,15 +90,16 @@ export function mountNetwork({show,cta,screen,requester,connection}){
         }
       }
     }
-    function card(row,data){
+    /** asTech: όπως το βλέπει ο τεχνικός, κι ας είναι δικό του αίτημα (μόνο στην προσομοίωση). */
+    function card(row,data,asTech=false){
       const el = document.createElement('article');
-      const mine = row.owner_id===api.uid;
+      const own = row.owner_id===api.uid, mine = own && !asTech, me = own ? DEMO_TECH : api.uid;
       const replies = data.replies.filter(r=>r.request_id===row.id);
       const booking = data.bookings.find(b=>b.request_id===row.id);
       el.className='card';
       el.innerHTML = `<small>${row.kind==='partner'?'Συνεργασία τεχνικών':'Εργασία'} · ${esc(row.area)}</small>
         <h3>${esc(row.trade)}</h3><p>${esc(row.description)}</p>`;
-      const type=row.kind==='partner'?'Συνεργασία':'Αίτημα';
+      const type=row.kind==='partner'?'Συνεργασία':own && asTech?'Δικό σου αίτημα':'Αίτημα';
       const symbol=booking?'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M9 15l2 2 4-4':
         row.kind==='partner'?'M12 8a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0M2 20a6.5 6.5 0 0113 0M16 5a3 3 0 010 6m1 3a5 5 0 015 5':
         'M3 10l9-7 9 7v11h-7v-7h-4v7H3z';
@@ -138,13 +143,13 @@ export function mountNetwork({show,cta,screen,requester,connection}){
           };
           el.append(f);
         }
-      } else if(replies.some(r=>r.tech_id===api.uid)) el.append('Δήλωσες διαθεσιμότητα.');
+      } else if(replies.some(r=>r.tech_id===me)) el.append('Δήλωσες διαθεσιμότητα.');
       else {
         const f=document.createElement('form');
         f.innerHTML='<div class="field"><label>Ψευδώνυμο τεχνικού<input name="alias" minlength="2" maxlength="40" required autocomplete="off"></label></div><button class="primary" type="submit">Είμαι διαθέσιμος</button>';
         const name=f.elements.namedItem('alias');
         name.value=alias;
-        f.onsubmit=e=>{ e.preventDefault(); run(async()=>{ await api.reply(row.id,name.value); alias=name.value.trim(); },'Η διαθεσιμότητα καταχωρίστηκε.'); };
+        f.onsubmit=e=>{ e.preventDefault(); run(async()=>{ await api.reply(row.id,name.value,own); alias=name.value.trim(); },'Η διαθεσιμότητα καταχωρίστηκε.'); };
         el.append(f);
       }
       for(const b of el.querySelectorAll('button')){

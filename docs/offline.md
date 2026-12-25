@@ -18,7 +18,7 @@
 | `src/net.js` | Υπάρχει σήμα; (`navigator.onLine` **και** αιτήματα που απέτυχαν), μικρός έλεγχος για να ξαναβρεί σήμα. |
 | `src/storage-guard.js` | Γεμάτη μνήμη (QuotaExceededError), μέτρηση χώρου, `navigator.storage.persist()`. |
 | `src/offline-ui.js` | Ενδείξεις επάνω, «Έτοιμο», οδηγία για iPhone, κουμπί εγκατάστασης για Android. |
-| `manifest.webmanifest`, `icons/` | Εγκατάσταση στην αρχική οθόνη. **Επίσημο λογότυπο: `icons/ergolav-logo.jpg`.** Τα εικονίδια βγαίνουν από αυτό με `node tools/icons.mjs` και μετά `npm run sw:manifest` (τα PNG είναι στο git). |
+| `manifest.webmanifest`, `icons/` | Εγκατάσταση στην αρχική οθόνη. **Επίσημο λογότυπο: `icons/ergolav-logo.jpg`.** Τα εικονίδια βγαίνουν από αυτό με `node tools/icons.mjs` και μετά `npm run sw:manifest` (τα PNG είναι στο git). Ως τις 6/1/2027 τα `icons/holiday-*.png` φαίνονται μόνο μέσα στην εφαρμογή (`src/holiday.js`)· μετά σβήνονται μαζί του. |
 | `vendor/fonts/` | Η γραμματοσειρά Commissioner τοπικά (SIL OFL 1.1): ίδια οθόνη και PDF και χωρίς σήμα. |
 | `tests/browser/offline.e2e.mjs` | Όλα τα παραπάνω σε Chromium, με δικό του server σε αντίγραφο της εφαρμογής. |
 

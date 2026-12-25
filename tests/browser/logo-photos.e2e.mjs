@@ -66,7 +66,7 @@ try {
   ok('νέα προσφορά: το νέο λογότυπο', await headLogo() === preview2);
   await p.click('#brand'); await p.click('#pfLogoRemove'); await p.click('#pfSave');
   await p.waitForSelector('#s-pdf.on');
-  ok('αφαίρεση λογοτύπου → ξανά τα αρχικά «ΝΠ»', await p.textContent('#brandLogo') === 'ΝΠ');
+  ok('αφαίρεση λογοτύπου → ξανά τα αρχικά «ΝΠ» (ως τις 6/1 το χριστουγεννιάτικο σήμα, src/holiday.js)', await p.textContent('#brandLogo') === 'ΝΠ' || await p.locator('html.holiday #brandLogo img[src*=holiday]').count() === 1);
 
   // ══ Φωτογραφίες στην ανάλυση εργασιών ══
   await makeQuote('ένας θερμοσίφωνας 100 λίτρα');

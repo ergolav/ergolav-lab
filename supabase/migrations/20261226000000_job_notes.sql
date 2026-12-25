@@ -86,9 +86,10 @@ begin
   delete from public.job_push_devices where id = any(p_gone);
 end $$;
 
-revoke all on function public.job_note_on(text, text, text, text[], boolean) from public, anon, authenticated;
-revoke all on function public.job_note_take(uuid, text, uuid) from public, anon, authenticated;
-revoke all on function public.job_note_done(uuid, uuid[]) from public, anon, authenticated;
+-- Και από το service_role: κάποια projects της Supabase το δίνουν μόνα τους σε ό,τι φτιάχνεται. Παρακάτω παίρνει μόνο ό,τι χρειάζεται.
+revoke all on function public.job_note_on(text, text, text, text[], boolean) from public, anon, authenticated, service_role;
+revoke all on function public.job_note_take(uuid, text, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.job_note_done(uuid, uuid[]) from public, anon, authenticated, service_role;
 grant execute on function public.job_note_on(text, text, text, text[], boolean) to authenticated;
 grant execute on function public.job_note_take(uuid, text, uuid) to service_role;
 grant execute on function public.job_note_done(uuid, uuid[]) to service_role;

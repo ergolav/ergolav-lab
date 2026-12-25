@@ -105,4 +105,11 @@ for again in 1 2; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t 
 # Όλες οι migrations εφαρμοσμένες: το migration-status.sql (που τρέχει και σε dev/prod) πρέπει να δώσει μόνο true.
 status="$("${psql[@]}" -t -A -F '|' -f "$here/migration-status.sql")"
 if grep -q '|f$' <<<"$status"; then echo "FAIL: migration-status"; grep '|f$' <<<"$status"; exit 1; fi
+# Και σε project που δίνει μόνο του δικαιώματα σε ό,τι φτιάχνεται (η συνηθισμένη ρύθμιση της Supabase): κανείς δεν παίρνει παραπάνω.
+"${psql[@]}" -c "create database open_defaults"
+open=("${psql[@]}" -d open_defaults)
+"${open[@]}" -f "$here/local-stub.sql"
+for what in tables functions sequences; do "${open[@]}" -c "alter default privileges in schema public grant all on $what to anon, authenticated, service_role"; done
+for m in "$here"/../migrations/*.sql; do PGOPTIONS='-c client_min_messages=warning' "${open[@]}" -f "$m"; done
+for t in job-push-rls job-notes-rls definer-grants; do "${open[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
 echo "MIGRATIONS OK"

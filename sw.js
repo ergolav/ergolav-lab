@@ -10,11 +10,13 @@
 // - Ειδοποίηση για νέο αίτημα (docs/push.md): τη δείχνει, και στο πάτημα ανοίγει αυτό το αίτημα. Τίποτα δεν αποθηκεύεται εδώ.
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '83c3f46f3f10';
+const VERSION = '573b2b8d683a';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/badge-96.png',
   'icons/ergolav-logo.jpg',
+  'icons/holiday-logo.png',
+  'icons/holiday-mark.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
@@ -54,6 +56,7 @@ const FILES = [
   'src/day-map.js',
   'src/geocode.js',
   'src/history.js',
+  'src/holiday.js',
   'src/html.js',
   'src/image.js',
   'src/installation-ui.js',

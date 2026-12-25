@@ -52,7 +52,7 @@ ok('#P τηλέφωνο που δεν στέκει δεν αποθηκεύετα
 await p.fill('#pfPhone', '6912345678');
 await p.click('#pfSave');
 ok('#P μετά την αποθήκευση: αρχική οθόνη, κεφαλίδα με το όνομα, ειδικότητα, αρχικά «ΝΠ»', await p.isVisible('#s-start.on') && await p.textContent('#brandName') === 'Νίκος Παπαδάκης' &&
-  await p.textContent('#brandTrade') === 'Υδραυλικός' && await p.textContent('#brandLogo') === 'ΝΠ');
+  await p.textContent('#brandTrade') === 'Υδραυλικός' && (await p.textContent('#brandLogo') === 'ΝΠ' || await p.locator('html.holiday #brandLogo img[src*=holiday]').count() === 1));
 await p.reload();
 ok('#P μετά από reload ΔΕΝ ξαναδείχνει φόρμα· η κεφαλίδα κρατά το όνομα', await p.isVisible('#s-start.on') && !(await p.isVisible('#s-profile.on')) && await p.textContent('#brandName') === 'Νίκος Παπαδάκης');
 ok('#P πεδίο «Πελάτης» άδειο, με placeholder', await p.inputValue('#client') === '' && await p.getAttribute('#client', 'placeholder') === 'Όνομα πελάτη, περιοχή');

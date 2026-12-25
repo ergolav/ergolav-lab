@@ -16,6 +16,7 @@ import { tiers, priceKey, history, remember, ageLabel, isStale, ageDays, loadAll
 import { registerCustom, migrateCustom, refFor, refStatus, offersFor, createPriceSync, priceDate, ownPrice, CHECK_DAYS } from './price-watch.js';
 import { loadProfile, saveProfile, initials, takeQuoteNo, getLogo } from './profile.js';
 import { fitImage } from './image.js';
+import { dressUp, isHoliday } from './holiday.js';
 import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned, signQuote, linkQuote } from './history.js';
 import { createQuoteSync } from './sync.js';
 import { createSettingsSync, claimDevice, wipeAccountData, pendingCount as settingsPending, loadVat, saveVat, SYNCED_KEYS } from './settings-sync.js';
@@ -218,8 +219,10 @@ const logoSrc = v => typeof v === 'string' && v.startsWith('data:image/') ? v : 
 const logoHtml = (name, logo) => { const src = logoSrc(logo); return src ? `<img src="${esc(src)}" alt="">` : esc(initials(name)); };
 function renderBrand(){
   const p = authLocked ? null : PROFILE;      // κλειδωμένη: κανένα στοιχείο της επιχείρησης στην κεφαλίδα
-  $('brandLogo').innerHTML = p ? logoHtml(p.name, p.logo) : '';
-  $('brandLogo').hidden = !p;
+  // Γιορτές: το χριστουγεννιάτικο σήμα στη θέση των αρχικών (ή του κενού). Όποιος έχει δικό του λογότυπο, το κρατά.
+  const mark = dressUp(), festive = !!mark && !logoSrc(p?.logo);
+  $('brandLogo').innerHTML = festive ? `<img src="${mark}" alt="">` : p ? logoHtml(p.name, p.logo) : '';
+  $('brandLogo').hidden = !p && !festive;
   $('brandName').textContent = p?.name || 'ergolav';
   $('brandTrade').textContent = p?.trade || '';
 }
@@ -433,7 +436,11 @@ if(!micSupported) $('micNote').textContent = 'Ο browser σου δεν έχει 
 const when = DEMO_MODE
   ? {value: () => ({scheduled_date: null, scheduled_time: null, duration_days: 1}), refresh(){}}
   : mountWhen($('when'));
-document.addEventListener('visibilitychange', () => { if(!document.hidden) when.refresh(); });
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden) return;
+  when.refresh();
+  if(isHoliday() !== document.documentElement.classList.contains('holiday')) renderBrand();      // τέλειωσαν οι γιορτές όσο έμενε ανοιχτή
+});
 setInterval(() => when.refresh(), 30000);
 
 // Πρώτη φορά (δεν υπάρχουν αποθηκευμένα στοιχεία): «Τα στοιχεία σου» πριν από το μικρόφωνο. Μετά, ποτέ ξανά.

@@ -2,7 +2,8 @@
 // - {}              → {key}: το δημόσιο κλειδί, για να γραφτεί η συσκευή. Έτσι dev και prod έχουν πάντα το δικό τους.
 // - {request: <id>} → νέο αίτημα, στους τεχνικούς της ειδικότητας. Την καλεί η συσκευή του πελάτη μόλις καταχωρηθεί.
 // - {reply: <id απάντησης>} → απάντησε τεχνικός, στον πελάτη. {pick: <id αιτήματος>} → διάλεξε τεχνικό, μόνο σε αυτόν.
-//   {quote: <id αιτήματος>} → έστειλε ή άλλαξε προσφορά, στον πελάτη. Την καλεί κάθε φορά η συσκευή εκείνου που το έκανε.
+//   {quote: <id αιτήματος>} → έστειλε ή άλλαξε προσφορά, στον πελάτη. {won: <id αιτήματος>} → ο πελάτης την αποδέχτηκε, στον τεχνικό
+//   που την έστειλε. Την καλεί κάθε φορά η συσκευή εκείνου που το έκανε.
 // - Το ποιος, σε ποιους και μία φορά το αποφασίζει η βάση (job_push_take, job_note_take), όχι όποιος καλεί: λάθος, ξένο ή παλιό id
 //   δεν στέλνει τίποτα και δεν λέει γιατί.
 // - Μόνο συνδεδεμένος χρήστης (JWT, επαλήθευση από τον auth server του Supabase).
@@ -31,7 +32,7 @@ export const SERVICES = /^https:\/\/(fcm\.googleapis\.com|([a-z0-9-]+\.)+push\.s
 export const TTL_S = 86400;            // κλειστό κινητό: η υπηρεσία το κρατά έως μία μέρα
 export const AT_ONCE = 20, TIMEOUT_MS = 8000, RETRY_MS = 1000, TOTAL_MS = 90000;      // μετά από 90″ δεν ξεκινά άλλη αποστολή
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const KINDS = ['request', 'reply', 'pick', 'quote'];
+const KINDS = ['request', 'reply', 'pick', 'quote', 'won'];
 
 const json = (status: number, body: unknown, headers: Record<string, string>) =>
   new Response(JSON.stringify(body), { status, headers: { ...headers, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -49,7 +50,7 @@ async function take(kind: string, id: string, uid: string, admin: Admin): Promis
   const n = note!;
   return {
     kind: n.kind, message: { kind: n.kind, id: n.request, note: n.id, ...about(n), ...(n.again === true && { again: true }) },
-    topic: n.kind === 'reply' ? n.id : n.request,      // κάθε απάντηση χωριστά· προσφορά που άλλαξε παίρνει τη θέση της παλιάς
+    topic: n.kind === 'reply' ? n.id : n.request,      // κάθε απάντηση χωριστά· προσφορά που άλλαξε παίρνει τη θέση της παλιάς, και το «αποδέχτηκε» του «σε διάλεξε»
     devices, done: ['job_note_done', { p_note: n.id }],
   };
 }

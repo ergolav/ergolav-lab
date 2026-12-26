@@ -74,7 +74,7 @@ on('πάτημα με κλειστή εφαρμογή, ή παράθυρο πο�
   assert.deepEqual(await worker().click(null), ['close', ['open', HOME + '?preview=play&job=']]);
 });
 
-// ── Προσωπικές (REQUEST_UPDATES_ENABLED): απάντηση, επιλογή, προσφορά ──
+// ── Προσωπικές (REQUEST_UPDATES_ENABLED): απάντηση, επιλογή, προσφορά, αποδοχή ──
 const NOTE = '00000000-0000-4000-8000-0000000000aa', mineUrl = './?preview=play&mine=' + ID, jobUrl = './?preview=play&job=' + ID;
 const about = (kind, more) => ({kind, note: NOTE, id: ID, trade: 'Ηλεκτρολόγος', job: 'Πέφτει το ρελέ', area: 'Κυψέλη', when: 'Σήμερα', ...more});
 
@@ -99,11 +99,18 @@ on('τεχνικός: τον διάλεξε πελάτης, και ανοίγε�
   assert.notEqual(n.tag, 'job-' + ID, 'δεν κρύβεται πίσω από το «νέο αίτημα»');
 });
 
+on('τεχνικός: ο πελάτης δέχτηκε την προσφορά, χωρίς όνομα ή ποσό, και ανοίγει το αίτημα στις δουλειές', async () => {
+  const [n] = await worker().push(about('won', {name: 'Μαρία', total: 7000}));
+  assert.deepEqual(n, {title: 'Ο πελάτης δέχτηκε την προσφορά', body: 'Πέφτει το ρελέ · Κυψέλη · Σήμερα', lang: 'el', tag: 'job-won-' + ID, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
+    data: {id: ID, url: jobUrl}, navigate: jobUrl});
+  assert.ok(!['job-' + ID, 'job-pick-' + ID].includes(n.tag), 'δική της ειδοποίηση: χτυπάει κι αν μένει στην οθόνη το «σε διάλεξε»');
+});
+
 on('προσωπική χωρίς δουλειά, μισή, ή είδος που αυτή η έκδοση δεν ξέρει: πάντα κάτι λογικό, ποτέ σιωπή', async () => {
   const [n] = await worker().push(about('reply', {job: '', area: 7})); assert.equal(n.body, 'Ηλεκτρολόγος');
   const [bare] = await worker().push({kind: 'quote', id: '../../evil', note: {}});
   assert.deepEqual([bare.title, bare.body, bare.data.url, bare.tag], ['Ήρθε η προσφορά του τεχνικού', 'Άνοιξε το ergolav για να το δεις.', './?preview=play&mine=', 'mine-quote-']);
-  for(const kind of ['won', 5, {}, true]){
+  for(const kind of ['paid', 5, {}, true]){
     const [later] = await worker().push(about(kind));
     assert.deepEqual([later.title, later.body, later.data.url, later.navigate], ['Νέα ειδοποίηση από το ergolav', 'Άνοιξε το ergolav για να το δεις.', './?preview=play', './?preview=play'], String(kind));
   }

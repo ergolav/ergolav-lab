@@ -56,6 +56,14 @@ test('locations-rls.sql: η μετατροπή των διευθύνσεων ε�
   assert.equal(read('supabase/tests/locations-rls.sql').split(sql).length - 1, 2);
 });
 
+test('job_note_won: η συνάρτηση είναι ίδια με της job_notes συν το «won», και η αναίρεση τη γυρίζει όπως ήταν', () => {
+  const take = f => read(`supabase/${f}.sql`).match(/create or replace function public\.job_note_take\([\s\S]*?\nend \$\$;/)[0];
+  const old = take('migrations/20261226000000_job_notes'), now = take('migrations/20261227000000_job_note_won'), won = /  elsif p_kind = 'won' then\n(?:    .*\n)+/;
+  assert.match(now, won); assert.doesNotMatch(old, won);
+  assert.equal(now.replace(won, ''), old);
+  assert.equal(take('rollback/20261227000000_job_note_won'), old);
+});
+
 test('supabase/rollback: κάθε migration από την 12 έχει αναίρεση που παίρνει ό,τι έφτιαξε, σε μία συναλλαγή', () => {
   const newer = names.filter(n => n >= '20261203');
   assert.deepEqual(dir('rollback').map(f => f.replace(/\.sql$/, '')), newer);

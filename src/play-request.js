@@ -107,8 +107,8 @@ const RPC_TIMEOUT_MS = 15000, PHOTO_TIMEOUT_MS = 60000;
  * getDb(): {client, userId} ή null χωρίς σήμα (src/account.js). Μία πηγή για όλες τις οθόνες· οι οθόνες ακούν με onRequest.
  * Κάθε απάντηση που άργησε και ανήκει σε προηγούμενο λογαριασμό, ή ξεκίνησε πριν από μια αλλαγή, πετιέται.
  * current(): ο λογαριασμός που είναι συνδεδεμένος τώρα στη συσκευή. Αν δεν είναι αυτός της οθόνης, τίποτα δεν φεύγει.
- * announce(id, kind, part): ειδοποίησε όποιον αφορά (src/push.js): νέο αίτημα, απάντηση, επιλογή, προσφορά. Μόλις καταχωρηθεί, και στο
- * άνοιγμα για τα πρόσφατα, αν τότε κόπηκε η σύνδεση (news). Το «μία φορά» το κρατά η βάση.
+ * announce(id, kind, part): ειδοποίησε όποιον αφορά (src/push.js): νέο αίτημα, απάντηση, επιλογή, προσφορά, αποδοχή. Μόλις καταχωρηθεί,
+ * και στο άνοιγμα για τα πρόσφατα, αν τότε κόπηκε η σύνδεση (news). Το «μία φορά» το κρατά η βάση.
  */
 export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, photos = false, announce = null}){
   const shots = new Map();      // φωτογραφίες που ήρθαν: μόνο στη μνήμη, σβήνουν με τον λογαριασμό
@@ -144,12 +144,13 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     if(!same) emit();
   }
   /** Ό,τι έκανε πρόσφατα ο ίδιος και αφορά άλλον (src/push.js): μήπως χάθηκε η απάντηση της βάσης, ή έκλεισε η σελίδα πριν το μάθει ο server.
-   *  Στην προσφορά δεν ξέρουμε πότε στάλθηκε, μόνο πότε τον διάλεξαν. */
+   *  Στην προσφορά και στην αποδοχή δεν ξέρουμε πότε έγιναν, μόνο πότε τον διάλεξαν. */
   function news({mine, near}){
     const young = (at, h = 1) => Date.now() - Date.parse(at) < h * 3600e3;
     for(const r of mine){
       if(r.status === 'open' && !r.expired && young(r.at)) void announce(r.id);
       if(r.status === 'picked' && !r.quote && young(r.pickedAt)) void announce(r.id, 'pick');
+      if(r.status === 'won' && young(r.pickedAt, 14 * 24)) void announce(r.id, 'won');
     }
     for(const a of near){
       if(a.status === 'open' && !a.expired && young(a.reply?.at)) void announce(a.reply.id, 'reply');
@@ -209,7 +210,7 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     reply: (id, r) => act('job_reply', {p_request: id, p_name: r.name, p_available: r.when, p_price: r.price, p_note: r.note},
       (x, y) => { void announce?.(y, 'reply'); for(const a of x.near) if(a.id === id) Object.assign(a, {rel: a.rel || 'replied', reply: {id: y, ...r}}); }),
     pick: (id, reply) => act('job_pick', {p_request: id, p_reply: reply}, x => { void announce?.(id, 'pick'); for(const r of x.mine) if(r.id === id) Object.assign(r, {status: 'picked', picked: reply}); }),
-    accept: (id, version) => act('job_accept', {p_request: id, p_version: version}, x => { for(const r of x.mine) if(r.id === id){ r.status = 'won'; if(r.quote) r.quote.status = 'won'; } }),
+    accept: (id, version) => act('job_accept', {p_request: id, p_version: version}, x => { void announce?.(id, 'won'); for(const r of x.mine) if(r.id === id){ r.status = 'won'; if(r.quote) r.quote.status = 'won'; } }),
     close: id => act('job_close', {p_request: id}, x => { x.mine = x.mine.filter(r => r.id !== id || r.status === 'won'); }),
     quote: (id, q) => { const p = quotePart(q); return act('job_send_quote', {p_request: id, p_quote_id: p.id, p_total: p.total, p_labor: p.lab, p_lines: p.rows},
       (x, version) => { void announce?.(id, 'quote', version); for(const a of x.near) if(a.id === id) a.quote = {...p, version, status: 'sent'}; }); }

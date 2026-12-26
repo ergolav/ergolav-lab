@@ -227,7 +227,7 @@
 |---|---|
 | Αίτημα, όνομα και τηλέφωνο, απαντήσεις, προσφορά, χρόνοι | `supabase/migrations/20261223000000_job_requests.sql` |
 | Φωτογραφίες | `supabase/migrations/20261224000000_job_photos.sql`, `src/play-photos.js` |
-| Συσκευές και ειδοποιήσεις | `supabase/migrations/20261225000000_job_push.sql`, `supabase/migrations/20261226000000_job_notes.sql`, `supabase/functions/job-push/`, `src/push.js` |
+| Συσκευές και ειδοποιήσεις | `supabase/migrations/20261225000000_job_push.sql`, `supabase/migrations/20261226000000_job_notes.sql`, `supabase/migrations/20261227000000_job_note_won.sql`, `supabase/functions/job-push/`, `src/push.js` |
 | Φόρμα, συγκατάθεση, ό,τι μένει στην καρτέλα | `src/play-find.js`, `src/play-request.js` |
 | Αντίγραφο στην προσφορά του τεχνικού, Viber και WhatsApp | `src/play-preview.js`, `src/play-jobs.js` |
 | Διαγραφή λογαριασμού | `supabase/functions/delete-account/` |

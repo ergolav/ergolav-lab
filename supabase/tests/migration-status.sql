@@ -50,6 +50,8 @@ select migration, coalesce(applied, false) as applied from (values
   ('20261225000000_job_push',
     to_regclass('public.job_push_devices') is not null and to_regprocedure('public.job_push_take(uuid, uuid)') is not null),
   ('20261226000000_job_notes',
-    to_regclass('public.job_notes') is not null and to_regprocedure('public.job_note_take(uuid, text, uuid)') is not null)
+    to_regclass('public.job_notes') is not null and to_regprocedure('public.job_note_take(uuid, text, uuid)') is not null),
+  ('20261227000000_job_note_won',      -- ίδια συνάρτηση με της 20, με ένα είδος παραπάνω: αν ξανατρέξει μόνο η 20, αυτό γίνεται false
+    (select prosrc like '%''won''%' from pg_proc where oid = to_regprocedure('public.job_note_take(uuid, text, uuid)')))
 ) as m(migration, applied)
 order by migration;

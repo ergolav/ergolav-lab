@@ -398,7 +398,7 @@ test('είδε τις δουλειές: φεύγουν οι δικές μας ε
   assert.deepEqual(d.shown.filter(n => !n.gone).map(n => n.tag), ['other']);
 });
 
-// ── Προσωπικές ειδοποιήσεις (REQUEST_UPDATES_ENABLED): απάντηση, επιλογή, προσφορά ──
+// ── Προσωπικές ειδοποιήσεις (REQUEST_UPDATES_ENABLED): απάντηση, επιλογή, προσφορά, αποδοχή ──
 const both = d => [d.push.state(), d.push.state('mine')], asks = d => d.since().filter(c => Array.isArray(c) && c[0].startsWith('job_'));
 const reg = (trades, mine, n = 1) => ['job_note_on', {p_endpoint: 'https://fcm.googleapis.com/fcm/send/' + n, p_p256dh: 'p' + n, p_auth: 'a' + n, p_trades: trades, p_mine: mine}];
 /** Πελάτης, χωρίς ειδικότητα, που είπε «ναι» στο αίτημά του. */
@@ -408,7 +408,7 @@ test('κλειστός διακόπτης: καμία προσωπική ειδ�
   const d = await on(device(t));
   assert.deepEqual([d.push.updates, d.push.state('mine'), d.push.mayAsk('mine'), d.push.closing(), d.push.closing('mine')], [false, 'off', false, '', '']);
   assert.deepEqual(names(asks(d)), ['job_push_on']);
-  for(const [kind, part] of [['reply'], ['pick'], ['quote', 1]]) d.push.announce(ID, kind, part);
+  for(const [kind, part] of [['reply'], ['pick'], ['quote', 1], ['won']]) d.push.announce(ID, kind, part);
   await d.wait(200e3); assert.deepEqual(d.since(), []);
   d.push.turnOff(); await d.wait(); assert.deepEqual([d.pref().on, 'mine' in d.pref(), d.sub], [false, false, null]);
 });
@@ -504,10 +504,10 @@ test('ερώτηση στον πελάτη: δική της, μία φορά, ά
   d.uid = null; assert.equal(d.push.mayAsk('mine'), false);
 });
 
-test('απάντηση, επιλογή, προσφορά: μία κλήση για το καθένα, ούτε σε επόμενο άνοιγμα· ξανά μόνο αν δεν πέτυχε', async t => {
-  const d = device(t, {updates: true}), say = async () => { d.push.announce(ID, 'reply'); d.push.announce(ID, 'pick'); d.push.announce(ID, 'quote', 1); d.push.announce(ID, 'quote', 1); await d.wait(200e3); return d.since(); };
-  assert.deepEqual(await say(), [['send', ID, true, 'reply'], ['send', ID, true, 'pick'], ['send', ID, true, 'quote']]);
-  assert.deepEqual(await say(), []); d.load(); assert.deepEqual(await say(), [], 'η ίδια προσφορά μένει μέρες στη λίστα');
+test('απάντηση, επιλογή, προσφορά, αποδοχή: μία κλήση για το καθένα, ούτε σε επόμενο άνοιγμα· ξανά μόνο αν δεν πέτυχε', async t => {
+  const d = device(t, {updates: true}), say = async () => { d.push.announce(ID, 'reply'); d.push.announce(ID, 'pick'); d.push.announce(ID, 'quote', 1); d.push.announce(ID, 'quote', 1); d.push.announce(ID, 'won'); await d.wait(200e3); return d.since(); };
+  assert.deepEqual(await say(), [['send', ID, true, 'reply'], ['send', ID, true, 'pick'], ['send', ID, true, 'quote'], ['send', ID, true, 'won']]);
+  assert.deepEqual(await say(), []); d.load(); assert.deepEqual(await say(), [], 'η ίδια προσφορά μένει μέρες στη λίστα, και η αποδοχή τρεις μήνες');
   d.push.announce(ID, 'quote', 2); await d.wait(); assert.deepEqual(d.since(), [['send', ID, true, 'quote']], 'την άλλαξε');
   const other = '00000000-0000-4000-8000-000000000002';
   d.sendStatus = [502, 502, 502, 502]; d.push.announce(other, 'quote', 1); await d.wait(200e3); assert.equal(d.since().length, 4);

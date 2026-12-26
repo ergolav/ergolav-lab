@@ -10,7 +10,7 @@
 // - Ειδοποιήσεις (docs/push.md): τις δείχνει, και στο πάτημα ανοίγει το αίτημα που αφορούν. Τίποτα δεν αποθηκεύεται εδώ.
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = 'b7b130c7d54b';
+const VERSION = 'e5c8f5af1325';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/badge-96.png',
@@ -182,7 +182,8 @@ self.addEventListener('fetch', event => {
 
 // ── Ειδοποιήσεις (docs/push.md) ──
 // Το μήνυμα έρχεται κρυπτογραφημένο από την Edge Function job-push. Νέο αίτημα στην ειδικότητά του: {id, trade, job, area, when}. Προσωπική:
-// και {kind, note}, όπου reply = απάντηση και quote = προσφορά στο αίτημά του (again: άλλαξε), pick = τον διάλεξε πελάτης.
+// και {kind, note}, όπου reply = απάντηση και quote = προσφορά στο αίτημά του (again: άλλαξε), pick = τον διάλεξε πελάτης, won = ο
+// πελάτης δέχτηκε την προσφορά του.
 // Τα αιτήματα είναι μόνο στην προεπισκόπηση του /max/. Όταν ανοίξουν σε όλους, αλλάζει και εδώ η διεύθυνση.
 const HOME = './?preview=play', JOBS = HOME + '&job=', MINE = HOME + '&mine=';
 const said = v => typeof v === 'string' ? v.trim() : '', uuid = v => /^[0-9a-f-]{36}$/.test(v) ? v : '';
@@ -192,6 +193,7 @@ function wording(d){
   if(d?.kind === 'reply') return ['Σου απάντησε τεχνικός', [job, area], 'mine-reply-' + uuid(d.note), MINE + id];
   if(d?.kind === 'quote') return [d.again === true ? 'Ο τεχνικός άλλαξε την προσφορά' : 'Ήρθε η προσφορά του τεχνικού', [job, area], 'mine-quote-' + id, MINE + id];
   if(d?.kind === 'pick') return ['Σε διάλεξε πελάτης', [job, area, when], 'job-pick-' + id, JOBS + id];
+  if(d?.kind === 'won') return ['Ο πελάτης δέχτηκε την προσφορά', [job, area, when], 'job-won-' + id, JOBS + id];
   if(d?.kind) return ['Νέα ειδοποίηση από το ergolav', [], 'job-', HOME];      // είδος που αυτή η έκδοση δεν ξέρει ακόμα
   return [trade ? 'Νέο αίτημα: ' + trade : 'Νέο αίτημα στο ergolav', [said(d?.job), area, when], 'job-' + id, JOBS + id];
 }

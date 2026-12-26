@@ -95,7 +95,7 @@ async function run(body, f, opts){
 test('μόνο συνδεδεμένος, μόνο POST, μόνο γνωστό σχήμα· χωρίς κλειδί 503· το δημόσιο κλειδί, ποτέ το μυστικό', async () => {
   const f = await fakes();
   for(const [body, opts, status] of [[{}, {jwt: ''}, 401], [{}, {jwt: 'fake'}, 401], [{}, {jwt: 'down'}, 503], [null, {method: 'GET'}, 405], ['{', {}, 400], ['null', {}, 400], ['"x"', {}, 400],
-    [{reply: 'x'}, {}, 400], [{pick: null}, {}, 400], [{quote: [ID]}, {}, 400], [{request: ID, reply: ID}, {}, 400], [{pick: ID, quote: ID}, {}, 400],
+    [{reply: 'x'}, {}, 400], [{pick: null}, {}, 400], [{quote: [ID]}, {}, 400], [{request: ID, reply: ID}, {}, 400], [{pick: ID, quote: ID}, {}, 400], [{won: true}, {}, 400], [{quote: ID, won: ID}, {}, 400],
     [{request: 'x'}, {}, 400], [{request: null}, {}, 400], [{request: [ID]}, {}, 400], [{request: ID + '\n'}, {}, 400], [{request: ID.replace('9', "'")}, {}, 400]]) assert.equal((await run(body, f, opts)).status, status, JSON.stringify([body, opts]));
   assert.deepEqual(f.log.sent, []);
   const key = await run({}, f), text = await key.text();
@@ -136,10 +136,10 @@ test('τίποτα να σταλεί (ξένο, παλιό, σταλμένο): �
   assert.deepEqual(bad.log.out, ['job-push: take_failed']);
 });
 
-// ── Οι προσωπικές: απάντηση, επιλογή, προσφορά ──
+// ── Οι προσωπικές: απάντηση, επιλογή, προσφορά, αποδοχή ──
 const NOTE = '77777777-0000-4000-8000-000000000001', {id: _, ...ABOUT} = REQUEST;
-test('απάντηση, επιλογή, προσφορά: η βάση βρίσκει σε ποιον, με τον λογαριασμό που καλεί. Στο μήνυμα ποτέ όνομα, τηλέφωνο, ποσό ή κείμενο', async () => {
-  for(const [kind, id, topic, again] of [['reply', '66666666-0000-4000-8000-000000000001', NOTE, false], ['pick', ID, ID, false], ['quote', ID, ID, false], ['quote', ID, ID, true]]){
+test('απάντηση, επιλογή, προσφορά, αποδοχή: η βάση βρίσκει σε ποιον, με τον λογαριασμό που καλεί. Στο μήνυμα ποτέ όνομα, τηλέφωνο, ποσό ή κείμενο', async () => {
+  for(const [kind, id, topic, again] of [['reply', '66666666-0000-4000-8000-000000000001', NOTE, false], ['pick', ID, ID, false], ['quote', ID, ID, false], ['quote', ID, ID, true], ['won', ID, ID, false]]){
     const ds = [await device(1), await device(2)];
     const f = await fakes({take: {note: {id: NOTE, kind, request: ID, ...ABOUT, again, name: 'ΚΡΥΦΟ', phone: '6900000000', price: '70', total: 7000, note: 'ΚΡΥΦΟ'}, devices: ds.map(d => d.row)}, answer: url => url.endsWith('/2') ? 410 : 201});
     const res = await run({[kind]: id, user: 'άλλος', p_kind: 'request', kind: 'άλλο'}, f);
@@ -155,7 +155,7 @@ test('απάντηση, επιλογή, προσφορά: η βάση βρίσκ
 
 test('προσωπικές: τίποτα να σταλεί → ίδια απάντηση. Βάση χωρίς τη migration τους → 502, και τα νέα αιτήματα φεύγουν όπως πριν', async () => {
   const f = await fakes();
-  for(const kind of ['reply', 'pick', 'quote']){
+  for(const kind of ['reply', 'pick', 'quote', 'won']){
     const res = await run({[kind]: ID}, f);
     assert.deepEqual([res.status, await res.json(), f.log.sent.length], [200, {ok: true}, 0]);
   }

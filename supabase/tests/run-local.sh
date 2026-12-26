@@ -86,9 +86,19 @@ for t in settings-rls clients-rls signatures-rls market-prices locations-rls; do
 "${psql[@]}" -f "$here/../migrations/20261226000000_job_notes.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/job-notes-rls.sql" | grep -v '^$' | tail -1
 "$here/job-notes-race.sh" "${psql[@]}"
+schema > "$dir/before.sql"
+"${psql[@]}" -f "$here/../migrations/20261227000000_job_note_won.sql"
+"${psql[@]}" -f "$here/../migrations/20261227000000_job_note_won.sql"   # ξανατρέξιμο
+"${psql[@]}" -t -A -f "$here/job-note-won-rls.sql" | grep -v '^$' | tail -1
+"${psql[@]}" -t -A -f "$here/job-notes-rls.sql" | grep -v '^$' | tail -1   # οι άλλες τρεις όπως πριν
+"$here/job-notes-race.sh" "${psql[@]}"
 "${psql[@]}" -t -A -f "$here/job-push-rls.sql" | grep -v '^$' | tail -1   # οι παλιοί κανόνες ισχύουν και με τις ειδοποιήσεις
 "${psql[@]}" -t -A -f "$here/job-photos-rls.sql" | grep -v '^$' | tail -1
 "${psql[@]}" -t -A -f "$here/job-requests-rls.sql" | grep -v '^$' | tail -1
+for again in 1 2; do "${psql[@]}" -t -A -f "$here/../rollback/20261227000000_job_note_won.sql" | tail -1; done
+schema > "$dir/after.sql"
+diff "$dir/before.sql" "$dir/after.sql" || { echo "FAIL: η αναίρεση της 21 άφησε κάτι"; exit 1; }
+"${psql[@]}" -t -A -f "$here/job-notes-rls.sql" | grep -v '^$' | tail -1   # και μετά την αναίρεσή της
 for again in 1 2; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t -A -f "$here/../rollback/20261226000000_job_notes.sql" | tail -1; done
 "${psql[@]}" -t -A -f "$here/job-push-rls.sql" | grep -v '^$' | tail -1   # και μετά την αναίρεσή τους
 "${psql[@]}" -t -A -f "$here/../rollback/20261225000000_job_push.sql" | tail -1
@@ -101,6 +111,7 @@ for again in 1 2; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t 
 "${psql[@]}" < "$here"/../migrations/20261224*_job_photos.sql
 "${psql[@]}" < "$here"/../migrations/20261225*_job_push.sql
 "${psql[@]}" < "$here"/../migrations/20261226*_job_notes.sql
+"${psql[@]}" < "$here"/../migrations/20261227*_job_note_won.sql
 "${psql[@]}" -t -A -f "$here/definer-grants.sql" | tail -1   # και για τις νέες SECURITY DEFINER
 # Όλες οι migrations εφαρμοσμένες: το migration-status.sql (που τρέχει και σε dev/prod) πρέπει να δώσει μόνο true.
 status="$("${psql[@]}" -t -A -F '|' -f "$here/migration-status.sql")"
@@ -111,5 +122,5 @@ open=("${psql[@]}" -d open_defaults)
 "${open[@]}" -f "$here/local-stub.sql"
 for what in tables functions sequences; do "${open[@]}" -c "alter default privileges in schema public grant all on $what to anon, authenticated, service_role"; done
 for m in "$here"/../migrations/*.sql; do PGOPTIONS='-c client_min_messages=warning' "${open[@]}" -f "$m"; done
-for t in job-push-rls job-notes-rls definer-grants; do "${open[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
+for t in job-push-rls job-notes-rls job-note-won-rls definer-grants; do "${open[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
 echo "MIGRATIONS OK"

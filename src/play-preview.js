@@ -1,6 +1,6 @@
 // Προεπισκόπηση της δημόσιας έκδοσης (/max/?preview=play), μόνο για την ομάδα. Στηρίζεται στην προβολή του pilot και
-// αλλάζει μόνο κείμενα, σειρά και εμφάνιση. Καμία νέα αποθήκευση, εκτός από το «το είδα» του καλωσορίσματος στην καρτέλα
-// (sessionStorage). Από το δίκτυο μόνο οι δικές μας σελίδες Όρων και Απορρήτου, όταν πατηθούν.
+// αλλάζει μόνο κείμενα, σειρά και εμφάνιση. Καμία νέα αποθήκευση, εκτός από το «το είδα» του καλωσορίσματος και το «μόλις έστειλε
+// προσφορά» (SENT), στην καρτέλα (sessionStorage). Από το δίκτυο μόνο οι δικές μας σελίδες Όρων και Απορρήτου, όταν πατηθούν.
 import { mountFind } from './play-find.js';
 import { mountJobsNear } from './play-jobs.js';
 import { mountPush } from './play-push.js';
@@ -10,6 +10,13 @@ import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };
 const remember = () => { try { sessionStorage.setItem(SEEN, '1'); } catch { /* ιδιωτική περιήγηση: ξαναφαίνεται */ } };
+
+// Η αρχική μετά την αποστολή ανοίγει με ξαναφόρτωμα (fresh του app.js): εδώ περνά ότι μόλις στάλθηκε, και από ποιον. Μία χρήση.
+const SENT = 'ergolav.play.went', SENT_MS = 5 * 60e3;
+const keepSent = uid => { try { sessionStorage.setItem(SENT, JSON.stringify({uid, at: Date.now()})); } catch { /* ιδιωτική περιήγηση: αρχική χωρίς μήνυμα */ } };
+function takeSent(uid){
+  try { const v = JSON.parse(sessionStorage.getItem(SENT)); sessionStorage.removeItem(SENT); return !!uid && v?.uid === uid && Date.now() - v.at < SENT_MS; } catch { return false; }
+}
 
 const steps = [
   ['Πες τη δουλειά', 'Με τη φωνή σου ή γράφοντας, όπως θα την έλεγες στον πελάτη.'],
@@ -127,8 +134,9 @@ async function readLegal(from){
 }
 
 /** Η αρχική του τεχνικού. push: ειδοποιήσεις (src/push.js). busy(): μιλάει στο μικρόφωνο. mayLeave(): δεν χάνεται μισή προσφορά.
+ *  leavePdf(id, before): η προσφορά έφυγε, στην αρχική από την αρχή, αν βλέπει ακόμα αυτήν (before: λίγο πριν φύγει).
  *  see(id, back): το αίτημα στην πλευρά του πελάτη. openQuote(id, back): το PDF αποθηκευμένης προσφοράς. back(): πού γυρίζει το «πίσω» τους. */
-export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, show, cta, home, profile, quotes, accept, eur, newClient = () => {}, live = null, markSent = () => {}, push = null, busy, mayLeave = () => true}){
+export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, show, cta, home, profile, quotes, accept, eur, newClient = () => {}, live = null, markSent = () => {}, leavePdf = () => {}, push = null, busy, mayLeave = () => true}){
   // Αρχική: πρώτα η νέα προσφορά με μεγάλο μικρόφωνο, μετά τα υπόλοιπα.
   const start = $('s-start');
   start.querySelector('h1').textContent = 'Τι δουλειά έχεις;';
@@ -184,7 +192,16 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
   const refresh = () => { const n = jobs.news(); near.classList.toggle('hot', !!n); near.querySelector('small').textContent = n || 'Δες ποιοι ψάχνουν τεχνικό τώρα'; };
   refresh();
   if(live){
-    const send = quoteSender({live, links, quotes, markSent, eur});
+    // Μόλις γύρισε από αποστολή: το λέει μία φορά, μέχρι να ανοίξει άλλη οθόνη.
+    let sent = null;
+    if(takeSent(live.user())){
+      sent = document.createElement('p');
+      sent.id = 'playSent'; sent.tabIndex = -1; sent.setAttribute('role', 'status');
+      sent.textContent = 'Η προσφορά στάλθηκε. Μόλις απαντήσει ο πελάτης, θα το δεις εδώ.';
+      start.prepend(sent);
+      if(start.classList.contains('on')) sent.focus({preventScroll: true});
+    }
+    const send = quoteSender({live, links, quotes, markSent, eur, done: id => { if(!jobs.half()) leavePdf(id, () => keepSent(live.user())); }});
     let built = null;      // γράφτηκε χωρίς σήμα: δένεται με το αίτημα μόλις φορτωθεί
     onRequest(() => { if(built) links.bind(built); links.won(quotes, accept); send.paint(); refresh(); });
     links.won(quotes, accept);
@@ -193,8 +210,10 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
       closed: id => !!id && links.isWon(id),
       /** Από ειδοποίηση κατευθείαν στο αίτημα. '' = η λίστα. */
       openJob,
+      /** Άνοιξε μετά από αποστολή: μένει στην αρχική, κι ας μην πέρασε από την επιλογή ρόλου. */
+      sentHome: !!sent,
       /** Κάθε φορά που ανοίγει οθόνη. */
-      at: id => alerts?.shown(id),
+      at(id){ if(id !== 's-start') sent?.remove(); alerts?.shown(id); },
       /** Ο διακόπτης των ειδοποιήσεων στο αίτημα του πελάτη. */
       bell: () => alerts?.bell('client') || '',
       /** was: πού ήταν όταν πάτησε την ειδοποίηση. */
@@ -278,7 +297,7 @@ export function quoteLinks(live, store = () => localStorage){
 }
 
 /** «Στείλε την προσφορά στον πελάτη», πάνω από το PDF: μόνο σε προσφορά που γράφτηκε για αίτημα, και μόνο προς τον πελάτη του. */
-function quoteSender({live, links, quotes, markSent, eur}){
+function quoteSender({live, links, quotes, markSent, eur, done}){
   const box = document.createElement('div');
   box.className = 'card'; box.id = 'playSend'; box.hidden = true;
   document.querySelector('#s-pdf .lede').after(box);
@@ -314,6 +333,7 @@ function quoteSender({live, links, quotes, markSent, eur}){
       if(q === mine) bad = err;
       paint();
       if(err) live.refresh();      // μπορεί στο μεταξύ να την αποδέχτηκε
+      else if(q === mine) done(mine.id);
     };
   }
   return {paint, show(next){ q = next; bad = ''; paint(); if(!live.loaded()) live.refresh(); }};

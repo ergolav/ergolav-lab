@@ -90,7 +90,7 @@ playModule?.dropUnowned();      // αντιγραμμένη ή επαναφερ�
 playModule?.ownTab(storedSession()?.user?.id);      // άλλος λογαριασμός στην ίδια καρτέλα: τίποτα από τον προηγούμενο
 if(LIVE) try { sessionStorage.removeItem('ergolav.play.return'); } catch { /* τίποτα */ }
 let play = null, playHome = null;
-let jumped = null;            // πάτησε ειδοποίηση ενώ έκανε κάτι άλλο: {back, writing}, πού γυρίζει με το «Πίσω» (openJob)
+let jumped = null;            // πάτησε ειδοποίηση ενώ έκανε κάτι άλλο: {back, writing, unsaved}, πού γυρίζει με το «Πίσω» (openJob)
 let moving = false;           // μόλις συνδέθηκε λογαριασμός με άλλες οθόνες από αυτής της σελίδας: ως το ξαναφόρτωμα δεν ανοίγει καμία
 let reloading = false;        // η σελίδα ξαναφορτώνει ήδη: το «πίσω» του κινητού δεν αγγίζει το ιστορικό (src/phone-back.js)
 function reload(){ reloading = true; location.reload(); }
@@ -1928,6 +1928,11 @@ if(PILOT){
     // Αν ήρθε στο αίτημα από ειδοποίηση ενώ έφτιαχνε άλλη προσφορά, εκείνη μένει όπως ήταν.
     openQuote: (id, back) => { const was = SHOWN; openSaved(id); histReturn = () => { SHOWN = was; back(); }; $('histBack').textContent = '← Αίτημα'; },
     markSent: id => { if(getQuote(id)?.status === 'draft' && updateQuote(id, {status: 'sent'}) && SHOWN?.id === id) SHOWN.status = 'sent'; },
+    // Στάλθηκε: στην αρχική, καθαρή και με νέο αριθμό. Όχι αν στο μεταξύ έκανε κάτι άλλο, ή αν έχει αφήσει άλλη προσφορά που θα χανόταν.
+    leavePdf: (id, before) => {
+      if(document.querySelector('.screen.on')?.id !== 's-pdf' || SHOWN?.id !== id || over() || jumped?.writing || jumped?.unsaved) return;
+      before(); fresh();
+    },
     newClient: () => {
       // Με τη βάση, νέα προσφορά: ποτέ πάνω σε αυτήν που είναι ανοιχτή. false = ο τεχνικός δεν θέλει να χάσει μια μη αποθηκευμένη.
       if(live){ if(!leaveOk()) return false; leaving = false; quoteNo = null; quoteId = null; SHOWN = null; }
@@ -2057,7 +2062,7 @@ if(push && playHome){
     await settle();
     if(!['s-ads', 's-start'].includes(cur())){
       const here = returnHere(), writing = quoteNo == null && (cur() === 's-lines' || (cur() === 's-listen' && !!transcript.textContent.trim()));
-      jumped = {writing, back(){ jumped = null; here(); }};
+      jumped = {writing, unsaved: atRisk(), back(){ jumped = null; here(); }};
     }
     playHome.openJob(id);
   };
@@ -2069,7 +2074,8 @@ if(push && playHome){
   };
 }
 // Επιστροφή από Google ή σύνδεσμο email (?code, ?error): η σύνδεση συνεχίζει χωρίς να ξαναρωτήσουμε.
-if(play && !draft && !authLocked && play.resume()) { /* το αίτημα που περίμενε τη σύνδεση */ }
+if(playHome?.sentHome && !authLocked && !push?.waits() && !push?.waits('mine')) { /* μόλις έστειλε προσφορά: στην αρχική του τεχνικού */ }
+else if(play && !draft && !authLocked && play.resume()) { /* το αίτημα που περίμενε τη σύνδεση */ }
 else if(playHome && !draft && !authLocked && PROFILE && push?.waits()) void openJob(push.take());
 else if(playHome && !draft && !authLocked && push?.waits('mine')) void openMine(push.take());
 // Αποσυνδεμένος πελάτης από ειδοποίηση: μένει στη σύνδεση, και μετά ανοίγει το αίτημά του.

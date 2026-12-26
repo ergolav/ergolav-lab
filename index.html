@@ -1008,6 +1008,8 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play #playClient[open] summary::after{transform:rotate(-135deg) translate(-3px,-3px)}
 .play #playClient[open]{padding-bottom:16px}
 .play #adsOpen{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 4px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--ok) 45%,var(--paper));border-radius:16px;background:color-mix(in srgb,var(--ok) 12%,var(--paper));color:var(--ink);font:inherit;text-align:left}
+.play #playSent{margin:0 0 16px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--ok) 45%,var(--paper));border-radius:14px;background:color-mix(in srgb,var(--ok) 12%,var(--paper));color:color-mix(in srgb,var(--ok) 72%,var(--ink));font-weight:600;line-height:1.4}
+.play #playSent:focus{outline:none}
 .play #adsOpen b{display:block;font-size:17px}
 .play #adsOpen small{display:block;margin-top:2px;font-size:13px;color:var(--dim)}
 .play #adsOpen i{font-style:normal;font-size:30px;line-height:1;color:var(--ok)}
@@ -1025,6 +1027,7 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play :is(.pj-ok,.pj-wait){display:block;margin-bottom:12px;color:color-mix(in srgb,var(--ok) 86%,var(--ink))}
 .play .pj-wait{color:var(--pen)}
 .play #s-ads .fd-tag{display:inline-block;padding:3px 10px;border-radius:9px;background:var(--warn-soft);color:color-mix(in srgb,var(--warn) 86%,var(--ink));font-weight:600;font-size:13px}
+.play #s-ads .fd-tag.shut{background:var(--bg);color:var(--ink)}
 .play #s-ads>.fd-tag{margin:10px 0 14px}
 .play .pj-one>div{display:block}
 .play .pj-form .field{margin-top:12px}

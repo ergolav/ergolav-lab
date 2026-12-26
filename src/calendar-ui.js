@@ -257,7 +257,7 @@ export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, no
     sheetEl.scrollTop = 0;
     $('calSheetBody').querySelector('[data-a="close"]').onclick = closeSheet;
     $('veil').classList.add('on'); sheetEl.classList.add('on'); sheetEl.inert = false;
-    setTimeout(() => ((focus && $('calSheetBody').querySelector(focus)) || $('calSheetBody').querySelector('[aria-pressed="true"]') || $('calSheetBody').querySelector('button'))?.focus(), 60);
+    setTimeout(() => ((focus && $('calSheetBody').querySelector(focus)) || $('calSheetBody').querySelector('[aria-pressed="true"]') || $('calSheetBody').querySelector('button:not(:disabled)'))?.focus(), 60);
     return $('calSheetBody');
   }
   function closeSheet(){

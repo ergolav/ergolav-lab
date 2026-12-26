@@ -996,7 +996,13 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play #startGrid .ghost{min-height:60px}
 .play #playClient{margin-top:4px}
 .play #playClient summary{color:var(--pen);font-size:15px}
-.play #roleChange{display:block;margin:10px auto 0}
+.play #roleChange{width:100%;min-height:64px;display:flex;align-items:center;gap:14px;margin:18px 0 0;padding:12px 16px;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);text-align:left}
+.play #roleChange svg{flex:none;width:40px;height:40px;box-sizing:border-box;padding:9px;border-radius:12px;background:color-mix(in srgb,var(--pen) 12%,var(--paper));fill:none;stroke:var(--pen);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.play #roleChange span{flex:1;min-width:0}
+.play #roleChange b{display:block;font-size:17px}
+.play #roleChange small{display:block;margin-top:2px;font-size:14px;color:var(--dim)}
+.play #roleChange i{font-style:normal;font-size:30px;line-height:1;color:var(--pen)}
+.play #roleChange:active{border-color:var(--pen)}
 .play #s-done>.card:not(:has(button)):not(:has(.stat)){display:none}
 .play .play-check{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;margin:18px 0;font-size:15px;line-height:1.45}
 .play .play-check input{width:24px;height:24px;margin:0;accent-color:var(--pen)}
@@ -1020,6 +1026,10 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play .pj-filter{margin:18px 0}
 .play .pj-text{margin:0 0 12px;line-height:1.45}
 .play .fd-card .fd-who{margin:12px 0}
+.play .pj-skip{display:block;width:100%;min-height:48px;margin:8px 0 -8px;padding:8px;border-radius:12px;color:var(--dim);font-size:16px;font-weight:600}
+.play #s-ads .pj-dropped{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.play #s-ads .pj-dropped p{margin:0}
+.play .pj-dropped .ghost{flex:none;min-height:48px}
 .play .pj-meta{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 14px;font-size:14px}
 .play .pj-meta span{padding:4px 11px;border-radius:9px;background:var(--bg)}
 /* Κείμενο πάνω σε χρωματιστό φόντο: αντίθεση πάνω από 4,5:1 και στα δύο θέματα. */

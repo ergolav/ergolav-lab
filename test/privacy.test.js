@@ -30,6 +30,13 @@ test('«Άλλαξέ το» (ALLAXE_BOT_ENABLED): κανόνες και αναλ
   assert.match(text, /χωρίς κείμενα, χωρίς χρήστη/);
 });
 
+test('αιτήματα πελατών και ειδοποιήσεις: δεν ανοίγουν σε όλους πριν τα πει το Απόρρητο (docs/privacy-requests-draft.md)', () => {
+  const says = (...all) => { for(const must of all) assert.match(text, must, `το Απόρρητο δεν λέει ${must}`); };
+  if(CONFIG.REQUESTS_ENABLED === true) says(/το αίτημά σου/i, /το τηλέφωνό σου/, /14 ημέρες/, /90 ημέρες/);
+  if(CONFIG.REQUEST_PHOTOS_ENABLED === true) assert.doesNotMatch(text, /φωτογραφίες εργασίας μπαίνουν μόνο στο PDF/, 'οι φωτογραφίες ενός αιτήματος ανεβαίνουν');
+  if(CONFIG.REQUEST_PUSH_ENABLED === true) says(/ειδοποιήσεις/i, /Google, Apple, Mozilla ή Microsoft/, /180 ημέρες/);
+});
+
 test('προσωρινό κείμενο: μένει η σήμανση «υπό νομικό έλεγχο» μέχρι την έγκριση', () => {
   assert.match(html, /Προσωρινό κείμενο, υπό νομικό έλεγχο/);
   assert.match(html, /Τελευταία αλλαγή: \d{1,2} [Α-Ωα-ωάέήίόύώ]+ 20\d\d/);
@@ -39,7 +46,8 @@ test('διαγραφή λογαριασμού: το παράθυρο λέει Ο
   const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const dialog = index.match(/<p id="acctDelWhat">([^<]+)<\/p>/)?.[1] || '';
   const how = text.match(/Πώς τα σβήνεις(.*?)Cookies/)?.[1] || '';
-  for(const what of ['email', 'στοιχεία της επιχείρησης', 'λογότυπο', 'προσφορές', 'πελάτες', 'δικές σου τιμές', 'ρυθμίσεις', 'κανόνες', 'αναλύσεις']){
+  for(const what of ['email', 'στοιχεία της επιχείρησης', 'λογότυπο', 'προσφορές', 'πελάτες', 'δικές σου τιμές', 'ρυθμίσεις', 'κανόνες', 'αναλύσεις',
+    ...(CONFIG.REQUESTS_ENABLED === true ? ['αιτήματα'] : []), ...(CONFIG.REQUEST_PUSH_ENABLED === true ? ['ειδοποιήσεων'] : [])]){
     assert.ok(dialog.includes(what), `το παράθυρο διαγραφής δεν λέει «${what}»`);
     assert.ok(how.includes(what), `το Απόρρητο («Πώς τα σβήνεις») δεν λέει «${what}»`);
   }

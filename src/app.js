@@ -38,6 +38,7 @@ import { recipient, recipientHtml, techContact, signsHtml, titleCase } from './p
 import { getStamp, setStamp, setViewer as setStampViewer, wipeStamp } from './stamp.js';
 import { suggest as suggestClients } from './clients.js';
 import { dayPlan } from './day-map.js';
+import { setViewer as setExpenseViewer, listExpenses, wipeExpenses } from './expenses.js';
 import { getWorkArea, reference, setCity, setShop, setViewer as setAreaViewer, wipeWorkArea } from './work-area.js';
 import { findCities, cityById } from './cities.js';
 import { mountMapSection } from './map-section.js';
@@ -1335,11 +1336,11 @@ const syncHistoryButton = () => {
 };
 // histReturn: πού γυρίζει το «←» του PDF (ημερολόγιο, ή η καρτέλα πελάτη από όπου άνοιξε).
 let histReturn = null;
-const calendar = mountCalendar({show, cta, onOpen: key => { histReturn = null; $('histBack').textContent = calendar.view === 'list' ? '← Προσφορές' : '← Ημερολόγιο'; openSaved(key); }, onNew: () => fresh(),
+const calendar = mountCalendar({show, cta, onOpen: key => { histReturn = null; $('histBack').textContent = PLAY || calendar.view === 'list' ? '← Προσφορές' : '← Ημερολόγιο'; openSaved(key); }, onNew: () => fresh(),
   onChange: () => { syncHistoryButton(); quoteSync?.changed(); clientsUi?.refresh(); },
-  dayMap: MAP_ENABLED ? (el, jobs, day) => renderDayMap(el, jobs, day) : null});
+  hub: PLAY ? playModule.quotesHub() : null, dayMap: MAP_ENABLED ? (el, jobs, day) => renderDayMap(el, jobs, day) : null});
 $('historyOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'month'}); };
-$('quotesOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'list'}); };
+$('quotesOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: PLAY ? 'month' : 'list'}); };
 $('statsOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'stats'}); };
 $('histBack').onclick = () => histReturn ? histReturn() : calendar.open({reset: false});     // πίσω εκεί που ήταν (μήνας, μέρα, προβολή)
 // ─── Καρτέλα πελάτη (CLIENTS_ENABLED, μόνο Pro/Max): με το flag κλειστό δεν στήνεται τίποτα ───
@@ -1741,8 +1742,9 @@ const account = authUi = mountAccount({show, cta, reload, here: returnHere, home
   onDb: uid => { if(QUOTES_SYNC_ENABLED) ownDevice(uid); },
   quotes: QUOTES_SYNC_ENABLED ? {
     pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) + (CLIENTS_ENABLED ? clientsPending(uid) : 0) + (MAP_ENABLED ? locationsPending(uid) : 0) : 0); },
+    localOnly: () => listExpenses().length > 0,
     flush: () => syncAccount({full: true}),
-    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED || PILOT){ wipeLocations(uid); forgetLocationSync(uid); wipeWorkArea(uid); } if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
+    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED || PILOT){ wipeLocations(uid); forgetLocationSync(uid); wipeWorkArea(uid); } wipeExpenses(uid); if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
   } : null,
   onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); if(v) teamRecheck().then(other => other && reload()); },
   onProfileChange: () => {
@@ -1807,6 +1809,7 @@ if(account.enabled){
   setViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(CLIENTS_ENABLED) setClientViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(MAP_ENABLED || PILOT){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
+  setExpenseViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(SIGNATURE_ENABLED) setStampViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   viewerChanged('boot');
 } else if(MAP_ENABLED) migrateLegacy(listClients());      // χωρίς λογαριασμούς (τεστ)

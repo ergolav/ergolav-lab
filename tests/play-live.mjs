@@ -311,6 +311,8 @@ async function step(p, name){
   if(shots && p.w === 360) await p.screenshot({path: path.join(shots, String(++shot).padStart(2, '0') + '-' + name + '.png')});
 }
 const wake = p => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));      // η σελίδα ξανάγινε ορατή
+/** Γύρισε ό,τι είχε ζητήσει η οθόνη. Αλλιώς το wake που ακολουθεί ενώνεται με εκείνο το διάβασμα (refresh), που δεν ξέρει την αλλαγή: φαίνεται στα 10″. */
+const calm = p => p.waitForTimeout(300);
 const role = async (p, id) => { if(!await p.isVisible('#s-roles.on')){ await p.click('#roleChange'); } await p.click(id); if(await p.isVisible('#playBegin')) await p.click('#playBegin'); };
 const next = p => p.click('#s-wait [data-next]');
 async function form(p, {area = 'Παγκράτι', name = 'Μαρία Δοκιμαστική', tel = '6900000001', text = '<img src=x onerror=alert(1)> Στάζει', trade = 'Υδραυλικός', job = 'Διαρροή'} = {}){
@@ -1285,12 +1287,12 @@ async function accepted(w){
   // Απαντούν και οι δύο στο πρώτο, και ο πελάτης διαλέγει τον έναν. Στο δεύτερο ο άλλος δεν απαντά ποτέ.
   const a = ask('Παγκράτι'), b = ask('Κυψέλη', {pick: true}); for(const [who, name] of [[T, 'Τεχνικός Ένα'], [O, 'Τεχνικός Δύο']]) db.call(who, 'job_reply', {p_request: a, p_name: name, p_available: 'Αύριο', p_price: '', p_note: ''});
   await role(o, '#playTech'); await wake(o); await o.click('#adsOpen'); await o.waitForSelector(`[data-open="${a}"]`); assert.deepEqual(await chips(o), [1, 1]); assert.equal(near(b, O), undefined, 'το δίνει η βάση σε όποιον δεν απάντησε');
-  db.call(C, 'job_pick', {p_request: a, p_reply: db.call(C, 'job_sync', {}).mine.find(r => r.id === a).replies[0].id}); await wake(o); await says(o, S, /Καμία δουλειά/);
+  await calm(o); db.call(C, 'job_pick', {p_request: a, p_reply: db.call(C, 'job_sync', {}).mine.find(r => r.id === a).replies[0].id}); await wake(o); await says(o, S, /Καμία δουλειά/);
   await nowhere(o, a, 'δεν διαλέχτηκε'); assert.deepEqual(await chips(o), [0, 1]); await tab(o, 'sent'); assert.match(await card(o, a), /Κλειστή[^]*Διάλεξε άλλον τεχνικό/); assert.equal(await has(o, b), 0); await step(o, 'closed-other');
   // Αποδοχή όσο έχει ανοιχτή τη λίστα: φεύγει, και το λέει η αρχική. Από εκεί τη βλέπει μία τελευταία φορά.
   for(const id of [a, b]) db.call(T, 'job_send_quote', {p_request: id, p_quote_id: 'q-' + id, p_total: 9000, p_labor: 9000, p_lines: []});
   await role(t, '#playTech'); await wake(t); await t.click('#adsOpen'); await t.waitForSelector(`[data-open="${a}"]`); assert.deepEqual(await chips(t), [2, 2]);
-  db.call(C, 'job_accept', {p_request: a, p_version: near(a).quote.version}); await wake(t); await t.waitForSelector(`[data-open="${a}"]`, {state: 'detached'}); await nowhere(t, a, 'αποδεκτή'); assert.equal(await has(t, b), 1); assert.deepEqual(await chips(t), [1, 2]);
+  await calm(t); db.call(C, 'job_accept', {p_request: a, p_version: near(a).quote.version}); await wake(t); await t.waitForSelector(`[data-open="${a}"]`, {state: 'detached'}); await nowhere(t, a, 'αποδεκτή'); assert.equal(await has(t, b), 1); assert.deepEqual(await chips(t), [1, 2]);
   await t.click('#navBack'); await says(t, '#adsOpen', /Ο πελάτης αποδέχτηκε την προσφορά σου/); await t.click('#adsOpen'); assert.equal(await t.getAttribute(S + ' [data-open]', 'data-open'), a, 'όχι πρώτη'); assert.match(await card(t, a), /Κλειστή[^]*Αποδέχτηκε την προσφορά/); assert.deepEqual(await chips(t), [1, 2]); await step(t, 'closed-last');
   await tab(t, 'all'); assert.equal(await has(t, a), 0); await tab(t, 'mine'); await t.click(`[data-open="${a}"]`); await t.waitForSelector('.pj-won'); await t.click('#navBack'); assert.equal(await has(t, a), 1);
   await t.click('#navBack'); await t.waitForSelector('#s-start.on'); assert.doesNotMatch(await t.innerText('#adsOpen'), /αποδέχτηκε/); await t.click('#adsOpen'); await nowhere(t, a, 'δεύτερη φορά'); await home(t); await t.click('#adsOpen'); await t.waitForSelector(`[data-open="${b}"]`); await nowhere(t, a, 'μετά από ξαναφόρτωμα');
@@ -1299,7 +1301,7 @@ async function accepted(w){
   const c = ask('Βύρωνας', {pick: true}); db.call(C, 'job_accept', {p_request: b, p_version: near(b).quote.version}); await home(t); await says(t, '#adsOpen', /Σε διάλεξε πελάτης/); await t.click('#adsOpen'); await t.waitForSelector(`[data-open="${c}"]`); assert.equal(await has(t, b), 0);
   db.call(T, 'job_send_quote', {p_request: c, p_quote_id: 'q-' + c, p_total: 9000, p_labor: 9000, p_lines: []}); await home(t); await says(t, '#adsOpen', /αποδέχτηκε/);
   // Το είδε μέσα στο ίδιο το αίτημα: δεν ξαναβγαίνει στη λίστα.
-  await t.click('#adsOpen'); await t.click(`[data-open="${c}"]`); db.call(C, 'job_accept', {p_request: c, p_version: near(c).quote.version}); await wake(t); await says(t, S, /Αποδέχτηκε την προσφορά\./); await t.click('#navBack'); assert.equal(await has(t, c), 0); await t.click('#navBack'); assert.doesNotMatch(await t.innerText('#adsOpen'), /αποδέχτηκε/);
+  await t.click('#adsOpen'); await t.click(`[data-open="${c}"]`); await calm(t); db.call(C, 'job_accept', {p_request: c, p_version: near(c).quote.version}); await wake(t); await says(t, S, /Αποδέχτηκε την προσφορά\./); await t.click('#navBack'); assert.equal(await has(t, c), 0); await t.click('#navBack'); assert.doesNotMatch(await t.innerText('#adsOpen'), /αποδέχτηκε/);
   for(const p of [t, o]){ assert.deepEqual(p.errors, []); await p.context().close(); }
   console.log('accepted', w, 'OK');
 }

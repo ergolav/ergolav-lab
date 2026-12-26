@@ -542,12 +542,13 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     if(!$('acctOutBox').hidden) return;
     flushed = false;
     if(online()){ const done = working($('acctSignOut'), 'Συγχρονισμός…'); try { flushed = (await quotes.flush()) === true; } catch {} done(); }
-    const left = quotes.pending(), safe = flushed && !left;
+    const left = quotes.pending(), safe = flushed && !left, here = safe && !!quotes.localOnly?.();      // here: τα έξοδα δεν ανεβαίνουν στον λογαριασμό
     $('acctOutNote').textContent = left
       ? `${left === 1 ? '1 αλλαγή δεν έχει' : `${left} αλλαγές δεν έχουν`} ανέβει ακόμα στον λογαριασμό. Μένουν σε αυτή τη συσκευή και ανεβαίνουν όταν ξανασυνδεθείς με σήμα.`
+      : here ? 'Τα δεδομένα σου είναι και στον λογαριασμό, εκτός από τα έξοδα που έγραψες στα Κέρδη. Αυτά υπάρχουν μόνο εδώ, και αν σβήσεις τη συσκευή χάνονται.'
       : safe ? 'Όλα τα δεδομένα σου είναι και στον λογαριασμό.'
       : 'Δεν μπόρεσα να ελέγξω ότι όλα είναι στον λογαριασμό (χωρίς σήμα). Τα δεδομένα μένουν σε αυτή τη συσκευή.';
-    $('acctOutWipe').checked = safe;
+    $('acctOutWipe').checked = safe && !here;
     $('acctOutWipe').disabled = !safe;
     $('acctOutWipeRow').classList.toggle('off', !safe);
     $('acctOutBox').hidden = false;

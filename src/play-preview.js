@@ -6,6 +6,7 @@ import { mountJobsNear } from './play-jobs.js';
 import { mountPush } from './play-push.js';
 import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, sameQuote, leaveForGoogle, leftForGoogle, dropUnclaimed, readDraft, ago } from './play-request.js';
 export { ownTab, dropUnowned, dropUnclaimed, createLive, readDraft as claimDraft } from './play-request.js';
+export { quotesHub } from './play-calendar.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };

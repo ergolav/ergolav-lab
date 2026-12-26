@@ -994,6 +994,73 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play .play-h2{font-size:18px;margin:30px 0 12px}
 .play #startGrid{max-width:none;margin-bottom:14px}
 .play #startGrid .ghost{min-height:60px}
+/* Προσφορές: «Μήνας | Λίστα | Κέρδη» και «Βρες μου κενό» (src/play-calendar.js) */
+.play #calFind:not([hidden]){width:100%;min-height:54px;margin:2px 0 4px;border-radius:14px;background:var(--ok);color:var(--paper);font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center;gap:10px}
+.play :is(#calFind,.cal-acts) svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.max-pilot.play #calViews:not([hidden]){display:flex!important;width:100%;border-radius:14px;padding:3px}
+.play #calViews button{flex:1;min-height:48px;padding:0 6px;font-size:16px;border-radius:11px}
+.play #calViews [aria-pressed="true"]{background:var(--pen);color:var(--paper)}
+.play .cal-nav{margin:14px 0 8px}
+.play .cal-arrow{width:44px}
+.play #calTitle{font-size:16px;white-space:nowrap}
+.play #calGrid{gap:4px;margin-top:0;padding:10px 6px;background:var(--paper);border:1px solid var(--line);border-radius:18px}
+.play .cal-d{gap:0;min-height:54px;padding-top:4px}
+.play .cal-d .cal-n{font-weight:600}
+.play .cal-d .cal-dots{font-size:13px;line-height:1;height:14px}
+.play .cal-d.today .cal-n{background:none;color:inherit;font-weight:800;box-shadow:inset 0 0 0 2px currentColor}
+.play .cal-d.sel{box-shadow:0 0 0 3px var(--ink)}
+.play :is(.cal-d.lv0,.lv0){background:none}
+.play :is(.cal-d.lv1,.lv1){background:color-mix(in srgb,var(--pen) 16%,var(--paper))}
+.play :is(.cal-d.lv2,.lv2){background:color-mix(in srgb,var(--pen) 40%,var(--paper));color:var(--ink)}
+.play :is(.cal-d.lv3,.lv3){background:var(--pen);color:var(--paper)}
+.play .cal-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 4px 0;font-size:14px;color:var(--dim)}
+.play .cal-key span{display:flex;align-items:center;gap:7px}
+.play .cal-key i{width:16px;height:16px;border-radius:5px;border:1px solid var(--line)}
+.play .cal-free{margin-top:12px;padding:18px;text-align:center;color:var(--dim);background:var(--paper);border:1px dashed var(--line);border-radius:16px}
+.play .cal-acts{flex-wrap:nowrap}
+.play .cal-acts button{flex:1 1 auto;justify-content:center;min-height:48px;padding:0 6px}
+.play .cal-acts .q-del{flex:0 0 50px;margin:0}
+.play .cal-acts .q-del.sure{flex:0 0 auto;padding:0 8px;color:var(--warn)}
+.play .cal-acts:has(.sure) :is(svg,.dot){display:none}
+.play #calSheet #costErr{color:var(--err);font-size:15px}
+@media(max-width:350px){.play .cal-nav{gap:0}.play #calTitle{font-size:14.5px}.play .cal-arrow{width:38px}.play .cal-today{padding:0 9px;margin-left:2px;font-size:14px}.play .cal-acts button{font-size:13.5px;padding:0 4px;gap:5px}}
+.play #calMsg:not([hidden]){position:fixed;z-index:30;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(404px,calc(100% - 32px));box-sizing:border-box;margin:0;padding:6px 8px 6px 16px;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:14px;background:var(--ink);color:var(--bg);font-size:16px}
+.play #calMsg button{flex:none;min-height:48px;padding:0 12px;color:inherit;font-weight:700;text-decoration:underline}
+.play .hub-row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;margin-bottom:8px;padding:6px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);text-align:left;font-size:16px;overflow-wrap:anywhere}
+.play .hub-row.first{background:var(--pen-soft);border-color:var(--pen)}
+.play .hub-row small{flex:none;margin-left:auto;color:var(--dim);font-size:14px}
+.play .hub-row .dot{width:9px;height:9px;margin-right:9px}
+.play #calSheet h3{font-size:19px;font-weight:700;color:var(--ink);margin-bottom:6px}
+.play #calSheet h4{font-size:14px;color:var(--dim);margin:14px 0 8px}
+.play #calSheetBody>p{font-weight:400;font-size:15px;color:var(--dim)}
+.play #calSheet .sheet-btns button{min-height:52px}
+.play .hub-check{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;font-weight:600}
+.play .hub-check input{width:24px;height:24px;flex:none;margin:0;accent-color:var(--pen)}
+.play .hub-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}
+.play .hub-chips>span{flex-basis:100%;font-size:14px;color:var(--dim)}
+.play #calSheet .field{margin-top:10px;background:var(--bg)}
+.play #calSheet .field:focus-within{border-color:var(--pen);box-shadow:0 0 0 1px var(--pen)}
+.play .hub-drop{display:block;width:100%;min-height:48px;margin-top:6px;color:var(--err);font-weight:600;font-size:16px}
+.play .mon-big{padding:18px;border-radius:18px;background:var(--ok);color:var(--paper)}
+.play .mon-big.minus{background:var(--err)}
+.play .mon-big span{font-weight:600}
+.play .mon-big strong{display:block;margin:2px 0 6px;font-size:42px;line-height:1.1;font-weight:800}
+.play .mon-big p{margin:0;line-height:1.4}
+.play .mon-card{margin-top:12px;padding:16px;background:var(--paper);border:1px solid var(--line);border-radius:16px}
+.play .mon-card h2{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 6px;font-size:17px}
+.play .mon-card h2 small{flex:none;font-size:14px;font-weight:600;color:var(--dim)}
+.play .mon-cost{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;gap:10px;align-items:center;width:100%;min-height:52px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.play .mon-cost small{display:block;font-size:14px;color:var(--dim)}
+.play .mon-cost i{font-style:normal;font-size:22px;color:var(--dim)}
+.play .mon-plus{width:100%;min-height:50px;margin-top:12px;border:1px dashed var(--pen);border-radius:12px;color:var(--pen);font-weight:700;font-size:16px}
+.play .mon-bar{margin-top:12px}
+.play .mon-bar>div{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.play .mon-bar>i{display:block;height:10px;margin-top:5px;border-radius:6px;background:var(--bg);overflow:hidden}
+.play .mon-bar i i{display:block;height:100%;border-radius:6px}
+.play .mon-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.play .mon-two :is(span,small){display:block;font-size:14px;color:var(--dim)}
+.play .mon-two strong{display:block;font-size:22px;line-height:1.35;overflow-wrap:anywhere}
+.play .mon-note{margin:12px 4px 0;font-size:14px;line-height:1.45;color:var(--dim)}
 .play #playClient{margin-top:4px}
 .play #playClient summary{color:var(--pen);font-size:15px}
 .play #roleChange{width:100%;min-height:64px;display:flex;align-items:center;gap:14px;margin:18px 0 0;padding:12px 16px;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);text-align:left}

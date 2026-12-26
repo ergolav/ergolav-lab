@@ -160,8 +160,8 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
   // Η ανάγνωση φωτογραφίας ζητά προσωπικό κλειδί AI: δεν ταιριάζει σε νέο χρήστη.
   $('photo').parentElement.hidden = true;
   const find = document.createElement('button');
-  find.type = 'button'; find.id = 'roleChange'; find.className = 'linkbtn';
-  find.textContent = 'Αλλαγή: τεχνικός ή ψάχνω τεχνικό';
+  find.type = 'button'; find.id = 'roleChange';
+  find.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7"/></svg><span><b>Αλλαγή ρόλου</b><small>Τεχνικός ή ψάχνω τεχνικό</small></span><i aria-hidden="true">›</i>';
   find.onclick = choose;
   start.append(find);
 
@@ -170,7 +170,7 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
   const links = live && quoteLinks(live);
   const alerts = live && push && mountPush({push, live, busy, trade: () => profile() ? profile().trade || '' : null});
   const again = id => { show('s-ads', 'Δουλειές'); cta(null); jobs.again(id); };      // πίσω στο ίδιο αίτημα
-  const jobs = mountJobsNear(screen('s-ads', ''), {eur, live, bell: side => alerts?.bell(side) || '', saved: id => quotes().some(q => q.id === id), told: id => links.told(id), tell: id => links.tell(id), trade: () => profile()?.trade || '', name: () => profile()?.name || '',
+  const jobs = mountJobsNear(screen('s-ads', ''), {eur, live, bell: side => alerts?.bell(side) || '', saved: id => quotes().some(q => q.id === id), told: id => links.told(id), tell: id => links.tell(id), hid: id => links.hid(id), hide: (id, on) => links.hide(id, on), trade: () => profile()?.trade || '', name: () => profile()?.name || '',
     seeClient: id => live ? see(id, () => again(id)) : document.getElementById('playFind').click(),
     written: () => links.written(quotes), openQuote: (quote, id) => openQuote(quote, () => again(id)),
     quote: (a, c) => {
@@ -279,6 +279,9 @@ export function quoteLinks(live, store = () => localStorage){
     /** Αποδοχές που είδε ήδη στις «Δουλειές κοντά σου»: μόνο οι κωδικοί των αιτημάτων. */
     told: id => (mine().told || []).includes(id),
     tell(id){ const v = mine(); if(live.user() && !v.told?.includes(id)) save({...v, told: [id, ...(v.told || [])].slice(0, 50)}); },
+    /** «Δεν με ενδιαφέρει»: μόνο οι κωδικοί των αιτημάτων. */
+    hid: id => (mine().hid || []).includes(id),
+    hide(id, on = true){ const v = mine(), rest = (v.hid || []).filter(x => x !== id); if(live.user()) save({...v, hid: on ? [id, ...rest].slice(0, 500) : rest}); },
     /** Αποδοχή πελάτη → won, ΜΙΑ φορά: αν ο τεχνικός αλλάξει μετά την κατάσταση, μένει όπως την έβαλε. */
     won(quotes, accept){
       if(!live.user()) return;

@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,updates,signout,own,offers,sending,accepted,outside,google,opening → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,updates,signout,own,offers,sending,accepted,skipped,outside,google,opening → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -1304,6 +1304,31 @@ async function accepted(w){
   console.log('accepted', w, 'OK');
 }
 
+/** «Δεν με ενδιαφέρει»: δεν ξαναβγαίνει πουθενά, εκτός αν το αναιρέσει ή αν τελικά απαντήσει. */
+async function skipped(w){
+  db.reset();
+  const T = USERS.tech.id, S = '#s-ads', a = ask('Παγκράτι'), b = ask('Κυψέλη'), won = ask('Βύρωνας', {pick: true}), own = ask('Γκύζη', {who: T});
+  const t = await tech('tech', w, 'Τεχνικός Ένα'), has = id => t.locator(`${S} [data-open="${id}"]`).count(), all = async () => +/\d+/.exec(await t.innerText('[data-f=all]'))[0], skip = id => t.click(`[data-skip="${id}"]`);
+  const home = async () => { await t.goto(PLAY); await t.waitForSelector('#s-start.on'); }, list = async () => { await t.click('#adsOpen'); await t.waitForSelector(S + ' [data-open]'); };
+  await role(t, '#playTech'); await t.locator('#roleChange').scrollIntoViewIfNeeded(); assert.match(await t.innerText('#roleChange'), /Αλλαγή ρόλου\s*Τεχνικός ή ψάχνω τεχνικό/); await step(t, 'role-button');
+  await wake(t); await list(); assert.deepEqual([await all(), await t.locator('[data-skip]').count()], [4, 2], 'κουμπί σε δικό του αίτημα, ή σε πελάτη που τον διάλεξε'); assert.equal(await t.locator(`[data-skip="${won}"],[data-skip="${own}"]`).count(), 0);
+  assert.ok((await t.locator(`[data-skip="${a}"]`).boundingBox()).height >= 48); await t.locator(`[data-skip="${b}"]`).scrollIntoViewIfNeeded(); await step(t, 'skip');
+  // Κατά λάθος: στη θέση του η «Αναίρεση».
+  await skip(a); await says(t, '.pj-dropped', /Δεν θα το ξαναδείς/); assert.deepEqual([await has(a), await all(), await t.evaluate(() => 'undo' in document.activeElement.dataset)], [0, 3, true]); await step(t, 'skip-undo');
+  await t.click('[data-undo]'); assert.deepEqual([await has(a), await all(), await t.evaluate(() => document.activeElement.dataset.open)], [1, 4, a]);
+  // Σε κανένα φίλτρο, ούτε μετά από ξαναφόρτωμα. Δεν φεύγει τίποτα προς τη βάση.
+  await skip(a); const sent = t.sent.filter(x => x !== 'job_sync').length; for(const f of ['urgent', 'all', 'mine', 'sent']){ await t.click(`[data-f=${f}]`); assert.deepEqual([await has(a), await t.locator('.pj-dropped').count()], [0, 0], f); }
+  await wake(t); await t.click('[data-f=mine]'); assert.equal(await has(a), 0); await home(); await list(); assert.deepEqual([await has(a), await has(b), await all()], [0, 1, 3]); assert.equal(sent, 0);
+  // Η αρχική δεν το ξαναλέει για νέο.
+  db.call(T, 'job_send_quote', {p_request: won, p_quote_id: 'q', p_total: 9000, p_labor: 9000, p_lines: []}); await home(); await says(t, '#adsOpen', /Νέο αίτημα: Διαρροή, Κυψέλη/); await list(); await skip(b); await t.click('#navBack'); await says(t, '#adsOpen', /Δες ποιοι ψάχνουν τεχνικό τώρα/);
+  // Απάντησε από άλλο κινητό: τον αφορά πάλι. Άλλος λογαριασμός στο ίδιο κινητό: τα βλέπει.
+  db.call(T, 'job_reply', {p_request: a, p_name: 'Τεχνικός Ένα', p_available: 'Αύριο', p_price: '', p_note: ''}); await wake(t); await list(); await t.waitForSelector(`[data-open="${a}"]`); assert.deepEqual([await has(b), await t.locator('[data-skip]').count()], [0, 0]);
+  assert.deepEqual(await t.evaluate(() => Object.entries(JSON.parse(localStorage['ergolav.play.links'])).map(([k, v]) => [k, v.hid])), [[T, [b, a]]]);
+  const o = await tech('other', w, 'Τεχνικός Δύο'); await role(o, '#playTech'); await wake(o); await o.click('#adsOpen'); await o.waitForSelector(`[data-open="${b}"]`); assert.equal(await o.locator(`[data-open="${a}"]`).count(), 1);
+  for(const p of [t, o]){ assert.deepEqual(p.errors, []); await p.context().close(); }
+  console.log('skipped', w, 'OK');
+}
+
 // ── Ποια έκδοση ανοίγει μετά τη σύνδεση. Η παλιά έχει την ίδια πρώτη οθόνη, άρα κοιτάμε τι ζωγραφίζεται σε κάθε καρέ, και μετά από ξαναφόρτωμα ──
 /** Οι οθόνες που φάνηκαν, με τη σειρά, σε κάθε καρτέλα αυτού του κινητού. «παλιά» μπροστά: δεν είναι της νέας έκδοσης. */
 async function screens(p){
@@ -1444,7 +1469,7 @@ async function opening(w){
   console.log('opening', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos, daily, back, push, updates, signout, own, offers, sending, accepted, outside, google, opening}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+const parts = {journey, accounts, edges, photos, daily, back, push, updates, signout, own, offers, sending, accepted, skipped, outside, google, opening}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); await (await pushing)?.close(); server.close(); }

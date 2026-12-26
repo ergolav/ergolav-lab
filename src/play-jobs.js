@@ -38,11 +38,12 @@ function reach(c){
 }
 const WHEN = ['Σήμερα', 'Αύριο το πρωί', 'Αύριο το απόγευμα', 'Μέσα στην εβδομάδα'];
 
-export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = null, saved = () => false, written = () => new Map(), openQuote = () => {}, told = () => true, tell = () => {}, bell = () => ''}){
+export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = null, saved = () => false, written = () => new Map(), openQuote = () => {}, told = () => true, tell = () => {}, hid = () => false, hide = () => {}, bell = () => ''}){
   // Από ειδοποίηση. want: το αίτημα που περιμένει να φορτωθεί. missed: δεν υπάρχει πια. direct: άνοιξε έτσι, όχι από τη λίστα. typed: ό,τι έγραφε τότε σε άλλο.
   let want = '', missed = false, direct = false, typed = new Map();
   let filter = 'mine', open = null, busy = false, gone = null, place = 0, last = new Set();      // place: πού ήταν στη λίστα. last: αποδοχές που του είπε η αρχική και ήρθε να δει, μία τελευταία φορά
-  const samples = new Map(), samplePicked = new Set();
+  const samples = new Map(), samplePicked = new Set(), skip = new Set();      // skip: «Δεν με ενδιαφέρει» σε αυτή τη σελίδα, κι αν γέμισε η μνήμη του κινητού
+  let dropped = '';      // το τελευταίο που έκρυψε: στη θέση του μένει η «Αναίρεση» μέχρι να κάνει κάτι άλλο
   let drafts = new Map();      // αίτημα → προσφορά που γράφτηκε και ο πελάτης δεν την έχει ακόμα
   // Το αληθινό αίτημα της καρτέλας κρατά μόνο του την απάντηση και την επιλογή· τα παραδείγματα εδώ, στη μνήμη.
   const one = id => live?.near().find(a => a.id === id);
@@ -51,6 +52,8 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
   const lost = id => live ? !!one(id) && !picked(id) && (one(id).status !== 'open' || one(id).expired) : id === 'own' && !!readRequest()?.picked && !picked(id);
   // Δεν είναι πια δουλειά που περιμένει κάποιον: ο πελάτης αποδέχτηκε την προσφορά του, διάλεξε άλλον ή την έκλεισε. Μένει μόνο στο «Απάντησα».
   const won = id => !!live && picked(id) && one(id).quote?.status === 'won', closed = id => won(id) || lost(id);
+  // Δεν τον ενδιαφέρει: δεν ξαναβγαίνει πουθενά. Αν στο μεταξύ απάντησε (άλλο κινητό, ειδοποίηση), τον αφορά πάλι.
+  const hidden = a => !!live && !a.rel && !a.self && (skip.has(a.id) || hid(a.id)), offered = a => !live || !(closed(a.id) || hidden(a));
   // self: το έστειλε ο ίδιος λογαριασμός από το «Ψάχνω τεχνικό». Χωρίς αυτό, όποιος είναι και πελάτης και τεχνικός νομίζει ότι χάθηκε. Δεν απαντιέται (job_own).
   const self = () => live.mine().filter(a => a.status === 'open' && !a.expired).map(a => ({...a, self: true, contact: null}));
   const all = () => live ? [...live.near(), ...self()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map(a => ({...a, ago: ago(a.at), shots: a.photos, photos: live.photos ? a.photos?.length || 0 : 0, live: true})) : [readRequest() && {...readRequest(), ago: 'μόλις τώρα', own: true, photos: 0}, ...SAMPLES].filter(Boolean).map((a, i, l) => ({...a, id: a.own ? 'own' : 's' + (i - (l.length - SAMPLES.length))}));
@@ -60,7 +63,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
   const rank = a => !live || !picked(a.id) ? 1 : !a.quote || last.has(a.id) ? 0 : won(a.id) ? 2 : 1;
   const due = () => live.near().filter(a => picked(a.id) && !a.quote);
   const accepted = () => live ? live.near().filter(a => a.rel === 'picked' && a.quote?.status === 'won' && !told(a.id) && Date.now() - Date.parse(a.pickedAt || a.at) < 14 * 864e5) : [];
-  const list = () => all().filter(a => !live || filter === 'sent' || !closed(a.id) || (filter === 'mine' && won(a.id) && last.has(a.id))).filter(a => filter === 'sent' ? !!reply(a.id) : filter === 'urgent' ? /Επείγον/.test(a.when) : filter === 'all' || mine(a)).sort((a, b) => rank(a) - rank(b));
+  const list = () => all().filter(a => filter === 'sent' || offered(a) || a.id === dropped || (filter === 'mine' && won(a.id) && last.has(a.id))).filter(a => filter === 'sent' ? !!reply(a.id) : filter === 'urgent' ? /Επείγον/.test(a.when) : filter === 'all' || mine(a)).sort((a, b) => rank(a) - rank(b));
   const tag = a => a.self ? '<small class="fd-tag">Δικό σου αίτημα</small>' : live && closed(a.id) ? '<small class="fd-tag shut">Κλειστή</small>' : (a.live && (a.rel || a.status !== 'open' || a.expired)) || (a.own && (reply(a.id) || lost(a.id))) ? '' : `<small class="fd-tag">${a.own || a.live ? 'Νέο αίτημα' : 'Παράδειγμα'}</small>`;
   const head = a => `<div class="fd-who"><span aria-hidden="true">${icon(TRADES.find(t => t[0] === a.trade)?.[1] || '')}</span><div><b>${esc(a.jobs[0] || a.trade)}</b><p>${esc(a.area)} · <span${a.live ? ` data-ago="${esc(a.at)}"` : ''}>${esc(a.ago)}</span></p></div></div>`;
   const chip = (k, t) => `<button type="button" class="fd-chip" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`;
@@ -76,19 +79,19 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
   /** more: από πάνω φαίνεται ήδη το δικό του αίτημα. */
   function empty(more){
     if(live && !live.loaded()) return '';
-    const other = filter === 'mine' ? all().filter(a => !a.self && !closed(a.id)).length : 0, none = more ? 'Καμία άλλη δουλειά' : 'Καμία δουλειά';
+    const other = filter === 'mine' ? all().filter(a => !a.self && offered(a)).length : 0, none = more ? 'Καμία άλλη δουλειά' : 'Καμία δουλειά';
     const [title, text] = filter === 'sent' ? ['Δεν έχεις απαντήσει ακόμα', 'Οι δουλειές όπου δήλωσες διαθέσιμος θα είναι εδώ.'] : filter === 'urgent' ? [more ? 'Τίποτα άλλο επείγον τώρα' : 'Τίποτα επείγον τώρα', 'Μόλις ζητήσει κάποιος τεχνικό για σήμερα, θα το δεις εδώ.'] :
       other ? [none + ' στην ειδικότητά σου τώρα', other === 1 ? 'Υπάρχει 1 σε άλλη ειδικότητα.' : `Υπάρχουν ${other} σε άλλες ειδικότητες.`] : [none + ' εδώ τώρα', 'Μόλις ζητήσει κάποιος τεχνικό, θα το δεις εδώ.'];
     return `<div class="card"><b>${title}</b><p>${text}</p>${other ? '<button type="button" class="ghost wide" data-f="all">Δες όλες</button>' : ''}</div>`;
   }
-  const card = a => `<article class="fd-card">${tag(a)}${head(a)}${a.text ? `<p class="pj-text">${esc(a.text)}</p>` : ''}
+  const card = a => a.id === dropped ? `<div class="card pj-dropped"><p role="status">Δεν θα το ξαναδείς.</p><button type="button" class="ghost" data-undo>Αναίρεση</button></div>` : `<article class="fd-card">${tag(a)}${head(a)}${a.text ? `<p class="pj-text">${esc(a.text)}</p>` : ''}
       <p class="pj-meta">${[a.when, a.budget !== 'Δεν ξέρω' && a.budget, a.photos && (a.photos === 1 ? '1 φωτογραφία' : a.photos + ' φωτογραφίες')].filter(Boolean).map(x => `<span${/Επείγον/.test(x) ? ' class="hot"' : ''}>${esc(x)}</span>`).join('')}</p>
-      ${status(a)}<button type="button" class="ghost wide" data-open="${esc(a.id)}" aria-label="Δες το αίτημα: ${esc([a.jobs[0] || a.trade, a.area].join(', '))}">Δες το αίτημα</button></article>`;
-  const cards = l => l.map(card).join('') + (l.some(a => !a.self) ? '' : empty(l.length > 0));
+      ${status(a)}<button type="button" class="ghost wide" data-open="${esc(a.id)}" aria-label="Δες το αίτημα: ${esc([a.jobs[0] || a.trade, a.area].join(', '))}">Δες το αίτημα</button>${live && !a.rel && !a.self ? `<button type="button" class="pj-skip" data-skip="${esc(a.id)}" aria-label="Δεν με ενδιαφέρει: ${esc([a.jobs[0] || a.trade, a.area].join(', '))}">Δεν με ενδιαφέρει</button>` : ''}</article>`;
+  const cards = l => l.map(card).join('') + (l.some(a => !a.self && a.id !== dropped) ? '' : empty(l.length > 0));
   const listView = () => `<h1 tabindex="-1">Δουλειές κοντά σου</h1>
     <p class="lede">Άνθρωποι που ψάχνουν τεχνικό τώρα. Απαντάς μόνο όπου σε συμφέρει.</p>${live ? state() : ''}
     ${missed ? '<p class="notice" role="alert">Αυτό το αίτημα δεν είναι πια διαθέσιμο.</p>' : ''}
-    ${!usable() ? '' : `${bell()}<div class="fd-chips pj-filter" role="group" aria-label="Φίλτρα">${chip('mine', tradesOf(trade()).length > 1 ? 'Οι ειδικότητές μου' : tradeOf(trade()) ? 'Η ειδικότητά μου' : 'Για μένα')}${chip('urgent', 'Επείγοντα')}${chip('all', `Όλες (${all().filter(a => !live || !closed(a.id)).length})`)}${chip('sent', `Απάντησα (${all().filter(a => reply(a.id)).length})`)}</div>
+    ${!usable() ? '' : `${bell()}<div class="fd-chips pj-filter" role="group" aria-label="Φίλτρα">${chip('mine', tradesOf(trade()).length > 1 ? 'Οι ειδικότητές μου' : tradeOf(trade()) ? 'Η ειδικότητά μου' : 'Για μένα')}${chip('urgent', 'Επείγοντα')}${chip('all', `Όλες (${all().filter(offered).length})`)}${chip('sent', `Απάντησα (${all().filter(a => reply(a.id)).length})`)}</div>
     ${cards(list())}`}`;
 
   const row = (t, v) => v ? `<div><dt>${t}</dt><dd>${esc(v)}</dd></div>` : '';
@@ -139,6 +142,12 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
     if(!s || busy || (live && tapPhoto(live, e.target.closest('button')))) return;
     if('retry' in s) return void live.refresh();
     want = ''; missed = false;      // διάλεξε κάτι άλλο: η λίστα δεν του αλλάζει πια κάτω από το δάχτυλο
+    if(s.skip){
+      dropped = s.skip; skip.add(dropped); hide(dropped); render(false);
+      return root.querySelector('[data-undo]')?.focus({preventScroll: true});
+    }
+    const was = dropped; dropped = '';
+    if('undo' in s){ skip.delete(was); hide(was, false); render(false); return root.querySelector(`[data-open="${CSS.escape(was)}"]`)?.focus({preventScroll: true}); }
     if(s.f){ filter = s.f; render(false); }      // η εστίαση μένει στο φίλτρο
     else if(s.when){ root.querySelector('#pjWhen').value = s.when; root.querySelector('form [role=alert]').textContent = ''; }
     else if(s.open){ place = scrollY; open = s.open; direct = false; render(); }
@@ -172,7 +181,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
   }
   let owner = live?.user();
   onRequest(() => {
-    if(live && owner !== live.user()){ owner = live.user(); open = null; filter = 'mine'; busy = missed = false; last = new Set(); want = ''; typed.clear(); root.innerHTML = ''; if(root.classList.contains('on')) render(false); return; }
+    if(live && owner !== live.user()){ owner = live.user(); open = null; filter = 'mine'; busy = missed = false; last = new Set(); want = dropped = ''; typed.clear(); skip.clear(); root.innerHTML = ''; if(root.classList.contains('on')) render(false); return; }
     if(live && busy) return;
     if(!root.classList.contains('on') || (want && arrive())) return;
     if(open === 'own' && !readRequest()) open = null;
@@ -195,7 +204,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
         if(wait.some(a => drafts.has(a.id))) return 'Έγραψες προσφορά: στείλε τη από το ergolav';      // ίσως την έστειλε ήδη ως PDF, από αλλού
         if(wait.length) return 'Σε διάλεξε πελάτης: γράψε του προσφορά';
         if(accepted().length) return 'Ο πελάτης αποδέχτηκε την προσφορά σου';
-        const fresh = live.near().find(a => !a.rel && mine(a));
+        const fresh = live.near().find(a => !a.rel && mine(a) && !hidden(a));
         return fresh ? 'Νέο αίτημα: ' + [fresh.jobs[0] || fresh.trade, fresh.area].join(', ') : '';
       }
       const r = readRequest(), q = r?.quote;
@@ -206,7 +215,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
     /** Μισογραμμένη απάντηση που άφησε για μια ειδοποίηση, σε αίτημα που ακόμα περιμένει: με ξαναφόρτωμα θα χανόταν. */
     half: () => [...typed.keys()].some(id => one(id) && !closed(id) && !reply(id)),
     open(){
-      open = null; want = ''; missed = false; filter = 'mine';
+      open = null; want = dropped = ''; missed = false; filter = 'mine';
       // Η αρχική έγραφε ότι ο πελάτης αποδέχτηκε: τη βλέπει τώρα στη λίστα, και η αρχική δείχνει ξανά τα νέα αιτήματα. Αν έγραφε άλλο, περιμένει.
       last = new Set(live && !due().length ? accepted().map(a => a.id) : []);
       for(const id of last) tell(id);
@@ -218,7 +227,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
     async openOne(id){
       const form = root.querySelector('form');
       if(form && open !== id && [...form.elements].some(i => i.value)) typed.set(open, Object.fromEntries([...form.querySelectorAll('input')].map(i => [i.id, i.value])));
-      want = id; open = null; missed = false; filter = 'mine'; place = 0; last = new Set();
+      want = id; open = null; dropped = ''; missed = false; filter = 'mine'; place = 0; last = new Set();
       if(!arrive()) render();
       await live.refresh();
       arrive(true);

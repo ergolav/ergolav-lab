@@ -181,7 +181,7 @@ npx supabase functions deploy job-push --remote=xykffuqjeruljtwpbrdf
 
 | | dev | prod |
 |---|---|---|
-| Βήματα 1–4 | ✗ | ✗ |
+| Βήματα 1–4 | ✓ 26/12/2026 | ✗ |
 
 - Στο prod, πριν από όλα: αντίγραφο ασφαλείας (`docs/backup.md`).
 - Το κλειδί (`PUSH_KEY`) και η `delete-account` μένουν όπως είναι.

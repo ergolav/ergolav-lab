@@ -272,6 +272,8 @@ export function updateQuote(key, patch, now = Date.now()){
   const q = has(list[i], 'scheduled_date') ? {...list[i]} : {...list[i], ...fromCreated(list[i])};
   for(const k of SCHEDULE) if(has(patch, k)) q[k] = patch[k];
   if(['scheduled_date', 'scheduled_time', 'duration_days'].some(k => has(patch, k))) delete q.scheduled_from_created;
+  // Αναίρεση στο ημερολόγιο: ξαναγίνεται «ημ. δημιουργίας», αν αυτό ήταν.
+  if(patch.scheduled_from_created === true) q.scheduled_from_created = true;
   q.updated = after(list[i].updated ?? list[i].at, now);
   const c = clean(q);
   if(!c) return false;

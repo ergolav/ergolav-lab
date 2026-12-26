@@ -1742,9 +1742,9 @@ const account = authUi = mountAccount({show, cta, reload, here: returnHere, home
   onDb: uid => { if(QUOTES_SYNC_ENABLED) ownDevice(uid); },
   quotes: QUOTES_SYNC_ENABLED ? {
     pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) + (CLIENTS_ENABLED ? clientsPending(uid) : 0) + (MAP_ENABLED ? locationsPending(uid) : 0) : 0); },
-    localOnly: () => (MAP_ENABLED || PILOT) && listExpenses().length > 0,
+    localOnly: () => listExpenses().length > 0,
     flush: () => syncAccount({full: true}),
-    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED || PILOT){ wipeLocations(uid); forgetLocationSync(uid); wipeWorkArea(uid); wipeExpenses(uid); } if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
+    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED || PILOT){ wipeLocations(uid); forgetLocationSync(uid); wipeWorkArea(uid); } wipeExpenses(uid); if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
   } : null,
   onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); if(v) teamRecheck().then(other => other && reload()); },
   onProfileChange: () => {
@@ -1808,7 +1808,8 @@ function viewerChanged(how = ''){
 if(account.enabled){
   setViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(CLIENTS_ENABLED) setClientViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
-  if(MAP_ENABLED || PILOT){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setExpenseViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
+  if(MAP_ENABLED || PILOT){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
+  setExpenseViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(SIGNATURE_ENABLED) setStampViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   viewerChanged('boot');
 } else if(MAP_ENABLED) migrateLegacy(listClients());      // χωρίς λογαριασμούς (τεστ)

@@ -21,9 +21,13 @@ export function holidays(y){
 export const isOff = d => weekday(d) === 6 || holidays(+d.slice(0, 4)).has(d);
 
 const AHEAD = 120;
-/** Οι n επόμενες μέρες χωρίς καμία δουλειά, από αύριο. Πολυήμερη δουλειά πιάνει όλες τις μέρες της, χαμένη καμία. off: και Κυριακές και αργίες. */
-export function freeDays(quotes, today, n, {off = false} = {}){
-  const from = addDays(today, 1), taken = byDay(quotes.filter(q => q.status !== 'lost'), from, addDays(today, AHEAD)), out = [];
-  for(let i = 0, d = from; i < AHEAD && out.length < n; i++, d = addDays(d, 1)) if(!taken.has(d) && (off || !isOff(d))) out.push(d);
+const busy = (quotes, from, to) => byDay(quotes.filter(q => q.status !== 'lost'), from, to);
+/** Χωράει δουλειά days ημερών από τη μέρα d; Πρέπει να είναι ελεύθερες όλες οι μέρες της. */
+export const fits = (quotes, d, days = 1) => !busy(quotes, d, addDays(d, Math.max(1, days) - 1)).size;
+/** Οι n επόμενες μέρες όπου χωράει δουλειά days ημερών, από αύριο. Πολυήμερη πιάνει όλες τις μέρες της, χαμένη καμία. off: να αρχίζει και Κυριακή ή αργία. */
+export function freeDays(quotes, today, n, {off = false, days = 1} = {}){
+  const from = addDays(today, 1), len = Math.max(1, days), taken = busy(quotes, from, addDays(today, AHEAD + len)), out = [];
+  for(let i = 0, d = from; i < AHEAD && out.length < n; i++, d = addDays(d, 1))
+    if((off || !isOff(d)) && Array.from({length: len}, (_, k) => addDays(d, k)).every(x => !taken.has(x))) out.push(d);
   return out;
 }

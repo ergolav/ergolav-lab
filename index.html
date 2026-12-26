@@ -1001,7 +1001,9 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play #calViews button{flex:1;min-height:48px;padding:0 6px;font-size:16px;border-radius:11px}
 .play #calViews [aria-pressed="true"]{background:var(--pen);color:var(--paper)}
 .play .cal-nav{margin:14px 0 8px}
-.play .cal-arrow{width:44px}
+.play :is(.cal-arrow,.cal-today){min-height:48px}
+.play #calSheet .wchip{min-height:48px}
+.play .hub-row:disabled{opacity:.55}
 .play #calTitle{font-size:16px;white-space:nowrap}
 .play #calGrid{gap:4px;margin-top:0;padding:10px 6px;background:var(--paper);border:1px solid var(--line);border-radius:18px}
 .play .cal-d{gap:0;min-height:54px;padding-top:4px}
@@ -1023,7 +1025,7 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play .cal-acts .q-del.sure{flex:0 0 auto;padding:0 8px;color:var(--warn)}
 .play .cal-acts:has(.sure) :is(svg,.dot){display:none}
 .play #calSheet #costErr{color:var(--err);font-size:15px}
-@media(max-width:350px){.play .cal-nav{gap:0}.play #calTitle{font-size:14.5px}.play .cal-arrow{width:38px}.play .cal-today{padding:0 9px;margin-left:2px;font-size:14px}.play .cal-acts button{font-size:13.5px;padding:0 4px;gap:5px}}
+@media(max-width:350px){.play .cal-nav{gap:0}.play #calTitle{font-size:14.5px}.play .cal-arrow{width:42px}.play .cal-today{padding:0 9px;margin-left:2px;font-size:14px}.play .cal-acts button{font-size:13.5px;padding:0 4px;gap:5px}}
 .play #calMsg:not([hidden]){position:fixed;z-index:30;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(404px,calc(100% - 32px));box-sizing:border-box;margin:0;padding:6px 8px 6px 16px;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:14px;background:var(--ink);color:var(--bg);font-size:16px}
 .play #calMsg button{flex:none;min-height:48px;padding:0 12px;color:inherit;font-weight:700;text-decoration:underline}
 .play .hub-row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;margin-bottom:8px;padding:6px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);text-align:left;font-size:16px;overflow-wrap:anywhere}

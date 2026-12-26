@@ -174,6 +174,7 @@ export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, no
   // Ημερομηνία/ώρα/διάρκεια μιας προσφοράς: αποθηκεύεται και το ημερολόγιο πάει στη νέα μέρα.
   // Αναίρεση: γυρίζει μόνο ό,τι άλλαξε, στην τιμή που είχε.
   const undoOf = (no, keys) => { const q = find(no); if(!q) return null; const was = Object.fromEntries(keys.map(k => [k, q[k]]));
+    if(keys.includes('scheduled_date') && q.scheduled_from_created) was.scheduled_from_created = true;
     return () => { if(!updateQuote(no, was)) return message('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); if(was.scheduled_date) goTo(was.scheduled_date); message('Έγινε αναίρεση.'); render(); onChange(); }; };
   function setSchedule(no, patch){
     const back = undoOf(no, ['scheduled_date', 'scheduled_time', 'duration_days']);

@@ -4,7 +4,7 @@ import { esc } from './html.js';
 import { icon } from './icons.js';
 import { daysBetween, longDate } from './dates.js';
 import { splitClient, undated } from './calendar.js';
-import { freeDays } from './free-days.js';
+import { freeDays, fits } from './free-days.js';
 import { parseAmount, toCents } from './number.js';
 import { listExpenses, setExpenses, expensesOf, without, withExpense, MAX_SUM } from './expenses.js';
 
@@ -13,6 +13,7 @@ const eur = c => (c / 100).toLocaleString('el-GR', {minimumFractionDigits: c % 1
 const shortFmt = new Intl.DateTimeFormat('el-GR', {timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short'}), dayFmt = new Intl.DateTimeFormat('el-GR', {timeZone: 'UTC', day: 'numeric', month: 'short'});
 const short = d => { const t = shortFmt.format(Date.parse(d)).replace(',', ''); return t[0].toLocaleUpperCase('el-GR') + t.slice(1); };
 export const jobs = n => n === 1 ? '1 δουλειά' : `${n} δουλειές`;
+const MANY = 40;      // πόσες δουλειές χωράει μια λίστα σε φύλλο
 const KINDS = ['Βενζίνη', 'Εργαλεία', 'Εισφορές', 'Τηλέφωνο', 'Φαγητό'];
 
 /** Τα ποσά ενός μήνα ('YYYY-MM'): όσες κλείστηκαν με μέρα μέσα σε αυτόν, και τα έξοδά του. Εργασία = ό,τι μένει χωρίς υλικά και ΦΠΑ. */
@@ -57,9 +58,11 @@ export function quotesHub(){
     body.querySelector('#hubOff').onchange = e => { off = e.target.checked; find('#hubOff'); };
   }
   function pick(d){
-    const all = ui.quotes().filter(q => q.status !== 'lost'), loose = undated(all).slice(0, 8);
-    const dated = all.filter(q => q.scheduled_date >= ui.today()).sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date)).slice(0, 8);
-    const list = (t, l) => l.length ? `<h4>${t}</h4>${l.map(q => row(`data-put="${esc(String(ui.key(q)))}"`, `<span class="st-${q.status}"><i class="dot"></i><b>${name(q)}</b>${q.title ? ', ' + esc(q.title) : ''}</span>`, q.scheduled_date ? dayFmt.format(Date.parse(q.scheduled_date)) : '')).join('')}` : '';
+    const all = ui.quotes().filter(q => q.status !== 'lost'), loose = undated(all), dated = all.filter(q => q.scheduled_date >= ui.today() && q.scheduled_date !== d).sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
+    // Πολυήμερη: πρέπει να είναι ελεύθερες όλες οι μέρες της (οι δικές της, από πριν, δεν μετράνε). Αλλιώς φαίνεται, αλλά δεν πατιέται.
+    const line = q => { const n = q.duration_days || 1, ok = fits(all.filter(x => x !== q), d, n);
+      return row(`data-put="${esc(String(ui.key(q)))}"${ok ? '' : ' disabled'}`, `<span class="st-${q.status}"><i class="dot"></i><b>${name(q)}</b>${q.title ? ', ' + esc(q.title) : ''}</span>`, [n > 1 && `${n} μέρες`, !ok ? 'δεν χωράει' : q.scheduled_date && dayFmt.format(Date.parse(q.scheduled_date))].filter(Boolean).join(' · ')); };
+    const list = (t, l) => l.length ? `<h4>${t}</h4>${l.slice(0, MANY).map(line).join('')}${l.length > MANY ? `<p>Και άλλες ${l.length - MANY}. Θα τις βρεις στη Λίστα.</p>` : ''}` : '';
     const body = ui.sheet(longDate(d, Date.parse(ui.today())), loose.length + dated.length ? 'Ποια δουλειά βάζω εκεί;' : 'Δεν έχεις δουλειά για να βάλω εκεί.', `${list('Χωρίς ημερομηνία', loose)}${list('Μετακίνησε άλλη', dated)}
       <div class="sheet-btns"><button type="button" class="ghost" data-again>‹ Άλλη μέρα</button><button type="button" class="ghost" data-a="close">Κλείσιμο</button></div>`);
     on(body, '[data-again]', () => find());
@@ -70,7 +73,7 @@ export function quotesHub(){
     const before = listExpenses();
     ui.close();
     if(!setExpenses(next)) return ui.message('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.');
-    ui.redraw(); ui.message(text, () => { setExpenses(before); ui.redraw(); ui.message('Έγινε αναίρεση.'); });
+    ui.redraw(); ui.message(text, () => { const ok = setExpenses(before); ui.redraw(); ui.message(ok ? 'Έγινε αναίρεση.' : 'Η αναίρεση δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); });
   }
   function expense(id = null){
     const month = ui.month(), x = listExpenses().find(y => y.id === id), going = x?.every && x.month < month;
@@ -105,7 +108,7 @@ export function quotesHub(){
     find: () => find(), expense,
     money: (quotes, month) => moneyMarkup(quotes, month, listExpenses()),
     /** Ελεύθερες μέρες με ένα πάτημα, μέσα στο «Άλλαξε ημερομηνία». */
-    chips: q => { const days = freeDays(ui.quotes().filter(x => ui.key(x) !== ui.key(q)), ui.today(), 5).filter(d => d !== q.scheduled_date).slice(0, 4);
+    chips: q => { const days = freeDays(ui.quotes().filter(x => ui.key(x) !== ui.key(q)), ui.today(), 5, {days: q.duration_days || 1}).filter(d => d !== q.scheduled_date).slice(0, 4);
       return days.length ? `<div class="hub-chips" role="group" aria-label="Ελεύθερες μέρες"><span>Ελεύθερες μέρες:</span>${days.map(d => `<button type="button" class="wchip" data-free="${d}">${esc(short(d))}</button>`).join('')}</div>` : ''; },
   };
 }

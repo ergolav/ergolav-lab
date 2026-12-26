@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 const store = new Map();
 globalThis.localStorage = {getItem: k => store.get(k) ?? null, setItem: (k, v) => { if(globalThis.full) throw new Error('QuotaExceededError'); store.set(k, String(v)); }, removeItem: k => store.delete(k)};
-const X = await import('../src/expenses.js'), { easter, holidays, freeDays, isOff } = await import('../src/free-days.js'), { monthMoney, moneyMarkup } = await import('../src/play-calendar.js');
+const X = await import('../src/expenses.js'), { easter, holidays, freeDays, fits, isOff } = await import('../src/free-days.js'), { monthMoney, moneyMarkup } = await import('../src/play-calendar.js');
 const q = (no, scheduled_date, status = 'won', lab = 5000, mat = 3000, o = {}) => { const net = lab + mat, vat = Math.round(net * .24); return {no, id: 'id' + no, client: 'Δοκιμή', scheduled_date, status, duration_days: 1, sum: {lab, mat, net, vat, total: net + vat}, ...o}; };
 
 test('Πάσχα και αργίες', () => {
@@ -16,6 +16,8 @@ test('ελεύθερες μέρες: από αύριο, χωρίς Κυριακ�
   const l = [q(1, '2026-12-28'), q(2, '2026-12-29', 'sent', 1, 1, {duration_days: 2}), q(3, '2026-12-31', 'lost'), q(4, null)];
   assert.deepEqual(freeDays(l, '2026-12-26', 3), ['2026-12-31', '2027-01-02', '2027-01-04']);
   assert.deepEqual(freeDays(l, '2026-12-26', 4, {off: true}), ['2026-12-27', '2026-12-31', '2027-01-01', '2027-01-02']);
+  // Τριήμερη: και οι τρεις μέρες ελεύθερες. Μπορεί να περάσει πάνω από Κυριακή, όχι να αρχίσει.
+  assert.deepEqual(freeDays(l, '2026-12-26', 2, {days: 3}), ['2026-12-31', '2027-01-02']); assert.deepEqual([fits(l, '2026-12-28', 1), fits(l, '2026-12-27', 1), fits(l, '2026-12-27', 2), fits(l, '2026-12-31', 9)], [false, true, false, true]);
   assert.deepEqual(freeDays([q(1, '2026-12-01', 'won', 1, 1, {duration_days: 400})], '2026-12-26', 3), [], 'γεμάτος: σταματά');
 });
 
@@ -43,4 +45,11 @@ test('έξοδα: χωριστά ανά λογαριασμό, χαλασμένα
   X.wipeExpenses('B'); assert.deepEqual(X.listExpenses(), []); who = 'A'; assert.deepEqual(X.listExpenses(), [{id: 1, what: 'Βενζίνη', sum: 100, month: '2026-12'}]);
   store.set(X.KEY, JSON.stringify({A: [null, {id: 1, sum: -5, month: '2026-12'}, {id: 2, sum: 1.5, month: '2026-12'}, {id: 3, sum: 5, month: 'x'}, {id: 4, sum: 5, month: '2026-12', what: 7}]})); assert.deepEqual(X.listExpenses().map(x => x.id), [4]);
   store.set(X.KEY, '{χαλασμένο'); assert.deepEqual(X.listExpenses(), []);
+});
+
+test('αναίρεση ημερομηνίας σε παλιά προσφορά: ξαναγίνεται «ημ. δημιουργίας»', async () => {
+  const H = await import('../src/history.js'); store.clear(); H.setViewer(null);
+  store.set('ergolav.quotes', JSON.stringify([{no: 1, id: '11111111-1111-4111-8111-111111111111', at: 1e12, title: '', client: 'Δοκιμή', rows: [], sum: {mat: 0, lab: 1, net: 1, vat: 0, total: 1}, vatRate: 24, status: 'sent', scheduled_date: '2026-12-01', scheduled_time: null, duration_days: 1, scheduled_from_created: true}]));
+  const before = H.listQuotes()[0]; H.updateQuote(1, {scheduled_date: '2026-12-05'}); assert.equal(H.listQuotes()[0].scheduled_from_created, undefined);
+  H.updateQuote(1, {scheduled_date: '2026-12-01', scheduled_time: null, duration_days: 1, scheduled_from_created: true}); assert.deepEqual({...H.listQuotes()[0], updated: 0}, {...before, updated: 0});
 });

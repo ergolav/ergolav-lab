@@ -26,8 +26,20 @@ from public.job_reports r where r.handled_at is null order by r.created_at;
 | Τι | Εντολή |
 |---|---|
 | Τη χειρίστηκα | `update public.job_reports set handled_at = now() where id = 'ΚΩΔΙΚΟΣ id';` |
-| Βγάζω ένα αίτημα από όλους | `update public.job_requests set status = 'closed' where id = 'ΚΩΔΙΚΟΣ request_id' and status = 'open';` |
-| Βγάζω κάποιον από τα αιτήματα | `delete from public.job_testers where user_id = 'ΚΩΔΙΚΟΣ reported';` Δεν βλέπει και δεν γράφει πια τίποτα. Ξαναμπαίνει με `insert`. |
+| Σβήνω ένα αίτημα | `select public.job_admin_remove('ΚΩΔΙΚΟΣ request_id');` Φεύγουν κείμενο, στοιχεία πελάτη, φωτογραφίες και απαντήσεις. Δουλειά που έχει κλείσει δεν αλλάζει. |
+| Βγάζω κάποιον από τα αιτήματα | `select public.job_admin_ban('ΚΩΔΙΚΟΣ reported');` Δεν βλέπει και δεν γράφει πια, και φεύγει ό,τι δικό του δεν έχει κλείσει. |
+| Τον ξαναβάζω | `insert into public.job_testers (user_id) values ('ΚΩΔΙΚΟΣ reported') on conflict do nothing;` Ό,τι σβήστηκε δεν γυρίζει. |
+
+Κάθε `select` απαντά με μία φράση: «ΤΟ ΑΙΤΗΜΑ ΣΒΗΣΤΗΚΕ», «ΒΓΗΚΕ…» ή «ΔΕΝ ΒΡΕΘΗΚΕ». Στο τελευταίο ξαναδές τον κωδικό.
+
+## Αν παραπονεθεί κάποιος για απάντηση που δεν βλέπει πια
+
+Όποιος αποκλείει κάποιον παίρνει μαζί του και την απάντησή του, άρα ο άλλος δεν τη βρίσκει για να την αναφέρει (εκτός αν την είχε ανοιχτή στην οθόνη).
+Κρατιέται στο `job_replies_cut` όσο υπάρχει το αίτημα. Μόνο διαβάζει:
+
+```sql
+select c.created_at, c.name, c.note, c.user_id, c.request_id from public.job_replies_cut c order by c.created_at desc limit 50;
+```
 
 Αν μοιάζει με έγκλημα ή απειλή, μη σβήσεις τίποτα και μιλήστε πρώτα μεταξύ σας και με τον δικηγόρο.
 

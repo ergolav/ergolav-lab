@@ -16,7 +16,7 @@ left() { "${psql[@]}" -t -A -c "select count(*) from public.job_replies where us
 "${psql[@]}" >/dev/null -c "$(as e6)" -c 'begin' -c "select public.job_reply('${r}2', 'Έξι', 'τώρα', '', '')" -c 'select pg_sleep(1.2)' -c 'commit' &
 sleep 0.4; "${psql[@]}" >/dev/null -c "$(as e5)" -c "select public.job_block('${r}1', '$one')"; wait
 [ "$(left)" = 0 ] || { echo 'FAIL: έμεινε απάντηση μετά τον αποκλεισμό'; exit 1; }
-"${psql[@]}" >/dev/null -c 'delete from public.job_blocks' -c "$(as e6)" -c "select public.job_reply('${r}1', 'Έξι', 'τώρα', '', '')"
+"${psql[@]}" >/dev/null -c 'delete from public.job_blocks; delete from public.job_replies_cut' -c "$(as e6)" -c "select public.job_reply('${r}1', 'Έξι', 'τώρα', '', '')"
 one=$("${psql[@]}" -t -A -c "select id from public.job_replies where name = 'Έξι'")
 # 2. Ο αποκλεισμός προλαβαίνει: η απάντηση περιμένει και δεν περνά.
 "${psql[@]}" >/dev/null -c "$(as e5)" -c 'begin' -c "select public.job_block('${r}1', '$one')" -c 'select pg_sleep(1.2)' -c 'commit' &

@@ -24,7 +24,7 @@ export function mountSafety(live){
       <div class="field"><label for="safeNote">Θες να πεις κάτι; <small>(προαιρετικό)</small></label><textarea id="safeNote" rows="2" maxlength="300"></textarea></div>
       <label class="safe-row"><input type="checkbox" id="safeBlock"><span><b>Αποκλεισμός</b><small>Δεν θα βλέπετε πια ο ένας τα αιτήματα του άλλου.${busy !== undefined ? ` Η δουλειά σας σταματά${reply ? ' και το αίτημα ξανανοίγει για άλλους τεχνικούς' : ''}.` : ''}</small></span></label>
       <p role="alert"></p><button class="primary">Στείλε την αναφορά</button><button type="button" class="ghost wide" data-close>Άκυρο</button>
-      <small>Ο άλλος δεν μαθαίνει ότι το έκανες.</small></form>`;
+      <small>Δεν στέλνουμε ειδοποίηση στον άλλον.</small></form>`;
     const q = s => box.querySelector(s), why = () => q('[name=safeWhy]:checked')?.value || '', go = q('.primary');
     const label = () => { go.textContent = q('#safeBlock').checked ? why() ? 'Στείλε και απόκλεισε' : 'Απόκλεισε' : 'Στείλε την αναφορά'; };
     q('form').onchange = () => { q('[role=alert]').textContent = ''; label(); };

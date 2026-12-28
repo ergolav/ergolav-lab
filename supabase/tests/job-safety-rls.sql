@@ -33,12 +33,14 @@ grant execute on all functions in schema pg_temp to anon, authenticated, service
 
 -- ── Ποιος φτάνει τι ──
 select pg_temp.as_user(null); set local role anon;
-select pg_temp.refused('select * from public.' || t, 'permission denied') from unnest(array['job_blocks', 'job_reports']) t;
+select pg_temp.refused('select * from public.' || t, 'permission denied') from unnest(array['job_blocks', 'job_reports', 'job_replies_cut']) t;
 select pg_temp.refused('select public.' || f, 'permission denied') from unnest(array['job_report(gen_random_uuid(), null, ''fake'', '''')', 'job_block(gen_random_uuid(), null)', 'job_blocked()', 'job_unblock(gen_random_uuid())', 'job_apart(gen_random_uuid())', 'job_other(gen_random_uuid(), null)']) f;
 reset role; select pg_temp.as_user('e2'); set local role authenticated;
-select pg_temp.refused(q || ' public.' || t, 'permission denied') from unnest(array['job_blocks', 'job_reports']) t, unnest(array['select * from', 'delete from', 'truncate']) q;
+select pg_temp.refused(q || ' public.' || t, 'permission denied') from unnest(array['job_blocks', 'job_reports', 'job_replies_cut']) t, unnest(array['select * from', 'delete from', 'truncate']) q;
 select pg_temp.refused('insert into public.job_blocks (user_id, blocked, label) values (auth.uid(), gen_random_uuid(), ''x'')', 'permission denied');
 select pg_temp.refused('select public.job_other(gen_random_uuid(), null)', 'permission denied');
+select pg_temp.refused('select public.' || f || '(auth.uid())', 'permission denied') from unnest(array['job_admin_remove', 'job_admin_ban']) f;
+reset role; set local role service_role; select pg_temp.refused('select public.' || f || '(gen_random_uuid())', 'permission denied') from unnest(array['job_admin_remove', 'job_admin_ban']) f;
 reset role; select pg_temp.as_user('e9'); set local role authenticated;
 select pg_temp.refused('select public.job_report(pg_temp.r(1), null, ''fake'', '''')', 'job_not_member'); select pg_temp.refused('select public.job_block(pg_temp.r(1), null)', 'job_not_member');
 
@@ -66,7 +68,7 @@ reset role; select pg_temp.as_user('e3'); set local role authenticated; select p
 reset role; select pg_temp.as_user('e1'); set local role authenticated; select public.job_pick(pg_temp.r(2), pg_temp.answer(2));
 reset role; select pg_temp.as_user('e2'); set local role authenticated; select public.job_send_quote(pg_temp.r(2), 'q', 100, 100, '[]');
 select pg_temp.check_that(pg_temp.near(2) = 'picked' and pg_temp.near(1) = 'replied', 'πριν τον αποκλεισμό');
-reset role; select pg_temp.as_user('e1'); set local role authenticated;
+reset role; select pg_temp.as_user('e1'); set local role authenticated; select set_config('test.reply', pg_temp.answer(2)::text, true);
 select public.job_block(pg_temp.r(2), pg_temp.answer(2));
 select pg_temp.check_that(jsonb_array_length(public.job_blocked()) = 1 and public.job_blocked() #>> '{0,label}' = 'Τεχνικός Δύο' and public.job_blocked()::text !~ '0000000000e2', 'η λίστα των αποκλεισμένων');
 select pg_temp.check_that((select bool_and(x ->> 'status' = 'open' and x -> 'quote' = 'null' and x -> 'contact' <> 'null' and x -> 'replies' @> '[]' and x::text !~ 'Τεχνικός Δύο') from jsonb_array_elements(public.job_sync() -> 'mine') x), 'έμεινε κάτι του αποκλεισμένου, ή δεν ξανάνοιξε');
@@ -77,6 +79,11 @@ select pg_temp.check_that(pg_temp.near(1) || pg_temp.near(2) || pg_temp.near(3) 
 select pg_temp.check_that((select count(*) = 0 from public.job_requests where id in (pg_temp.r(1), pg_temp.r(2), pg_temp.r(3))) and jsonb_array_length(public.job_blocked()) = 0, 'το βλέπει στον πίνακα, ή μαθαίνει ότι αποκλείστηκε');
 select pg_temp.refused(format('select public.job_reply(pg_temp.r(%s), ''Τεχνικός Δύο'', ''τώρα'', '''', '''')', n), 'job_not_open') from generate_series(1, 3) n;
 select pg_temp.refused('select public.job_report(pg_temp.r(3), null, ''fake'', '''')', 'job_not_open'); select pg_temp.refused('select public.job_block(pg_temp.r(3), null)', 'job_not_open');
+-- Ό,τι έσβησε ο αποκλεισμός αναφέρεται ακόμα, και από τις δύο πλευρές.
+select public.job_report(pg_temp.r(2), null, 'other', 'μετά τον αποκλεισμό');
+reset role; select pg_temp.as_user('e1'); set local role authenticated; select public.job_report(pg_temp.r(2), current_setting('test.reply')::uuid, 'abuse', '');
+reset role; select pg_temp.check_that((select count(*) = 2 from public.job_reports where request_id = pg_temp.r(2)) and (select content ->> 'name' = 'Τεχνικός Δύο' from public.job_reports where request_id = pg_temp.r(2) and side = 'tech'), 'δεν αναφέρεται μετά τον αποκλεισμό');
+select pg_temp.as_user('e2'); set local role authenticated;
 -- Και το αντίστροφο: ο πελάτης δεν βλέπει αιτήματα του τεχνικού που απέκλεισε.
 select pg_temp.new_(4);
 reset role; select pg_temp.as_user('e1'); set local role authenticated; select pg_temp.check_that(pg_temp.near(4) = '-', 'βλέπει αίτημα αυτού που απέκλεισε');
@@ -93,6 +100,7 @@ select set_config('test.block', (select id::text from public.job_blocks where ri
 select pg_temp.as_user('e2'); set local role authenticated; select public.job_unblock(current_setting('test.block')::uuid); select pg_temp.check_that(pg_temp.near(3) = '-', 'τον αναίρεσε ο αποκλεισμένος');
 reset role; select pg_temp.as_user('e1'); set local role authenticated; select public.job_unblock(current_setting('test.block')::uuid); select pg_temp.check_that(public.job_blocked() = '[]', 'δεν αναιρέθηκε');
 reset role; select pg_temp.as_user('e2'); set local role authenticated; select pg_temp.check_that(pg_temp.near(3) = 'νέο', 'δεν βλέπει μετά την αναίρεση');
+select pg_temp.refused(format('select public.job_reply(pg_temp.r(%s), ''Ξανά'', ''τώρα'', '''', '''')', n), 'job_already_replied') from generate_series(1, 2) n;      -- αποκλεισμός και άρση: όχι δεύτερη ειδοποίηση
 
 -- ── Αποκλεισμός από τεχνικό· δουλειά που έκλεισε μένει ──
 select public.job_reply(pg_temp.r(3), 'Τεχνικός Δύο', 'τώρα', '', '');
@@ -103,6 +111,24 @@ reset role; select pg_temp.as_user('e2'); set local role authenticated; select p
 select pg_temp.check_that(public.job_blocked() #>> '{0,label}' = 'Έλεγχος, Αλλού' and pg_temp.near(3) = 'picked' and pg_temp.near(1) || pg_temp.near(2) = '--', 'αποκλεισμός από τεχνικό');
 reset role; select pg_temp.as_user('e1'); set local role authenticated;
 select pg_temp.check_that((select x ->> 'status' = 'won' and x #>> '{quote,status}' = 'won' from jsonb_array_elements(public.job_sync() -> 'mine') x where x ->> 'id' = pg_temp.r(3)::text), 'χάθηκε δουλειά που είχε κλείσει');
+
+-- ── Το όριο της ημέρας μετρά και τις σβησμένες ──
+reset role; select set_config('test.cut', (select count(*)::text from public.job_replies_cut), true);
+create temp table many as select gen_random_uuid() as id from generate_series(1, 29);
+insert into public.job_requests (id, user_id, trade, jobs, details, area, status) select id, '00000000-0000-4000-8000-0000000000e1', 'Δοκιμαστής', '{}', '', 'Αλλού', 'closed' from many;
+insert into public.job_replies_cut select gen_random_uuid(), id, '00000000-0000-4000-8000-0000000000e3', 'Τρία', 'τώρα', '', '', now() from many;
+select pg_temp.as_user('e3'); set local role authenticated; select pg_temp.refused('select public.job_reply(pg_temp.r(2), ''Τρία'', ''τώρα'', '''', '''')', 'job_limit_day');
+reset role; delete from public.job_requests where id in (select id from many); select pg_temp.check_that((select count(*)::text from public.job_replies_cut) = current_setting('test.cut'), 'έμειναν σβησμένες απαντήσεις χωρίς αίτημα');
+
+-- ── Διαχειριστής ──
+select pg_temp.as_user('e3'); set local role authenticated; select public.job_reply(pg_temp.r(2), 'Τεχνικός Τρία', 'τώρα', '', ''); select pg_temp.new_(5);
+reset role; select pg_temp.as_user('e1'); set local role authenticated; select public.job_pick(pg_temp.r(2), pg_temp.answer(2)); reset role; select pg_temp.as_user(null);
+select pg_temp.check_that(public.job_admin_remove(pg_temp.r(3)) ~ '^ΔΕΝ ΑΛΛΑΞΕ' and public.job_admin_remove(pg_temp.r(9)) = 'ΔΕΝ ΒΡΕΘΗΚΕ' and public.job_admin_remove(pg_temp.r(4)) = 'ΤΟ ΑΙΤΗΜΑ ΣΒΗΣΤΗΚΕ', 'job_admin_remove');
+select pg_temp.check_that(exists (select 1 from public.job_requests where id = pg_temp.r(3)) and not exists (select 1 from public.job_requests where id = pg_temp.r(4)), 'job_admin_remove');
+select pg_temp.check_that(public.job_admin_ban('00000000-0000-4000-8000-0000000000e3') = 'ΒΓΗΚΕ. Αιτήματα που σβήστηκαν: 1, απαντήσεις: 2', 'job_admin_ban');
+select pg_temp.check_that((select status = 'open' and picked_reply is null from public.job_requests where id = pg_temp.r(2)) and not exists (select 1 from public.job_replies where user_id = '00000000-0000-4000-8000-0000000000e3'), 'job_admin_ban');
+select pg_temp.as_user('e3'); set local role authenticated; select pg_temp.check_that(public.job_sync() -> 'near' = '[]' and public.job_sync() -> 'member' = 'false', 'βλέπει ακόμα'); select pg_temp.refused('select pg_temp.new_(6)', 'job_not_member');
+reset role; insert into public.job_testers (user_id) values ('00000000-0000-4000-8000-0000000000e3');
 
 -- ── Όριο, παλιές αναφορές, διαγραφή λογαριασμού ──
 reset role; update public.job_reports set created_at = now() - interval '181 days';

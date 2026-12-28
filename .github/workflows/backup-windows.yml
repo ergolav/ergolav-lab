@@ -1,0 +1,25 @@
+# Το εβδομαδιαίο αντίγραφο σε αληθινά Windows, με προσωρινή βάση και ψεύτικα στοιχεία (tests/backup-windows.ps1). Κανένα μυστικό, καμία Supabase.
+name: Windows backup test
+on:
+  pull_request:
+    branches: [lab]
+    paths: ['tools/backup/**', 'tests/backup-windows.ps1', '.github/workflows/backup-windows.yml', '.gitattributes']
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Windows backup
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\backup-windows.ps1
+        shell: cmd
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parathyro
+          path: ${{ runner.temp }}\parathyro.png
+          if-no-files-found: warn

@@ -27,6 +27,7 @@ prune_old() {
       if [[ ${BASH_REMATCH[2]} < $cut ]]; then other=$((other + 1)); echo "Παλιό, ΔΕΝ σβήστηκε από εδώ: $name"; fi
     fi
   done
+  rm -f -- "$dir/ergolav-$ref-"*.gz.enc.part "$dir/ergolav-$ref-"*.gz.enc.part.counts "$dir/ergolav-$ref-"*.gz.enc.part.counts.exact      # από προσπάθεια που κόπηκε με το ρεύμα
   if [ $n -gt 0 ]; then echo "Αν κρατάς δεύτερο αντίτυπο αλλού (Bitwarden, δίσκος, κοινός φάκελος), σβήσε και εκεί τα ίδια ονόματα."; fi
   if [ $other -gt 0 ]; then echo "Αυτά είναι λογότυπα ή άλλου project: φεύγουν μόλις πάρεις νέο δικό τους αντίγραφο, ή τα σβήνεις με το χέρι."; fi
 }

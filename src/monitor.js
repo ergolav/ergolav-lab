@@ -61,6 +61,30 @@ export function envelopeUrl(dsn){
   } catch { return null; }
 }
 
+// Τα τελευταία σφάλματα μένουν και στη συσκευή, με το ίδιο φίλτρο, για το «Γράψε μας» (src/help.js). Δεν φεύγουν ποτέ μόνα τους.
+export const KEPT = 'ergolav.errors', MAX_KEPT = 5;
+const local = () => globalThis.localStorage;
+/** [{at: '28/12 19:25', text}], το πιο πρόσφατο πρώτο. */
+export function keptErrors(store = local){
+  try { const v = JSON.parse(store().getItem(KEPT)); return Array.isArray(v) ? v.filter(e => typeof e?.at === 'string' && typeof e?.text === 'string').slice(0, MAX_KEPT) : []; } catch { return []; }
+}
+/** Κρατά τα σφάλματα της σελίδας, έως MAX_EVENTS ανά άνοιγμα. Το ίδιο δεν γράφεται δεύτερη φορά: αλλάζει η ώρα του. */
+export function keepErrors({release = 'dev', win = globalThis, store = local, now = Date.now} = {}){
+  let n = 0;
+  const keep = err => {
+    if(n++ >= MAX_EVENTS) return;
+    try {
+      const {type, value, stacktrace} = buildEvent(err, {release, id: () => ''}).exception.values[0], last = stacktrace.frames.at(-1);
+      const text = `${type}: ${value}${last ? ` (${last.filename.split('/').pop()}:${last.lineno})` : ''} [${release}]`;
+      const at = new Date(now()).toLocaleString('el-GR', {timeZone: 'Europe/Athens', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false}).replace(',', '');
+      store().setItem(KEPT, JSON.stringify([{at, text}, ...keptErrors(store).filter(e => e.text !== text)].slice(0, MAX_KEPT)));
+    } catch { /* γεμάτη ή κλειστή μνήμη */ }
+  };
+  win.addEventListener('error', e => { if(e?.error || e?.message) keep(e.error || {name: 'Error', message: e.message}); });
+  win.addEventListener('unhandledrejection', e => keep(e?.reason instanceof Error ? e.reason : {name: 'UnhandledRejection', message: String(e?.reason)}));
+  return {report: keep};
+}
+
 /** Σύνδεση με τα σφάλματα της σελίδας. Χωρίς σωστό DSN: τίποτα. Επιστρέφει {sent} για τα tests. */
 export function installMonitor({dsn = '', release = 'dev', win = globalThis, fetchImpl = (...a) => win.fetch(...a)} = {}){
   const url = envelopeUrl(dsn);

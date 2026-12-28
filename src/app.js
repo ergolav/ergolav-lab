@@ -53,6 +53,8 @@ import { mountPhoneBack } from './phone-back.js';
 import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
 import { isTeam, flagsFor, pilotFor, playFor, introFor, outsideFor, visionFor } from './team.js';
+import { trialFor, joined, invited, lastDay, inviteUrl } from './trial.js';
+import { mountHelp } from './help.js';
 const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
@@ -64,8 +66,11 @@ if(cameFrom) window.history.replaceState(window.history.state, '', cameFrom);
 // άνοιγμα από την αποθηκευμένη συνεδρία· στη σύνδεση/αποσύνδεση η σελίδα ξαναφορτώνει. Στο /app/ πάντα false.
 const pilotOwner = CONFIG.INTERNAL_BUILD === true && storedSession()?.user;
 const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.user?.email);
-// Αιτήματα με τη βάση (REQUESTS_ENABLED). Στο /max/ ισχύει και πριν από τη σύνδεση, που δεν ξέρουμε ακόμα αν είναι της ομάδας.
-const LIVE = CONFIG.INTERNAL_BUILD === true && (CONFIG.REQUESTS_ENABLED === true || CONFIG.MAX_FLAGS.REQUESTS_ENABLED === true);
+// Δοκιμή με υδραυλικούς (src/trial.js, docs/pilot.md): με πρόσκληση, η νέα έκδοση και εκτός ομάδας. ENDED: πέρασε η ημερομηνία, βλέπει μόνο ό,τι έχει φτιάξει.
+const trial = await trialFor({team: TEAM, search: location.search, user: storedSession()?.user});
+const TRIAL = !!trial.state, ENDED = trial.state === 'over';
+// Αιτήματα με τη βάση (REQUESTS_ENABLED). Στο /max/ ισχύει και πριν από τη σύνδεση, που δεν ξέρουμε ακόμα αν είναι της ομάδας. Στη δοκιμή ποτέ.
+const LIVE = CONFIG.INTERNAL_BUILD === true && !TRIAL && (CONFIG.REQUESTS_ENABLED === true || CONFIG.MAX_FLAGS.REQUESTS_ENABLED === true);
 // Έφυγε για το Google αλλά αυτό δεν είναι επιστροφή (?code, ?error, ή «πίσω» μέσα σε 2′ χωρίς σύνδεση): το αίτημα που περίμενε σβήνει.
 if(LIVE) try {
   const at = +sessionStorage.getItem('ergolav.play.return'), age = Date.now() - at, back = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
@@ -75,15 +80,16 @@ const vision = visionFor(TEAM, location.search);
 const roleModule = vision.roles ? await import('./max-roles.js' + new URL(import.meta.url).search) : null;
 const networkModule = vision.network ? await import('./max-network-ui.js' + new URL(import.meta.url).search) : null;
 const clubModule = vision.club ? await import('./max-club.js' + new URL(import.meta.url).search) : null;
-const PLAY = TEAM && playFor(TEAM, location.search);
+const PLAY = TRIAL ? !!storedSession() : TEAM && playFor(TEAM, location.search);
 const contactEnabled = TEAM && !PLAY && CONFIG.MAX_FLAGS.CONTACT_ENABLED === true &&
   !new URLSearchParams(location.search).getAll('pilot').includes('1');
 let roles, club;
-const PILOT = TEAM && (PLAY || pilotFor(TEAM, location.search));
-const INTRO = introFor(authGate().locked, location.search);
-const OUTSIDE = outsideFor(TEAM, !!storedSession(), location.search);
+const PILOT = PLAY || (TEAM && pilotFor(TEAM, location.search));
+const INTRO = TRIAL ? authGate().locked : introFor(authGate().locked, location.search);
+const OUTSIDE = !TRIAL && outsideFor(TEAM, !!storedSession(), location.search);
 const playModule = PLAY || INTRO ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
 const outsideModule = OUTSIDE ? await import('./play-outside.js' + new URL(import.meta.url).search) : null;
+const trialModule = TRIAL ? await import('./play-trial.js' + new URL(import.meta.url).search) : null;
 // Έγραψε αίτημα και περίμενε τη σύνδεση; Το κοιτάμε πριν σβηστεί, πιο κάτω.
 const unsent = OUTSIDE && (() => { try { return JSON.parse(sessionStorage.getItem('ergolav.play.draft')).uid === pilotOwner.id; } catch { return false; } })();
 // Κανένα αίτημα, στοιχείο ή φωτογραφία της προεπισκόπησης δεν μένει στην καρτέλα όταν ανοίγει σελίδα που δεν την έχει (/app/, απλό /max/,
@@ -122,7 +128,7 @@ const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all(
   PLAY ? null : import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),      // «Εργασίες και εισπράξεις»: όχι στη νέα έκδοση
   PILOT ? import('./pilot-sends.js' + new URL(import.meta.url).search) : null
 ]) : [];
-const FLAGS = PILOT && !PLAY ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
+const FLAGS = TRIAL && PLAY ? {...CONFIG, ...CONFIG.TRIAL_FLAGS} : PILOT && !PLAY ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
 // Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
 const DEMO_MODE = FLAGS.DEMO_MODE !== false;
 const PRICE_COMPARE_ENABLED = CONFIG.PRICE_COMPARE_ENABLED === true;      // από το CONFIG και όχι από το FLAGS: ούτε για την ομάδα
@@ -136,15 +142,17 @@ const MAP_ENABLED = FLAGS.MAP_ENABLED === true && CLIENTS_ENABLED;
 // «Τι χρεώνουν οι άλλοι» (src/market-prices.js): μόνο Pro/Max, μόνο με λογαριασμό. ΚΛΕΙΣΤΟ μέχρι το «ναι» του Άγγελου (νομικός έλεγχος).
 const MARKET_PRICES_ENABLED = FLAGS.MARKET_PRICES_ENABLED === true && !DEMO_MODE;
 import { guardStorage, askPersist } from './storage-guard.js';
-import { mountOfflineUi } from './offline-ui.js';
+import { mountOfflineUi, iosBrowser } from './offline-ui.js';
 import { esc } from './html.js';
-import { installMonitor } from './monitor.js';
+import { installMonitor, keepErrors } from './monitor.js';
 
 // ─── Χωρίς σήμα (docs/offline.md): σήμα, γεμάτη μνήμη και ενδείξεις επάνω — πριν από οτιδήποτε άλλο ───
 watchNet();
 const offlineUi = mountOfflineUi();
 // Σφάλματα της εφαρμογής στο Sentry, μόνο με SENTRY_DSN και χωρίς στοιχεία προσώπων (src/monitor.js).
-const monitor = installMonitor({dsn: CONFIG.SENTRY_DSN, release: document.getElementById('build')?.textContent || 'dev'});
+const BUILD = document.getElementById('build')?.textContent || 'dev';
+const monitor = installMonitor({dsn: CONFIG.SENTRY_DSN, release: BUILD}), errors = keepErrors({release: BUILD});
+mountHelp({build: BUILD, view: () => trial.state ? 'δοκιμή' : TEAM ? 'ομάδα' : ''});
 // Αποτυχία συγχρονισμού ΜΕ σήμα → ένα event στο Sentry (docs/monitoring.md §4): μόνο ποιο κομμάτι και ο κωδικός του
 // σφάλματος (π.χ. «quotes PGRST301»), ποτέ δεδομένα. Μία φορά ανά κομμάτι σε κάθε άνοιγμα της εφαρμογής.
 const reported = new Set();
@@ -152,7 +160,7 @@ const syncFailed = part => e => {
   if(reported.has(part)) return;
   reported.add(part);
   const code = String(e?.code || e?.status || (/timeout/i.test(e?.message || '') ? 'timeout' : 'network')).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20);
-  monitor?.report?.({name: 'SyncError', message: `${part} ${code}`});
+  for(const m of [monitor, errors]) m?.report?.({name: 'SyncError', message: `${part} ${code}`});
 };
 // onWrite: αλλαγή σε ρύθμιση/μνήμη του λογαριασμού → γύρος συγχρονισμού σε λίγο (μόνο με τον συγχρονισμό ανοιχτό).
 guardStorage({onFull: () => offlineUi.full(), onWrite: key => { if(SYNCED_KEYS.includes(key)) settingsSync?.changed(); }});
@@ -187,6 +195,7 @@ function show(id, step){
   if(authLocked && !AUTH_OPEN.has(id)){ id = 's-login'; step = 'Σύνδεση'; }
   // Εκτός από τις οθόνες του λογαριασμού, οι άλλες αυτής της σελίδας είναι της παλιάς έκδοσης.
   else if((moving || OUTSIDE) && !['s-login', 's-account', 's-pchoice'].includes(id)) [id, step] = moving ? ['s-login', 'Σύνδεση'] : ['s-outside', 'Δοκιμή'];
+  if(ENDED && ['s-start', 's-listen', 's-lines'].includes(id)) [id, step] = ['s-start', 'Αρχική'];      // η δοκιμή τελείωσε: καμία νέα προσφορά, από οπουδήποτε
   if(MAP_ENABLED && id !== 's-map') window.speechSynthesis?.cancel();      // ο βοηθός του Χάρτη σταματά να μιλά σε κάθε άλλη οθόνη
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id===id));
   // Η «Αναίρεση» αφορά μόνο την οθόνη ελέγχου: σε άλλη οθόνη (π.χ. PDF που ήδη φτιάχτηκε) δεν μένει.
@@ -204,7 +213,7 @@ function show(id, step){
 }
 // «Πίσω» πάνω αριστερά: παντού εκτός από την αρχική — και την πρώτη φόρμα στοιχείων, όταν δεν υπάρχει πού να γυρίσει.
 function syncBack(id){
-  $('navBack').hidden = (vision.roles && id === 's-roles') || (play && id === 's-roles') || ['s-start', 's-outside'].includes(id) || (id === 's-profile' && !PROFILE && !profileBack) || ((authUi ? !authUi.canBack(id) : id === 's-login') && !(play && authLocked && id === 's-login'));
+  $('navBack').hidden = (vision.roles && id === 's-roles') || (play && id === (TRIAL ? 's-welcome' : 's-roles')) || ['s-start', 's-outside'].includes(id) || (id === 's-profile' && !PROFILE && !profileBack) || ((authUi ? !authUi.canBack(id) : id === 's-login') && !(play && authLocked && id === 's-login'));
   // Με «‹ Πίσω» η κεφαλίδα στενεύει: σε μικρή οθόνη το κουμπί λογαριασμού γίνεται μόνο εικονίδιο.
   document.querySelector('header').classList.toggle('has-back', !$('navBack').hidden);
 }
@@ -1803,7 +1812,7 @@ if(vision.workbench) document.documentElement.classList.add('max-workbench');
 const sends = PILOT ? sendsModule.mountSends({
   viewer: pilotViewer,
   current: id => SHOWN?.id === id && !!getQuote(id),
-  mark: markSent, play: PLAY
+  mark: markSent, play: PLAY, trial: TRIAL
 }) : null;
 const account = authUi = mountAccount({show, cta, reload, here: returnHere, home: () => toStart(), busy: () => mic.listening,
   needProfile: () => openProfile(null), leaving: push?.leave,
@@ -1831,7 +1840,7 @@ const account = authUi = mountAccount({show, cta, reload, here: returnHere, home
 // διακόπτες. Στην αποσύνδεση αμέσως, στη σύνδεση μόλις ταιριάξουν τα στοιχεία του (src/account-ui.js · enter).
 async function teamRecheck(){
   if(CONFIG.INTERNAL_BUILD !== true) return false;
-  return await isTeam(storedSession()?.user?.email) !== TEAM || (storedSession() ? INTRO : OUTSIDE);
+  return await isTeam(storedSession()?.user?.email) !== TEAM || (storedSession() ? INTRO : OUTSIDE || (TRIAL && PLAY));
 }
 
 // ─── Κοινή συσκευή (εύρημα H4): κάθε λογαριασμός βλέπει μόνο τις δικές του προσφορές ───
@@ -1955,6 +1964,8 @@ if(quoteSync){
 const productCatalog = PRODUCT_CATALOG_ENABLED ? mountProductCatalog({screen: $('s-product-catalog'), db: () => authUi?.db() ?? null}) : null;
 $('productCatalogRow').hidden = $('productCatalogOpen').hidden = !productCatalog;
 $('demoBar').hidden = !DEMO_MODE;
+// Έχει πρόσκληση για τη νέα έκδοση και άνοιξε το /app/ (παλιό εικονίδιο ή σύνδεσμος): εκεί δεν φαίνονται οι προσφορές του. Του δείχνει τον δρόμο.
+if(CONFIG.INTERNAL_BUILD !== true && invited(storedSession()?.user)) $('demoBar').insertAdjacentHTML('beforeend', '<a class="linkbtn" href="../max/?preview=play">Άνοιξε τη νέα έκδοση</a>');
 // Εσωτερική έκδοση /max/ (docs/max.md): η ίδια μπάρα, με άλλο κείμενο, για να ξέρουμε πάντα σε ποια έκδοση είμαστε.
 if(TEAM){
   $('demoBar').textContent = '🔧 Εσωτερική έκδοση (max): μόνο για την ομάδα';
@@ -1994,7 +2005,7 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), see: (id, back) => play.see(id, back), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), eur, live, push, busy: () => mic.listening,
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), see: (id, back) => play.see(id, back), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), eur, live, push, busy: () => mic.listening, requests: !TRIAL,
     mayLeave: () => !jumped?.writing || confirm('Έχεις μισή προσφορά ανοιχτή. Αν φτιάξεις νέα, θα σβηστεί. Συνέχεια;'),
     accept: (id, back) => {
       // back: ο πελάτης αποδέχτηκε αυτήν που του είχε σταλεί, και στο μεταξύ εδώ άλλαξε → ισχύει εκείνη.
@@ -2016,16 +2027,22 @@ if(PILOT){
       clientsUi?.fromRequest();
     }});
 }
+if(TRIAL && PLAY && ENDED) trialModule.closeHome(lastDay());
 // Το «Δημιουργία λογαριασμού» δεν κάνει τίποτα όταν είναι ήδη διαλεγμένο (πίσω και ξανά): ανοίγουμε εμείς την οθόνη.
-function openLogin(){ $('tabUp').click(); if(document.querySelector('.screen.on')?.id !== 's-login'){ show('s-login', 'Σύνδεση'); cta(null); } }
+function openLogin(){ $(ENDED ? 'tabIn' : 'tabUp').click(); if(document.querySelector('.screen.on')?.id !== 's-login'){ show('s-login', 'Σύνδεση'); cta(null); } }
 if(PLAY || INTRO){
   for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
-  play = playModule.mountIntro({show, cta, eur, live, bell: () => playHome?.bell?.() || '', seen: push?.updates ? id => void push.clear('mine', id) : undefined, login: () => openLogin(), begin: () => {
+  const begin = () => {
     if(authLocked) return openLogin();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
     PROFILE ? toStart() : openProfile(null);
-  }});
+  };
+  play = TRIAL ? trialModule.mountInvite({show, cta, begin, over: ENDED, until: lastDay(), url: inviteUrl(trial.code)})
+    : playModule.mountIntro({show, cta, eur, live, bell: () => playHome?.bell?.() || '', seen: push?.updates ? id => void push.clear('mine', id) : undefined, login: () => openLogin(), begin});
   // «Προσθήκη στην οθόνη Αφετηρίας» από εδώ: το εικονίδιο ανοίγει την προεπισκόπηση, όχι το απλό Max. Στο iPhone ειδοποιήσεις έρχονται μόνο έτσι.
-  if(push) document.querySelector('link[rel=manifest]').href = 'manifest-play.webmanifest';
+  // Στο iPhone το εικονίδιο έχει δική του, άδεια μνήμη: με πρόσκληση, κρατά τη διεύθυνση όπως είναι τώρα, μαζί με τον κωδικό της.
+  const keepUrl = TRIAL && iosBrowser() && !/[?&](code|error)=/.test(location.search);
+  if(keepUrl) window.history.replaceState(window.history.state, '', inviteUrl(trial.code) + location.hash);
+  if(push || TRIAL) document.querySelector('link[rel=manifest]').href = keepUrl ? 'manifest-trial.webmanifest' : 'manifest-play.webmanifest';
 }
 if(OUTSIDE){
   outsideModule.mountOutside({show, cta, email: pilotOwner.email, unsent, change: account.change});
@@ -2096,7 +2113,7 @@ registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () 
   if(authLocked || quoteNo != null || !['s-listen', 's-lines'].includes(cur)) return null;
   return {screen: cur, client: $('client').value, text: cur === 's-listen' ? transcript.textContent : lastText};
 }});
-const draft = authLocked || OUTSIDE ? null : takeDraft();      // εκτός δοκιμής: το πρόχειρο περιμένει το /app/, στην ίδια καρτέλα
+const draft = authLocked || OUTSIDE || ENDED ? null : takeDraft();      // εκτός δοκιμής: το πρόχειρο περιμένει το /app/, στην ίδια καρτέλα
 if((vision.roles || vision.club || vision.workbench || contactEnabled) && pilotOwner && !authLocked){
   roles = roleModule?.mountRoles({show,cta,networkModule,
     connection:{uid:pilotOwner.id,url:CONFIG.SUPABASE_URL,db:()=>account.db(),current:()=>!authLocked && samePilotAccount(),requests:LIVE},
@@ -2185,7 +2202,7 @@ function closeOver(){
   else if(o.matches('.sheet')) $('veil').click();
   else return goBack();
 }
-const chooser = () => $('navBack').hidden && !authLocked && (play || roles);
+const chooser = () => $('navBack').hidden && !authLocked && !TRIAL && (play || roles);
 mountPhoneBack({
   place(){
     const s = document.querySelector('.screen.on'), o = over(), m = mapSection?.state;
@@ -2198,8 +2215,12 @@ mountPhoneBack({
   back: () => over() ? closeOver() : chooser() ? chooser().choose() : goBack(),
   leaving: () => reloading
 });
+// Ο λογαριασμός θυμάται την πρόσκληση: ανοίγει και σε άλλο κινητό, ή στο εικονίδιο του iPhone, χωρίς τον σύνδεσμο. Ό,τι δεν γίνει τώρα (χωρίς
+// σήμα), γίνεται στο επόμενο άνοιγμα. Έτσι ξέρουμε και πόσοι μπήκαν στη δοκιμή (docs/pilot.md).
+if(PLAY && trial.state === 'open' && joined(storedSession()?.user) !== trial.code)
+  void getDb().then(db => db?.userId === pilotOwner.id && db.client.auth.updateUser({data: {trial: trial.code}})).catch(() => {});
 // Συνδεδεμένος από πριν (πριν υπάρξει η οδηγία): μία φορά και σε αυτόν, στο Safari του iPhone.
-if(!authLocked && !OUTSIDE && account.enabled && authGate().required) offlineUi.iosHint();
+if(!authLocked && !OUTSIDE && !ENDED && account.enabled && authGate().required) offlineUi.iosHint();
 // Αιτήματα με τη βάση: στο άνοιγμα, όταν η σελίδα ξαναγίνεται ορατή, και κάθε 10″ όσο είναι ανοιχτή η σχετική οθόνη. Στην αρχική του
 // τεχνικού κάθε 30″: ένα νέο αίτημα φαίνεται στο κουμπί «Δουλειές κοντά σου» χωρίς να φύγει και να ξαναγυρίσει.
 if(live){

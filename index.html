@@ -105,6 +105,10 @@ header.auth .brand b,header.auth .brand span{display:block;white-space:nowrap;ov
 .acct-wipe input{width:22px;height:22px;flex:none}
 .acct-wipe.off{opacity:.55}
 #acctOutBox p{margin:12px 0 4px;line-height:1.45}
+#helpBox{margin-top:16px}
+#helpBox p{line-height:1.45;overflow-wrap:anywhere}
+#helpBox .ghost{display:flex;align-items:center;justify-content:center;margin:12px 0 10px;color:var(--ink);text-decoration:none}
+#helpBox .privacy a{color:var(--pen)}
 .sync-state{margin:2px 0 8px;font-size:13px;color:var(--dim)}
 .sync-state[data-state="ok"]{color:var(--ok)}
 .primary.danger-bg{background:var(--err)}
@@ -335,6 +339,11 @@ h1{font-size:30px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:
 .qty .rm{width:auto;padding:0 10px;font-size:14px;color:var(--warn)}
 .toast{display:flex;flex-wrap:wrap;overflow-wrap:anywhere;text-align:center;justify-content:center;align-items:center;gap:6px;font-size:14px;margin-bottom:8px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:4px 10px}
 .toast[hidden]{display:none}
+/* Η εφαρμογή δεν άνοιξε (src/no-start.js). Χωρίς νέα CSS: το διαβάζουν παλιοί browsers. */
+#noStart{max-width:440px;margin:0 auto;padding:48px 20px}
+#noStart p{margin:0 0 14px;color:var(--dim)}
+#noStart .primary{margin:8px 0 20px}
+#noStart a{color:var(--pen)}
 .labor .voice{color:var(--warn);font-weight:600}
 #pfSave{margin-top:22px}
 /* Μεγάλες λέξεις χωρίς κενά (ονόματα, περιγραφές, πελάτης) σπάνε — ποτέ οριζόντια κύλιση σε κινητό 320px */
@@ -991,8 +1000,19 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play .play-free{margin-top:14px;text-align:center;color:var(--dim);font-size:14px;line-height:1.45}
 .play main:has(> :is(#s-welcome,#s-wait,#s-profile,#s-login,#s-outside).on) ~ .disclaimer{display:none}
 .play #s-outside b{color:var(--ink);overflow-wrap:anywhere}
+.play :is(.play-mail,.play-know a,.play-free a,#s-start .lede a){color:var(--pen);overflow-wrap:anywhere}
+/* Δοκιμή με πρόσκληση (src/play-trial.js) */
+.play .play-know{margin:0 0 18px}
+.play .play-know ul{margin:10px 0 0;padding-left:20px;display:grid;gap:8px;font-size:15px;line-height:1.45}
+.play .play-know strong{font-weight:700}
+.play .play-know .legal{margin-top:12px}
+.play .play-where{margin:20px 0 0;background:var(--warn-soft);border-color:var(--warn)}
+.play .play-where p{color:var(--ink);line-height:1.45;overflow-wrap:anywhere}
+.play .play-where .ghost{margin-top:10px;background:var(--paper)}
+.play.trial-over #s-welcome .primary{margin-top:24px}
+.trial-over :is(.trial-off,#calNewWrap,#calEmpty button,#again){display:none!important}
 .play #s-outside .primary{margin-top:24px}
-.play #s-outside a{display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}
+.play #s-outside a.ghost{display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}
 .play .mic-wrap{display:flex;margin:30px 0 14px;gap:14px}
 .play #mic{width:124px;height:124px;box-shadow:0 0 0 10px var(--pen-soft)}
 .play #mic svg{width:44px;height:44px}
@@ -1021,8 +1041,8 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play .cal-d.today .cal-n{background:none;color:inherit;font-weight:800;box-shadow:inset 0 0 0 2px currentColor}
 .play .cal-d.sel{box-shadow:0 0 0 3px var(--ink)}
 .play :is(.cal-d.lv0,.lv0){background:none}
-.play :is(.cal-d.lv1,.lv1){background:color-mix(in srgb,var(--pen) 16%,var(--paper))}
-.play :is(.cal-d.lv2,.lv2){background:color-mix(in srgb,var(--pen) 40%,var(--paper));color:var(--ink)}
+.play :is(.cal-d.lv1,.lv1){background:var(--pen-soft);background:color-mix(in srgb,var(--pen) 16%,var(--paper))}
+.play :is(.cal-d.lv2,.lv2){background:var(--line);background:color-mix(in srgb,var(--pen) 40%,var(--paper));color:var(--ink)}
 .play :is(.cal-d.lv3,.lv3){background:var(--pen);color:var(--paper)}
 .play .cal-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 4px 0;font-size:14px;color:var(--dim)}
 .play .cal-key span{display:flex;align-items:center;gap:7px}
@@ -1420,6 +1440,13 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
       <div class="field"><span class="flabel">Συνδεδεμένος ως</span><b class="acct-email" id="acctEmail"></b>
         <small class="hint" id="acctVia"></small></div>
       <p class="privacy">Οι προσφορές, το ημερολόγιο και οι τιμές μένουν σε αυτή τη συσκευή και δεν σβήνονται με την αποσύνδεση, εκτός αν το ζητήσεις.</p>
+      <!-- Βοήθεια (src/help.js): το κουμπί ανοίγει το email του, με την έκδοση και τα τελευταία τεχνικά σφάλματα μέσα στο μήνυμα -->
+      <div class="card" id="helpBox">
+        <b>Βοήθεια</b>
+        <p>Κάτι δεν δουλεύει ή έχεις ερώτηση; Γράψε μας στο <span class="help-mail">myergolav@gmail.com</span></p>
+        <a class="ghost wide" id="helpMail" href="mailto:myergolav@gmail.com">Γράψε μας</a>
+        <p class="privacy"><a href="legal/terms.html">Όροι</a> · <a href="legal/privacy.html">Απόρρητο</a></p>
+      </div>
       <!-- Τιμές από τεχνικούς (TECH_PRICES_ENABLED): συγκατάθεση, περιφέρεια, ανάκληση. Λογική: src/app.js + src/tech-prices.js -->
       <div class="card acct-box" id="techBox" hidden>
         <b id="techTitle"></b>
@@ -1947,6 +1974,7 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 </dialog>
 <div class="bot-undo" id="botUndo" role="status" hidden><span id="botUndoText">Άλλαξε.</span><button type="button" id="botUndoBtn">Αναίρεση</button></div>
 
+<script src="src/no-start.js"></script>
 <script type="module"src="src/app.js"></script>
 </body>
 </html>

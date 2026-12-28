@@ -81,19 +81,22 @@ export function maxify(dir){
   fs.writeFileSync(manifest, JSON.stringify(m, null, 2) + '\n');
   // Το εικονίδιο της προεπισκόπησης (src/app.js, REQUEST_PUSH_ENABLED): ανοίγει κατευθείαν το ?preview=play, εκεί που είναι οι δουλειές.
   fs.writeFileSync(path.join(dir, 'manifest-play.webmanifest'), JSON.stringify({...m, name: 'ergolav δοκιμή', short_name: 'ergolav δοκιμή', id: './?preview=play', start_url: './?preview=play'}, null, 2) + '\n');
+  // Για όποιον έχει πρόσκληση, σε iPhone (src/app.js · keepUrl): χωρίς start_url το εικονίδιο ανοίγει τη διεύθυνση που ήταν ανοιχτή, μαζί με τον κωδικό της.
+  const {id, start_url, ...open} = m;
+  fs.writeFileSync(path.join(dir, 'manifest-trial.webmanifest'), JSON.stringify({...open, name: 'ergolav δοκιμή', short_name: 'ergolav δοκιμή'}, null, 2) + '\n');
   const index = path.join(dir, 'index.html');
   const html = fs.readFileSync(index, 'utf8');
   if(!html.includes('<meta name="robots" content="noindex">')) throw new Error('index.html χωρίς noindex');
 }
 
-/** ?v=<έκδοση> σε κάθε import και στο src/app.js, με φρουρούς: αρχείο χωρίς ?v= θα έμενε παλιό στο κινητό. */
+/** ?v=<έκδοση> σε κάθε import, στο src/app.js και στο src/no-start.js, με φρουρούς: αρχείο χωρίς ?v= θα έμενε παλιό στο κινητό. */
 export function stamp(appDir, v){
   if(!/^[0-9a-f]{7,40}$/.test(v)) throw new Error(`Άκυρη έκδοση: ${v}`);
   const index = path.join(appDir, 'index.html');
   const html = fs.readFileSync(index, 'utf8')
-    .replace(/src\/app\.js"/, `src/app.js?v=${v}"`)
+    .replace(/src="src\/(app|no-start)\.js"/g, `src="src/$1.js?v=${v}"`)
     .replace(/id="build">dev</, `id="build">${v}<`);
-  if(!html.includes(`src/app.js?v=${v}`)) throw new Error('index.html χωρίς app.js?v=');
+  for(const f of ['app', 'no-start']) if(!html.includes(`src/${f}.js?v=${v}`)) throw new Error(`index.html χωρίς ${f}.js?v=`);
   fs.writeFileSync(index, html);
   const src = path.join(appDir, 'src');
   for(const f of fs.readdirSync(src).filter(f => f.endsWith('.js'))){

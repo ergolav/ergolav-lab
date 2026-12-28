@@ -127,7 +127,7 @@ test('η οθόνη «δεν είναι στη δοκιμή»: το email του
 
 test('εφαρμογή: η επιστροφή από το Google αποφασίζεται πριν διαβαστεί η διεύθυνση, και από το /app/ δεν τρέχει τίποτα άλλο', () => {
   const app = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8'), pos = x => { const i = app.indexOf(x); assert.ok(i > 0, x); return i; };
-  const steps = ['const cameFrom = cameBack();', 'if(cameFrom && CONFIG.INTERNAL_BUILD !== true){ location.replace(cameFrom); await new Promise(() => {}); }', "if(cameFrom) window.history.replaceState(window.history.state, '', cameFrom);", 'const TEAM =', 'const vision = visionFor(TEAM, location.search);', 'const INTRO =', 'const OUTSIDE = outsideFor(TEAM, !!storedSession(), location.search);'].map(pos);
+  const steps = ['const cameFrom = cameBack();', 'if(cameFrom && CONFIG.INTERNAL_BUILD !== true){ location.replace(cameFrom); await new Promise(() => {}); }', "if(cameFrom) window.history.replaceState(window.history.state, '', cameFrom);", 'const TEAM =', 'const trial = await trialFor(', 'const vision = visionFor(TEAM, location.search);', 'const INTRO =', 'const OUTSIDE = !TRIAL && outsideFor(TEAM, !!storedSession(), location.search);'].map(pos);
   assert.deepEqual(steps, [...steps].sort((a, b) => a - b)); assert.ok(app.slice(0, steps[0]).split('\n').every(l => !/location\.search/.test(l)), 'κάτι διάβασε τη διεύθυνση νωρίτερα');
   // Μόλις συνδεθεί, και για λογαριασμό εκτός δοκιμής: καμία οθόνη αυτής της σελίδας, από οπουδήποτε κι αν ζητηθεί.
   assert.match(app, /else if\(\(moving \|\| OUTSIDE\) && !\['s-login', 's-account', 's-pchoice'\]\.includes\(id\)\) \[id, step\] = moving \? \['s-login', 'Σύνδεση'\] : \['s-outside', 'Δοκιμή'\];/);

@@ -41,6 +41,15 @@ test('go.js: συνδεδεμένος → app/, μη συνδεδεμένος �
   assert.equal(runGo({blocked: true}), null, 'χωρίς localStorage: κανένα σφάλμα, μένει το site');
 });
 
+test('go.js: πρόσκληση για τη νέα έκδοση στη συσκευή → max/, με ή χωρίς σύνδεση· το ?site και η επιστροφή σύνδεσης προηγούνται', () => {
+  const trial = {'ergolav.trial': 'abcdefghjk23456789mn'};
+  assert.equal(runGo({storage: trial}), 'max/?preview=play');
+  assert.equal(runGo({storage: {...trial, [KEY]: SESSION}, hash: '#how'}), 'max/?preview=play#how');
+  assert.equal(runGo({storage: trial, search: '?site'}), null);
+  assert.equal(runGo({storage: trial, search: '?code=abc'}), 'app/?code=abc');
+  for(const bad of ['', 'x', 'ABCDEFGHJK23456789MN', '1'.repeat(21)]) assert.equal(runGo({storage: {'ergolav.trial': bad, [KEY]: SESSION}}), 'app/', bad);
+});
+
 test('go.js: ?site δείχνει το site και σε συνδεδεμένο· επιστροφή σύνδεσης στη ρίζα → περνά στην εφαρμογή', () => {
   assert.equal(runGo({storage: {[KEY]: SESSION}, search: '?site'}), null);
   assert.equal(runGo({storage: {[KEY]: SESSION}, search: '?a=1&site=1'}), null);

@@ -79,3 +79,11 @@ test('supabase/rollback: κάθε migration από την 12 έχει αναίρ
     assert.match(down, /^\s*begin;[\s\S]*\ncommit;\s*select '[A-Z ]+ REMOVED' as result;\s*$/, n);
   }
 });
+
+test('supabase/run/22-23: ακριβώς οι ίδιες migrations και τα ίδια tests, ενωμένα για λιγότερες επικολλήσεις', () => {
+  const join = (d, list) => list.map(f => read(`supabase/${d}/${f}.sql`)).join('\n'), one = read('supabase/run/22-23-1.sql'), two = read('supabase/run/22-23-2.sql');
+  assert.ok(one.includes(join('migrations', ['20261228000000_job_safety', '20261228000001_private_price_sources'])));
+  assert.ok(two.includes(join('tests', ['job-safety-rls', 'private-price-sources-rls'])));
+  // Μια συναλλαγή στην πρώτη θα ακύρωνε τις migrations μαζί με τα tests: γι' αυτό είναι δύο επικολλήσεις.
+  assert.doesNotMatch(one, /^\s*(begin|commit|rollback);/im);
+});

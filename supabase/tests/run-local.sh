@@ -43,7 +43,7 @@ psql=("$bin/psql" -h "$dir" -p "$port" -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${psql[@]}" -f "$here/../migrations/20261201000000_definer_grants.sql"   # ξανατρέξιμο
 "${psql[@]}" -t -A -f "$here/definer-grants.sql" | tail -1
 # Το σχήμα πριν από τις 12–16: μετά την αναίρεσή τους πρέπει να είναι ίδιο (οι γραμμές με \ είναι τυχαίες, του pg_dump).
-schema() { "$bin/pg_dump" -h "$dir" -p "$port" -U postgres --schema-only -n public | grep -v '^\\'; }
+schema() { "$bin/pg_dump" -h "$dir" -p "$port" -U postgres --schema-only -n public | grep -v '^\\' | sort; }      # ταξινομημένο: revoke και grant αλλάζουν τη σειρά των δικαιωμάτων, όχι τα δικαιώματα
 schema > "$dir/before.sql"
 "${psql[@]}" -f "$here/../migrations/20261203000000_user_settings.sql"
 "${psql[@]}" -f "$here/../migrations/20261203000000_user_settings.sql"   # ξανατρέξιμο
@@ -100,6 +100,14 @@ schema > "$dir/before22.sql"
 "${psql[@]}" -f "$here/../migrations/20261228000000_job_safety.sql"   # ξανατρέξιμο
 for t in job-safety-rls job-note-won-rls job-notes-rls job-push-rls job-photos-rls job-requests-rls; do "${psql[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done   # και όλοι οι παλιοί κανόνες
 "$here/job-safety-race.sh" "${psql[@]}"
+schema > "$dir/before23.sql"
+"${psql[@]}" -f "$here/../migrations/20261228000001_private_price_sources.sql"
+"${psql[@]}" -f "$here/../migrations/20261228000001_private_price_sources.sql"   # ξανατρέξιμο
+for t in private-price-sources-rls price-rls product-catalog-prices-rls; do "${psql[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
+for again in 1 2; do "${psql[@]}" -t -A -f "$here/../rollback/20261228000001_private_price_sources.sql" | tail -1; done
+schema > "$dir/after23.sql"
+diff "$dir/before23.sql" "$dir/after23.sql" || { echo "FAIL: η αναίρεση της 23 άφησε κάτι"; exit 1; }
+for t in price-rls product-catalog-prices-rls; do "${psql[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done   # και με ανοιχτή ανάγνωση, όπως πριν
 for again in 1 2; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t -A -f "$here/../rollback/20261228000000_job_safety.sql" | tail -1; done
 schema > "$dir/after22.sql"
 diff "$dir/before22.sql" "$dir/after22.sql" || { echo "FAIL: η αναίρεση της 22 άφησε κάτι"; exit 1; }
@@ -121,6 +129,7 @@ for again in 1 2; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t 
 "${psql[@]}" < "$here"/../migrations/20261226*_job_notes.sql
 "${psql[@]}" < "$here"/../migrations/20261227*_job_note_won.sql
 "${psql[@]}" < "$here"/../migrations/20261228*_job_safety.sql
+"${psql[@]}" < "$here"/../migrations/20261228*_private_price_sources.sql
 "${psql[@]}" -t -A -f "$here/definer-grants.sql" | tail -1   # και για τις νέες SECURITY DEFINER
 # Όλες οι migrations εφαρμοσμένες: το migration-status.sql (που τρέχει και σε dev/prod) πρέπει να δώσει μόνο true.
 status="$("${psql[@]}" -t -A -F '|' -f "$here/migration-status.sql")"
@@ -131,5 +140,5 @@ open=("${psql[@]}" -d open_defaults)
 "${open[@]}" -f "$here/local-stub.sql"
 for what in tables functions sequences; do "${open[@]}" -c "alter default privileges in schema public grant all on $what to anon, authenticated, service_role"; done
 for m in "$here"/../migrations/*.sql; do PGOPTIONS='-c client_min_messages=warning' "${open[@]}" -f "$m"; done
-for t in job-push-rls job-notes-rls job-note-won-rls job-safety-rls definer-grants; do "${open[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
+for t in job-push-rls job-notes-rls job-note-won-rls job-safety-rls private-price-sources-rls definer-grants; do "${open[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
 echo "MIGRATIONS OK"

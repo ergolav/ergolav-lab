@@ -56,6 +56,10 @@ select migration, coalesce(applied, false) as applied from (values
   ('20261228000000_job_safety',      -- αν ξανατρέξει μόνο η 17 ή η 19, χάνεται ο έλεγχος αποκλεισμού: γίνεται false
     to_regclass('public.job_reports') is not null
     and (select prosrc like '%job_blocks%' from pg_proc where oid = to_regprocedure('public.job_push_take(uuid, uuid)'))
-    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'job_requests' and qual like '%job_apart%'))
+    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'job_requests' and qual like '%job_apart%')),
+  ('20261228000001_private_price_sources',      -- αν ξανατρέξει μόνο η 5 ή η 9, ανοίγει πάλι η ανάγνωση των καταστημάτων: γίνεται false
+    not has_table_privilege('authenticated', 'public.supplier_offers', 'SELECT') and not has_table_privilege('authenticated', 'public.suppliers', 'SELECT')
+    and not has_table_privilege('authenticated', 'public.product_catalog_prices', 'SELECT') and not has_table_privilege('authenticated', 'public.price_products', 'SELECT')
+    and has_column_privilege('authenticated', 'public.price_products', 'reference_cents', 'SELECT'))
 ) as m(migration, applied)
 order by migration;

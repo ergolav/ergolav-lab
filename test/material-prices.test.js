@@ -84,12 +84,15 @@ test('επαληθευμένη = ≥ 2 προμηθευτές ή ≥ 3 προϊ�
 test('ολόκληρη η ροή + αρχείο για το κινητό + αναζήτηση γραμμής', () => {
   const materials = lists([item('flex-hose', 'Σπιράλ σύνδεσης', 'τεμ.', ['σπιράλ μπαταρίας'], ['30', '40 εκ.'])]);
   const it = (id, name, c) => ({id, name, regularCents: c, verification: 'verified'});
-  const rows = priceMaterials({materials, itemsBySupplier: {a: [it(1, 'Σπιράλ σύνδεσης Inox 1/2" 40cm', 310)], b: [it(2, 'Σπιράλ Σύνδεσης Ferro 40cm', 372), it(3, 'Σπιράλ σύνδεσης 30cm', 300)]}});
+  const two = {a: [it(1, 'Σπιράλ σύνδεσης Inox 1/2" 40cm', 310)], b: [it(2, 'Σπιράλ Σύνδεσης Ferro 40cm', 372), it(3, 'Σπιράλ σύνδεσης 30cm', 300)]};
+  // Από δύο καταστήματα δεν μπαίνει στο δημόσιο αρχείο. Από τρία μπαίνει.
+  assert.equal(compactPrices(priceMaterials({materials, itemsBySupplier: two}), '2026-11-24').rows.length, 0);
+  const rows = priceMaterials({materials, itemsBySupplier: {...two, c: [it(4, 'Σπιράλ σύνδεσης 40cm', 341)]}});
   assert.deepEqual(rows.map(r => [r.product.key, r.ref?.verified ?? null]), [['flex-hose|30', false], ['flex-hose|40 εκ.', true]]);
   const json = compactPrices(rows, '2026-11-24');
   assert.equal(json.rows.length, 1);
   const ref = materialRefFor(json, 'δύο σπιράλ σύνδεσης 40 εκ.');
-  assert.deepEqual([ref.cents, ref.n, ref.unit], [275, 2, 'τεμ.']);
+  assert.deepEqual([ref.cents, ref.n, ref.unit], [275, 3, 'τεμ.']);
   assert.equal(materialRefFor(json, 'σπιράλ σύνδεσης 50 εκ.'), null, 'άλλο μέγεθος → τίποτα');
   assert.equal(materialRefFor(json, 'κοιλοδοκός 40x40'), null);
 });
@@ -99,7 +102,7 @@ test('το αρχείο του κινητού: μικρό, μόνο επαληθ
   const raw = fs.readFileSync(file, 'utf8'), json = JSON.parse(raw);
   assert.ok(raw.length < 40000, `${raw.length} bytes`);
   assert.equal(json.v, 1); assert.match(json.at, /^\d{4}-\d\d-\d\d$/);
-  for(const r of json.rows) assert.ok(r[3] > 0 && (r[4] >= 2 || r[5] >= 3), r[0]);
+  for(const r of json.rows) assert.ok(r[3] > 0 && r[4] >= 3, r[0]);
   assert.ok(EXCLUDE.has('src/material-prices.json'));
   const app = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
   assert.doesNotMatch(app, /^import[^\n]*material-prices/m, 'όχι στατικό import');

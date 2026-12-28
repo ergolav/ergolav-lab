@@ -1,5 +1,6 @@
 // Τιμές προμηθευτών στην εφαρμογή (src/price-watch.js): αυτόματη καταγραφή προϊόντων εκτός καταλόγου, ανέβασμα στον
 // λογαριασμό με την τιμή του χρήστη ως έχει, ανάγνωση τιμών αναφοράς, κείμενα κατάστασης.
+import fs from 'node:fs';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerCustom, customProducts, migrateCustom, pushCustom, pullRefs, refFor, refStatus, createPriceSync, CUSTOM, REFS }
@@ -83,12 +84,10 @@ test('τιμές αναφοράς: καταλόγου και δικών του �
 
 test('κείμενα κατάστασης', () => {
   const d = () => '16/11/2026';
-  assert.equal(refStatus({cents: 100, status: 'verified', at: 1, n: 3}, d), '✓ επαληθευμένη 16/11/2026 · 3 προμηθευτές');
-  assert.equal(refStatus({cents: 100, status: 'insufficient', at: 1, n: 1}, d), 'λίγες τιμές στον τελευταίο έλεγχο · τελευταία επαλήθευση 16/11/2026');
-  assert.equal(refStatus({cents: 100, status: 'stale', at: 1}, d), 'παλιά τιμή · τελευταία επαλήθευση 16/11/2026');
-  assert.equal(refStatus({pending: true}), 'Θα ελεγχθεί στον επόμενο εβδομαδιαίο έλεγχο τιμών.');
-  assert.equal(refStatus({cents: null, status: 'none', checked: 5, check: 'unmatched'}), 'Δεν βρέθηκε ακόμα με βεβαιότητα σε προμηθευτή.');
-  assert.equal(refStatus({cents: null, status: 'none', checked: 5, check: 'not-applicable'}), null);
+  assert.equal(refStatus({cents: 100, status: 'verified', at: 1, n: 3}, d), 'Τιμές της 16/11/2026 · 3 καταστήματα');
+  assert.equal(refStatus({cents: 100, status: 'stale', at: 1, n: 4}, d), 'Παλιές τιμές, της 16/11/2026 · 4 καταστήματα');
+  // Λιγότερα από 3 καταστήματα: τίποτα, όποια κι αν είναι η κατάσταση. Και καμία υπόσχεση για επόμενο έλεγχο.
+  for(const r of [{cents: 100, status: 'verified', at: 1, n: 2}, {cents: 100, status: 'verified', at: 1, n: 1}, {cents: 100, status: 'stale', at: 1}, {pending: true}, {cents: null, status: 'none', checked: 5, check: 'unmatched'}]) assert.equal(refStatus(r, d), null, JSON.stringify(r));
   assert.equal(refStatus(null), null);
 });
 
@@ -103,4 +102,13 @@ test('συγχρονισμός: χωρίς λογαριασμό τίποτα· �
   const broken = createPriceSync(async () => ({client: {from(){ throw new Error('δίκτυο'); }}, userId: 'u'}), {now: () => t});
   assert.equal(await broken(), null);
   assert.equal(data[CUSTOM], undefined);
+});
+
+test('όρια τιμών αγοράς (28/12): καμία προγραμματισμένη ανάγνωση καταστημάτων, και 3 πηγές στο δημόσιο αρχείο', async () => {
+  const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  for(const f of fs.readdirSync(new URL('../.github/workflows/', import.meta.url))) assert.doesNotMatch(read('.github/workflows/' + f), /^\s*(schedule:|- cron:)/m, f);
+  const {MIN_SOURCES} = await import('../src/price-watch.js'), {MIN_PUBLISHED} = await import('../src/material-prices.js');
+  assert.equal(MIN_SOURCES, 3); assert.equal(MIN_PUBLISHED, MIN_SOURCES);
+  for(const r of JSON.parse(read('src/material-prices.json')).rows) assert.ok(r[4] >= MIN_SOURCES, r[0]);
+  assert.doesNotMatch(read('landing/index.html'), /ανανεώνονται κάθε εβδομάδα/);
 });

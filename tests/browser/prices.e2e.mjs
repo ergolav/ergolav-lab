@@ -10,7 +10,7 @@ const ok = (name, cond, detail = '') => { results.push({name, pass: !!cond}); co
 const PROFILE = JSON.stringify({name: 'Δοκιμή Τιμών', trade: 'Υδραυλικός', phone: ''});
 const REFS = JSON.stringify({at: Date.now(), byKey: {
   'heater|ΚΩΔ. 30080': {id: 7, cents: 24500, status: 'verified', at: Date.parse('2026-11-16T03:00:00Z'), n: 3, checked: Date.parse('2026-11-16T03:00:00Z'), check: 'matched'},
-  'heater|ΚΩΔ. 30100': {id: 8, cents: 27900, status: 'stale', at: Date.parse('2026-10-01T03:00:00Z'), n: 2, checked: Date.parse('2026-11-16T03:00:00Z'), check: 'unmatched'}}});
+  'heater|ΚΩΔ. 30100': {id: 8, cents: 27900, status: 'stale', at: Date.parse('2026-10-01T03:00:00Z'), n: 3, checked: Date.parse('2026-11-16T03:00:00Z'), check: 'unmatched'}}});
 
 async function page({refs = null, quotes = null} = {}){
   const ctx = await b.newContext({viewport: {width: 400, height: 860}});
@@ -48,13 +48,22 @@ const heaterCard = p => p.locator('.ln:has(.ln-name:has-text("Θερμοσίφω
   await p.context().close();
 }
 
+// ══ 1β. Από λιγότερα από 3 καταστήματα: δεν φαίνεται τιμή αγοράς ══
+{
+  const few = JSON.stringify({at: Date.now(), byKey: {'heater|ΚΩΔ. 30080': {id: 7, cents: 24500, status: 'verified', at: Date.now(), n: 2, checked: Date.now(), check: 'matched'}}});
+  const p = await page({refs: few});
+  await toLines(p, 'ένας θερμοσίφωνας 80 λίτρα');
+  ok('2 καταστήματα: καμία τιμή αγοράς', await p.locator('.refp').count() === 0 && p.errs.length === 0);
+  await p.context().close();
+}
+
 // ══ 2. Με δεδομένα: φαίνεται, αλλά δεν αλλάζει τίποτα μόνο του ══
 {
   const p = await page({refs: REFS});
   await toLines(p, 'ένας θερμοσίφωνας 80 λίτρα');
   const card = heaterCard(p);
   const ref = await card.locator('.refp').textContent();
-  ok('τιμή αγοράς: 245,00 € ανά τεμ. χωρίς ΦΠΑ, επαληθευμένη, 3 προμηθευτές', /245,00/.test(ref) && /χωρίς ΦΠΑ/.test(ref) && /επαληθευμένη 16\/11\/2026/.test(ref) && /3 προμηθευτές/.test(ref), ref.replace(/\s+/g, ' ').trim());
+  ok('τιμή αγοράς: 245,00 € ανά τεμ. χωρίς ΦΠΑ, ενδεικτική, με ημερομηνία και 3 καταστήματα, χωρίς ονόματα', /245,00/.test(ref) && /χωρίς ΦΠΑ/.test(ref) && /Ενδεικτική τιμή αγοράς/.test(ref) && /Τιμές της 16\/11\/2026 · 3 καταστήματα/.test(ref) && /Δεν είναι προσφορά καταστήματος/.test(ref) && !/Σύγκριση/.test(ref), ref.replace(/\s+/g, ' ').trim());
   ok('η γραμμή κρατά την τιμή καταλόγου μέχρι να διαλέξει ο τεχνίτης', /260,00/.test(await card.locator('.ln-sum').textContent()));
   await card.locator('[data-a="ref-use"]').click();
   ok('«Βάλ’ αυτή την τιμή»: η γραμμή γίνεται 245,00 €', /245,00/.test(await heaterCard(p).locator('.ln-sum').textContent()));
@@ -70,7 +79,7 @@ const heaterCard = p => p.locator('.ln:has(.ln-name:has-text("Θερμοσίφω
   const p = await page({refs: REFS});
   await toLines(p, 'ένας θερμοσίφωνας 100 λίτρα');
   const ref = await heaterCard(p).locator('.refp').textContent();
-  ok('παλιά τιμή: γράφει «παλιά τιμή» και την ημερομηνία της', /παλιά τιμή/.test(ref) && /1\/10\/2026/.test(ref), ref.replace(/\s+/g, ' ').trim());
+  ok('παλιά τιμή: γράφει «Παλιές τιμές» και την ημερομηνία της', /Παλιές τιμές/.test(ref) && /1\/10\/2026/.test(ref), ref.replace(/\s+/g, ' ').trim());
   await p.context().close();
 }
 

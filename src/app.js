@@ -671,7 +671,9 @@ function buildLines(text, warning){
     notice('Κάτι πήγε στραβά με την ανάλυση αυτού του κειμένου. Άλλαξε λίγο τη φράση (π.χ. γράψε «30 επί 60») και πάτα ξανά «Βγάλε τιμές».');
     return;
   }
-  $('linesNotice').hidden = !warning; $('linesNotice').textContent = warning || '';
+  const lost = r.lines.filter(l => l.unknown && l.lost).map(l => `«${l.said}»`);
+  const said = [warning, lost.length && `Δεν ${lost.length === 1 ? 'μπήκε' : 'μπήκαν'} στην προσφορά: ${lost.join(', ')}. Αν είναι υλικό, διόρθωσε το κείμενο.`].filter(Boolean).join(' ');
+  $('linesNotice').hidden = !said; $('linesNotice').textContent = said;
   // Υλικά εκτός καταλόγου: φράση με ποσότητα + ουσιαστικό γίνεται κάρτα για απόφαση (ποτέ σιωπηλά χαμένο υλικό).
   // Ό,τι δεν είναι υλικό (τηλέφωνο, όνομα, ώρα, ποσό σε ευρώ, φράση χωρίς ποσότητα) δεν γίνεται κάρτα.
   // Υλικό εκτός καταλόγου = κανονική γραμμή προϊόντος χωρίς τιμή (added): τιμή με το χέρι ή «Σβήσε».

@@ -285,7 +285,7 @@ const wordTok = w => norm(w).replace(/[«»"'().,;:!?]/g, '');
 // πρόσωπο («στις 10 το πρωί», «σε 3 μέρες», «οδός Ερμού 25», «κύριος Νικολάου»).
 const STOP = new Set(['για','τον','την','τη','το','τα','του','τησ','των','στο','στη','στην','στον','στα','στουσ','στισ','σε','με','απο',
   'ο','η','οι','ενα','ενασ','μια','θα','να','πιο','ακομα','ακομη','ολα','ολο','αλλο','αλλα','που','πωσ','οτι','κι']);
-const NOISE = /^(ωρα|ωρεσ|ωρων|πρωι|απογευμ|βραδ|μεσημερ|λεπτ|μερα|μερεσ|ημερ|εβδομαδ|μηνα|μηνεσ|τηλ$|τηλεφων|κινητ(?:ο|ου|α|ων)$|οδοσ|οδο$|λεωφ|οροφο|οροφων$|κυρ|ευρω|eur|φπα|ποσοστ|εργασ|αυριο|σημερα|μεθαυριο|χθεσ|δευτερ|τριτη|τεταρτη|πεμπτ|παρασκευ|σαββατ|κυριακ|ιανουαρ|φεβρουαρ|μαρτ|απριλ|μαιου|μαιοσ|ιουν|ιουλ|αυγουστ|σεπτεμβρ|οκτωβρ|νοεμβρ|δεκεμβρ)/;
+const NOISE = /^(ωρα|ωρεσ|ωρων|πρωι|απογευμ|βραδ|μεσημερ|λεπτ(?:α|ο|ων)$|μερα$|μερασ$|μερεσ|ημερ(?:α|ασ|εσ|ων)$|εβδομαδ|μηνα|μηνεσ|τηλ$|τηλεφων|κινητ(?:ο|ου|α|ων)$|οδοσ|οδο$|λεωφ|οροφο|οροφων$|κυρι|ευρω|eur|φπα|ποσοστ|εργασ|αυριο|σημερα|μεθαυριο|χθεσ|δευτερα$|δευτερασ$|τριτη|τεταρτη|πεμπτ|παρασκευ|σαββατ|κυριακ|ιανουαρ|φεβρουαρ|μαρτι(?:ο|ου|οσ)$|μαρτη$|απριλ|μαιου|μαιοσ|ιουν|ιουλ|αυγουστ|σεπτεμβρ|οκτωβρ|νοεμβρ|δεκεμβρ)/;
 // Λέξεις που δεν είναι μέρος του ονόματος υλικού («θέλω ροπ» → «Ροπ», «επίσης σιφόνι»).
 const ASK_WORDS = new Set(['θελω','θελουμε','θελει','βαλε','βαλτε','βαζουμε','βαλουμε','βαζω','χρειαζεται','χρειαζονται','χρειαζομαι',
   'χρειαζομαστε','επισησ','ακομα','ακομη','λοιπον','ε','εε','εμ','παρε','παρτε','φερε','φερτε','και','μου','μασ']);
@@ -338,12 +338,14 @@ function unknownLine(raw){
     if(u && !unit && qty != null){ unit = u; return false; }
     return true;
   });
-  while(rest.length && (ASK_WORDS.has(wordTok(rest[0])) || FILLER.has(wordTok(rest[0])) || STOP.has(wordTok(rest[0])) || CORR.has(wordTok(rest[0])))) rest.shift();
+  while(rest.length && (TALK.has(wordTok(rest[0])) || ASK_WORDS.has(wordTok(rest[0])) || FILLER.has(wordTok(rest[0])) || STOP.has(wordTok(rest[0])) || CORR.has(wordTok(rest[0])))) rest.shift();
   const name = rest.join(' ').replace(/^[\s,.:-]+|[\s,.:;-]+$/g, '');
   const nouns = rest.map(wordTok).filter(t => /\p{L}{2,}/u.test(t) && !STOP.has(t) && !FILLER.has(t) && !CORR.has(t) && !NEG.has(t) && !ASK_WORDS.has(t));
   // «όχι σίτες», «χωρίς ντουλάπι»: άρνηση — όχι προϊόν. Το «όχι» δεν γίνεται ποτέ όνομα είδους.
   const keep = nouns.length > 0 && !toks.some(t => NOISE.test(t)) && !NEG.has(toks.find(Boolean) || '');
-  return checkQty({id:'unknown', name: name ? name[0].toUpperCase() + name.slice(1) : seg, said: seg.replace(/[.,;:!?]+$/, ''),
+  // Δεν μπαίνει, αλλά έχει αριθμό και λέξη που δεν είναι ώρα, μέρα ή διεύθυνση («προκαταβολή 50 ευρώ»): η οθόνη το λέει, δεν το χάνει σιωπηλά.
+  const lost = !keep && !toks.some(t => /^(οδοσ|οδο$|λεωφ|τηλ|κινητ)/.test(t)) && toks.some(t => toNumber(t) != null || MONEY.test(t) || EURO.test(t)) && nouns.some(t => !NOISE.test(t) && toNumber(t) == null && !EURO.test(t) && !MONEY.test(t));
+  return checkQty({id:'unknown', ...(lost && {lost}), name: name ? name[0].toUpperCase() + name.slice(1) : seg, said: seg.replace(/[.,;:!?]+$/, ''),
     unit: unit || (keep ? 'τεμ.' : ''), qty: qty ?? 1, mat:0, lab:0, unknown:true, keep});
 }
 
@@ -516,7 +518,8 @@ function workLine(seg){
   // Διάρκεια («δύο ώρες»): μένει στο όνομα, δεν γίνεται πλήθος. Με πλήθος δεν ξέρουμε αν το ποσό είναι για όλα ή για το ένα: το γράφει ο ίδιος.
   const time = laborTime(cleanTokens(words.join(' '))), line = unknownLine(words.join(' '));
   if(time) Object.assign(line, {name: words.join(' ').replace(/^./, c => c.toUpperCase()), qty: 1, unit: 'τεμ.', qtyCheck: false});
-  return {...line, unit: line.unit || 'τεμ.', keep: true, work: true, ...(price && line.qty === 1 && {price})};
+  const use = price && line.qty === 1, sum = !use && moneyIn(t)[0]?.cents;
+  return {...line, unit: line.unit || 'τεμ.', keep: true, work: true, ...(use && {price}), ...(sum && {heard: `${fmtNum(sum / 100)}€`})};
 }
 /** Είδος εκτός καταλόγου με τιμή («ανεμιστήρας οροφής 45 ευρώ»): ήταν να χαθεί χωρίς μήνυμα. Η τιμή βγαίνει από το όνομα και μπαίνει στο πεδίο. */
 function pricedUnknown(seg){
@@ -524,7 +527,8 @@ function pricedUnknown(seg){
   if(m.length !== 1 || m[0].cents == null || t.some(w => NOT_PRICE.test(w))) return unknownLine(seg);
   const per = perWhat(t.slice(m[0].to + 1)), line = unknownLine(raw.slice(0, m[0].from).join(' '));
   if(!line.keep || !line.name) return unknownLine(seg);
-  return {...line, ...((line.qty === 1 || per === 'unit') && !t.some(w => VAT.test(w)) && {price: m[0].cents})};
+  // Με πλήθος ή με ΦΠΑ δεν μαντεύουμε: η κάρτα γράφει τι άκουσε, και την τιμή τη βάζει ο ίδιος.
+  return {...line, ...((line.qty === 1 || per === 'unit') && !t.some(w => VAT.test(w)) ? {price: m[0].cents} : {heard: `${fmtNum(m[0].cents / 100)}€`})};
 }
 // Αλλάζει το ένα με το άλλο: το πρώτο φεύγει, δεν χρεώνεται («αλλάζω τη μπανιέρα με ντουζιέρα»).
 const SWAPS = new Set(['bathtub>shower', 'bathtub>cabin', 'shower>bathtub', 'tap>mixer']);

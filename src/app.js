@@ -1061,7 +1061,7 @@ function resumeWork(w){
   renderLines();
 }
 function offerWork(){
-  const box = $('workBox'), w = authLocked || OUTSIDE || !PROFILE ? null : readWork(workUid());
+  const box = $('workBox'), w = authLocked || OUTSIDE || ENDED || !PROFILE ? null : readWork(workUid());
   box.hidden = !w; if(!w) return;
   $('workText').textContent = [w.client, w.text.replace(/\s+/g, ' ').trim()].filter(Boolean).join(': ');
   $('workGo').onclick = () => { const now = readWork(workUid()); box.hidden = true; if(!now) return; quoteNo = quoteId = null; resumeWork(now); };

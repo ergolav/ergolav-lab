@@ -1412,6 +1412,7 @@ const swap = (p, who) => p.evaluate(([ref, s]) => { localStorage['sb-' + ref + '
 /** Λογαριασμός εκτός δοκιμής: η σελίδα το λέει, αντί να δείξει την παλιά έκδοση στην ίδια διεύθυνση. Από εκεί αλλάζει λογαριασμό, και τίποτα δεν σβήνεται. */
 async function outside(w){
   const O = '#s-outside', on = p => p.waitForSelector(O + '.on'), QUOTE = JSON.stringify([{id: 'q1', no: 7, status: 'draft'}]);
+  delete meta[USERS.guest.id];      // το trial, αν έτρεξε πριν, άφησε την πρόσκληση στον λογαριασμό
   const p = await phone(null, w), seen = await screens(p);
   await visit(p); await p.evaluate(q => { localStorage['ergolav.quotes'] = q; }, QUOTE);
   await role(p, '#playTech'); await login(p, 'guest'); await on(p);
@@ -1585,7 +1586,9 @@ async function trial(w){
 /** Μετά την τελευταία μέρα: ό,τι έφτιαξε μένει και στέλνεται, νέα προσφορά δεν φτιάχνεται από πουθενά. */
 async function trialover(w){
   const p = await phone('guest', w, {profile: {name: 'Υδραυλικά Δοκιμή', trade: 'Υδραυλικός', phone: '6911111111'}}); await visit(p, INVITED); await p.click('#playBegin'); await p.waitForSelector('#s-start.on'); await p.fill('#client', 'Μαρία Δοκιμή'); await writeQuote(p);
-  await p.evaluate(() => { sessionStorage['ergolav.draft'] = '{"screen":"s-listen","text":"δύο βρύσες","client":""}'; }); p.over = true; await visit(p); await p.waitForSelector('#s-start.on'); await says(p, '#s-start', /Η δοκιμή τελείωσε[^]*30 Νοεμβρίου/); assert.deepEqual([await p.innerText('#demoBar'), await p.innerText('#step')], ['Η δοκιμή τελείωσε', 'Αρχική']);
+  // Μισή προσφορά (src/unfinished.js): όσο κρατά η δοκιμή τη συνεχίζει, μετά όχι.
+  await visit(p); await p.waitForSelector('#s-start.on'); await p.click('#pilotType'); await p.locator('#transcript').fill('τρεις πρίζες'); await visit(p); await p.waitForSelector('#workBox:not([hidden])'); await says(p, '#workBox', /στη μέση[^]*τρεις πρίζες/); await step(p, 'over-before');
+  await p.evaluate(() => { sessionStorage['ergolav.draft'] = '{"screen":"s-listen","text":"δύο βρύσες","client":""}'; }); p.over = true; await visit(p); await p.waitForSelector('#s-start.on'); await says(p, '#s-start', /Η δοκιμή τελείωσε[^]*30 Νοεμβρίου/); assert.equal(await p.isVisible('#workBox'), false, 'μισή προσφορά μετά το τέλος'); assert.deepEqual([await p.innerText('#demoBar'), await p.innerText('#step')], ['Η δοκιμή τελείωσε', 'Αρχική']);
   for(const id of ['#mic', '#pilotType', '#client', '#playClient', '#cta', '.play-voice']) assert.equal(await p.locator(id + ':visible').count(), 0, id); await step(p, 'over-home');
   // Από τις προσφορές ανοίγει το PDF και στέλνεται· από πουθενά νέα.
   await p.locator('#startGrid button:visible').filter({hasText: 'Προσφορές'}).click(); await p.waitForSelector('#s-history.on'); await step(p, 'over-list'); assert.equal(await p.locator('#histNew:visible').count(), 0); await p.locator('#s-history').getByText('Μαρία Δοκιμή').first().click(); await p.waitForSelector('#s-pdf.on');

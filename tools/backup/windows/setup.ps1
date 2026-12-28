@@ -53,16 +53,16 @@ function Show-Form {
     $f.Controls.Add((New-Object Windows.Forms.Label -Property @{Text = $r[1]; Left = 20; Top = $y; Width = 520; Height = 24; Font = (New-Object Drawing.Font 'Segoe UI Semibold', 11)}))
     $boxes[$r[0]] = New-Object Windows.Forms.TextBox -Property @{Left = 20; Top = $y + 26; Width = 520; UseSystemPasswordChar = $r[3]; AccessibleName = $r[1]}
     $f.Controls.Add($boxes[$r[0]])
-    $f.Controls.Add((New-Object Windows.Forms.Label -Property @{Text = $r[2]; Left = 20; Top = $y + 56; Width = 520; Height = 22; ForeColor = 'DimGray'; Font = (New-Object Drawing.Font 'Segoe UI', 9)}))
+    if($r[2]){ $f.Controls.Add((New-Object Windows.Forms.Label -Property @{Text = $r[2]; Left = 20; Top = $y + 56; Width = 520; Height = 22; ForeColor = 'DimGray'; Font = (New-Object Drawing.Font 'Segoe UI', 9)})) }      # άδειο θα σκέπαζε το κόκκινο μήνυμα
     $y += $(if($r[2]){ 86 } else { 62 })
   }
-  $bad = New-Object Windows.Forms.Label -Property @{Left = 20; Top = $y; Width = 520; Height = 44; ForeColor = 'Firebrick'}
+  $bad = New-Object Windows.Forms.Label -Property @{Left = 20; Top = $y; Width = 520; Height = 48; ForeColor = 'Firebrick'}
   $go = New-Object Windows.Forms.Button -Property @{Text = 'Συνέχεια'; Left = 300; Top = $y + 50; Width = 240; Height = 46}
   $no = New-Object Windows.Forms.Button -Property @{Text = 'Άκυρο'; Left = 20; Top = $y + 50; Width = 150; Height = 46; DialogResult = 'Cancel'}
   $f.Controls.AddRange(@($bad, $go, $no)); $f.AcceptButton = $go; $f.CancelButton = $no; $f.ClientSize = New-Object Drawing.Size 560, ($y + 112)
   $go.Add_Click({ $bad.Text = Get-Problem $boxes.conn.Text.Trim() $boxes.db.Text $boxes.pass.Text $boxes.again.Text; if(-not $bad.Text){ $f.DialogResult = 'OK' } })
   if($Eikona){      # τεστ: φωτογραφίζει το παράθυρο και κλείνει
-    $f.Add_Shown({ $go.PerformClick(); $f.Refresh(); $b = New-Object Drawing.Bitmap $f.Width, $f.Height; $f.DrawToBitmap($b, (New-Object Drawing.Rectangle 0, 0, $f.Width, $f.Height)); $b.Save($Eikona); $f.DialogResult = 'Cancel' })
+    $f.Add_Shown({ $boxes.conn.Text = "postgresql://postgres.${REF}:[YOUR-DATABASE-PASSWORD]@localhost:5432/postgres"; foreach($k in 'db', 'pass', 'again'){ $boxes[$k].Text = 'idios-kodikos-1' }; $go.PerformClick(); $f.Refresh(); $b = New-Object Drawing.Bitmap $f.Width, $f.Height; $f.DrawToBitmap($b, (New-Object Drawing.Rectangle 0, 0, $f.Width, $f.Height)); $b.Save($Eikona); $f.DialogResult = 'Cancel' })
   }
   $r = $f.ShowDialog(); $out = @($boxes.conn.Text.Trim(), $boxes.db.Text, $boxes.pass.Text); $f.Dispose()
   if($r -ne 'OK'){ return $null }

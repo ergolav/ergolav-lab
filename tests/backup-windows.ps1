@@ -13,7 +13,7 @@ function Run-Setup([hashtable]$in = @{}, [string[]]$more = @()){
   $env:ERGOLAV_SETUP_CONN = $(if($in.conn){ $in.conn } else { "postgresql://postgres.${REF}:[YOUR-PASSWORD]@localhost:5432/postgres" }); $env:ERGOLAV_SETUP_DB = $(if($in.db){ $in.db } else { $DBPW }); $env:ERGOLAV_SETUP_PASS = $(if($in.pass){ $in.pass } else { $PASS })
   $script:said = (powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Folder $out @more | Out-String); $script:code = $LASTEXITCODE; Write-Host $said
 }
-$secret = { Test-Path (Join-Path $base 'syndesi.txt') }; $task = { [bool](Get-ScheduledTask -TaskName $TASK -ErrorAction SilentlyContinue) }
+$secret = { Test-Path (Join-Path $base 'syndesi.txt') }; $planned = { [bool](Get-ScheduledTask -TaskName $TASK -ErrorAction SilentlyContinue) }
 
 # Προσωρινή βάση, με χρήστη όπως ο Session pooler της Supabase.
 $pg = (Get-ChildItem "$env:ProgramFiles\PostgreSQL" -Directory | Select-Object -Last 1).FullName + '\bin'; $data = Join-Path $env:RUNNER_TEMP 'pgdata'; $pw = Join-Path $env:RUNNER_TEMP 'pw.txt'
@@ -28,11 +28,11 @@ $env:PGPASSWORD = $DBPW; $sql = Join-Path $env:RUNNER_TEMP 'stub.sql'
 # Λάθη στην εγκατάσταση: τίποτα δεν μένει.
 Run-Setup @{conn = 'postgresql://postgres.xykffuqjeruljtwpbrdf:[YOUR-PASSWORD]@localhost:5432/postgres'}; Check ($code -eq 1 -and $said -match 'prod') 'άλλο project: σταματά'
 Run-Setup @{conn = "postgresql://postgres.${REF}:[YOUR-PASSWORD]@localhost:6543/postgres"}; Check ($code -eq 1 -and $said -match 'Transaction') 'Transaction pooler: σταματά'
-Run-Setup @{db = 'lathos-kodikos'}; Check ($code -eq 1 -and $said -match 'ΑΠΕΤΥΧΕ' -and -not (& $secret) -and -not (& $task) -and (Files).Count -eq 0) 'λάθος κωδικός βάσης: ούτε κωδικοί, ούτε εργασία, ούτε αρχείο'
+Run-Setup @{db = 'lathos-kodikos'}; Check ($code -eq 1 -and $said -match 'ΑΠΕΤΥΧΕ' -and -not (& $secret) -and -not (& $planned) -and (Files).Count -eq 0) 'λάθος κωδικός βάσης: ούτε κωδικοί, ούτε εργασία, ούτε αρχείο'
 Check ($said -notmatch 'lathos-kodikos|kodikos dokimis') 'κανένας κωδικός στην οθόνη'
 
 # Κανονική εγκατάσταση.
-Run-Setup; Check ($code -eq 0 -and $said -match 'ΕΤΟΙΜΟ' -and (Files).Count -eq 1 -and (& $task)) 'εγκατάσταση με πρώτο αντίγραφο'
+Run-Setup; Check ($code -eq 0 -and $said -match 'ΕΤΟΙΜΟ' -and (Files).Count -eq 1 -and (& $planned)) 'εγκατάσταση με πρώτο αντίγραφο'
 $kept = (Get-ChildItem $base -File | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"; Check ($kept -notmatch [regex]::Escape($PASS) -and $kept -notmatch 'p@ss|p%40ss') 'κανένας κωδικός γραμμένος ανοιχτά'
 Check (-not (Get-ChildItem -LiteralPath $out -Filter '*.part*')) 'κανένα μισό αρχείο'
 Check ((Get-Content -LiteralPath (Join-Path $out ((Files)[0] + '.counts')) -Raw) -match '(?m)^auth\.users 2\s*$') 'γραμμές ανά πίνακα'
@@ -60,5 +60,5 @@ $log = Get-Content -LiteralPath (Join-Path $base 'istoriko.txt') -Raw -Encoding 
 # Το παράθυρο, και η αφαίρεση με το .cmd.
 Remove-Item Env:ERGOLAV_SETUP_CONN, Env:ERGOLAV_SETUP_DB, Env:ERGOLAV_SETUP_PASS
 $said = (powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Folder $out -Eikona (Join-Path $env:RUNNER_TEMP 'parathyro.png') | Out-String); Write-Host $said; Check ((Test-Path (Join-Path $env:RUNNER_TEMP 'parathyro.png')) -and $said -match 'Άκυρο') 'παράθυρο'
-cmd /c "`"$(Join-Path $PSScriptRoot '..\tools\backup\windows\AFAIRESI.cmd')`" < nul"; Check (-not (& $secret) -and -not (& $task) -and -not (Compare-Object $before (Files))) 'αφαίρεση: ούτε κωδικοί ούτε εργασία, τα αντίγραφα μένουν'
+cmd /c "`"$(Join-Path $PSScriptRoot '..\tools\backup\windows\AFAIRESI.cmd')`" < nul"; Check (-not (& $secret) -and -not (& $planned) -and -not (Compare-Object $before (Files))) 'αφαίρεση: ούτε κωδικοί ούτε εργασία, τα αντίγραφα μένουν'
 Write-Host 'WINDOWS BACKUP OK'

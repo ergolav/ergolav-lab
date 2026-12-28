@@ -628,7 +628,7 @@ const qtyAsk = l =>
 const UNITS = ['τεμ.', 'μ.', 'τ.μ.', 'σακί', 'kg', 'λ.', 'κουτί', 'ζεύγος', 'κατ.'];
 // Ανοιχτό πεδίο (τιμή, ποσότητα, περιγραφή) ή άκυρη κατανάλωση = η γραμμή δεν έχει ελεγχθεί ακόμα.
 // Ποσότητα 0 δεν μπαίνει ποτέ στο PDF: κλειδώνει μέχρι να διορθωθεί ή να αφαιρεθεί η γραμμή.
-function unresolved(){ return LINES.filter(l=>l.flag || l.suggest || needsQty(l) || l.sizeCheck || l.unknown || l.dupAsk || needsPrice(l) || !(l.qty > 0) || l.customOpen || l.qtyOpen || l.descOpen || l.calcBad).length; }
+function unresolved(){ return LINES.filter(l=>l.flag || l.suggest || needsQty(l) || l.sizeCheck || l.unknown || l.dupAsk || l.priceAsk || needsPrice(l) || !(l.qty > 0) || l.customOpen || l.qtyOpen || l.descOpen || l.calcBad).length; }
 
 // Αφαίρεση γραμμής με «Αναίρεση» για λίγα δευτερόλεπτα.
 let undoTimer = 0;
@@ -677,11 +677,12 @@ function buildLines(text, warning){
   // Υλικό εκτός καταλόγου = κανονική γραμμή προϊόντος χωρίς τιμή (added): τιμή με το χέρι ή «Σβήσε».
   const found = r.lines.filter(l => !l.unknown || l.keep).map(l => !l.unknown ? l :
     ownSuggest(Object.assign(l, {unknown: false, added: true, code: '', mat: 0, lab: 0, customOpen: true},
-      l.work && {customDraft: '0', labDraft: l.price ? centsText(l.price) : ''})));      // εργασία («ξεβούλωμα λεκάνης 80 ευρώ»): υλικό 0, το ποσό στην εργασία
+      l.work ? {customDraft: '0', labDraft: l.price ? centsText(l.price) : ''} : l.price ? {customDraft: centsText(l.price)} : null)));      // εργασία («ξεβούλωμα λεκάνης 80 ευρώ»): υλικό 0, το ποσό στην εργασία
   if(!found.length){
     notice('Δεν βρήκα κανένα υλικό. Πες ή γράψε π.χ. «δέκα μέτρα σωλήνα».');
     return;
   }
+  found.forEach(applySaid);
   LINES = found; TITLE = r.title || 'εργασίες';
   // Νέα ανάλυση = νέα εργασία: ό,τι ειπώθηκε («εργασία 1.200 ευρώ»), αλλιώς η πρόταση του καταλόγου.
   LABOR = r.labor?.cents ?? null; laborVoice = LABOR; laborAsk = r.labor?.ask ?? null; laborBad = false;
@@ -690,7 +691,20 @@ function buildLines(text, warning){
   techSync(); techAskShow();
   renderLines();
 }
+// Τιμή που είπε για υλικό του καταλόγου («μπαταρία νιπτήρα 60 ευρώ»): μπαίνει αντί για του καταλόγου, και η κάρτα το γράφει. Με πλήθος, χωρίς
+// «η μία» ή «όλα μαζί», ρωτάμε. Με ΦΠΑ: οι τιμές εδώ είναι χωρίς, άρα δείχνουμε το καθαρό και το κρατά ο ίδιος. Αν η γραμμή ρωτά ακόμα τον
+// τύπο ή την ποσότητα, περιμένει να απαντηθεί.
+function applySaid(l){
+  if(!l.quoted || l.flag || l.sizeCheck || l.dupAsk || needsQty(l) || l.priceAsk) return;
+  const {cents, per, vat} = l.quoted;
+  if(l.qty !== 1 && !per){ l.priceAsk = cents; return; }
+  const unit = per === 'total' ? cents / l.qty : cents;
+  l.quoted = null; l.saidCents = cents; l.matBase ??= l.mat;
+  if(vat || !Number.isInteger(unit)) Object.assign(l, {customOpen: true, customDraft: centsText(Math.round(unit / (vat ? 1 + vatRate / 100 : 1))), saidVat: !!vat});
+  else Object.assign(l, {mat: unit, tier: 'custom', customOpen: false, customDraft: '', ownAt: null});
+}
 function renderLines(){
+  LINES.forEach(applySaid);
   club?.invalidate();
   mktWant();
   // Υλικά από υπολογισμό (κόλλα, αρμόστοκος) ακολουθούν την πηγή τους, εκτός αν ο χρήστης έγραψε δική του ποσότητα.
@@ -702,7 +716,7 @@ function renderLines(){
   LINES.forEach((l,i)=>{
     const el = document.createElement('div');
     // Κάθε γραμμή που περιμένει απόφαση φαίνεται («θέλει έλεγχο»): ό,τι κλειδώνει το κουμπί, χρωματίζεται.
-    el.className = 'ln' + ((l.flag||l.suggest||needsQty(l)||l.sizeCheck||l.dupAsk||l.choose||needsPrice(l)||!(l.qty > 0))?' flag':'');
+    el.className = 'ln' + ((l.flag||l.suggest||needsQty(l)||l.sizeCheck||l.dupAsk||l.priceAsk||l.choose||needsPrice(l)||!(l.qty > 0))?' flag':'');
     el.style.animationDelay = (i*0.07)+'s';
     if(l.choose){
       el.innerHTML = `
@@ -770,7 +784,12 @@ function renderLines(){
       el.innerHTML = `
         <div class="ln-top"><span class="ln-name">${esc(l.desc || l.name)}</span><span class="ln-sum num">${l.mat > 0 ? eur(matOf(l)) : 'στην εργασία'}</span></div>
         <div class="ln-meta">${l.desc ? `${esc(l.name)} · ` : ''}${esc(l.code)} <button class="linkbtn" data-a="desc-edit">Άλλαξε περιγραφή</button>${l.added ? ` <button class="linkbtn" data-a="remove-line">Σβήσε</button>` : ''}</div>
-        ${needsPrice(l) ? `<div class="ask">${l.work ? l.labDraft ? 'Είναι εργασία — έλεγξε το ποσό και κράτα το' : 'Είναι εργασία — γράψε πόσο τη χρεώνεις' : 'Δεν είναι στον κατάλογο — βάλε τιμή ή σβήσ\' το'}</div>` : ''}
+        ${needsPrice(l) ? `<div class="ask">${l.work ? l.labDraft ? 'Είναι εργασία — έλεγξε το ποσό και κράτα το' : 'Είναι εργασία — γράψε πόσο τη χρεώνεις' : l.customDraft ? 'Δεν είναι στον κατάλογο — έλεγξε την τιμή που είπες και κράτα την' : 'Δεν είναι στον κατάλογο — βάλε τιμή ή σβήσ\' το'}</div>` : ''}
+        ${l.priceAsk ? `<div class="ask">Είπες ${eur(l.priceAsk)}. Για ${l.unit === 'τεμ.' ? 'το ένα' : `κάθε ${per}`} ή για όλα;</div>
+        <div class="sug-act"><button data-said="unit">${l.unit === 'τεμ.' ? 'Το ένα' : `Κάθε ${per}`}</button><button data-said="total">Για όλα</button></div>` : ''}
+        ${l.saidCents && l.tier === 'custom' && !l.customOpen ? '<p class="hint">Η τιμή που είπες.</p>' : ''}
+        ${l.saidCents && l.customOpen && l.saidVat ? `<div class="ask">Είπες ${eur(l.saidCents)} με ΦΠΑ. Εδώ οι τιμές είναι χωρίς: έλεγξε το ποσό και κράτα το.</div>` : ''}
+        ${l.heard ? `<p class="hint">Άκουσα και «${esc(l.heard)}», αλλά δεν το έβαλα πουθενά. Έλεγξε την τιμή.</p>` : ''}
         ${mktHtml(l)}
         ${l.ownAt && l.tier === 'custom' && !l.customOpen ? ownHtml(l) : ''}
         ${l.added && l.lab > 0 && !l.customOpen ? `<p class="hint">Εργασία: ${fmtQty(l.qty)} × ${eur(l.lab)} = ${eur(Math.round(l.qty * l.lab))} · μπαίνει στην «Εργασία για όλη τη δουλειά»${LABOR != null ? ' (εκεί έχεις γράψει δικό σου ποσό· δες την πρόταση)' : ''}</p>` : ''}
@@ -823,6 +842,7 @@ function renderLines(){
       };
       el.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => choose(l.options[+b.dataset.opt]));
       bindRef(el, l, key);
+      el.querySelectorAll('[data-said]').forEach(b => b.onclick = () => { l.quoted.per = b.dataset.said; l.priceAsk = null; checkedCount++; renderLines(); });
       el.querySelectorAll('[data-near]').forEach(b => b.onclick = () => choose(l.options[+b.dataset.near]));
       // Άλλο μέγεθος = άλλο είδος: παίρνει το μέγεθος που ειπώθηκε, χωρίς κωδικό καταλόγου, και η τιμή γράφεται με το χέρι
       // (οι προτάσεις τιμής του καταλόγου κρύβονται — είναι για άλλο μέγεθος).

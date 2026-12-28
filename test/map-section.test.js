@@ -70,7 +70,7 @@ test('πόλη και συνεργείο: πόλη υποχρεωτική (στ�
   W.setViewer(null);
   // Η πόλη είναι υποχρεωτική στο προφίλ· ο Χάρτης δεν ρωτά τίποτα όταν ανοίγει.
   assert.doesNotMatch(read('src/map-section.js'), /hasCity/);
-  assert.match(read('src/app.js'), /if\(MAP_ENABLED && !pfCity\)\{ \$\('pfError'\)\.hidden = false; \$\('pfError'\)\.textContent = 'Διάλεξε την πόλη όπου δουλεύεις\.'/);
+  assert.match(read('src/app.js'), /if\(MAP_ENABLED && !pfCity\) pfCity = exactCity\(/); assert.match(read('src/app.js'), /if\(MAP_ENABLED && !pfCity\)\{ \$\('pfError'\)\.hidden = false;[^\n]*'Γράψε την πόλη όπου δουλεύεις\.'[^\n]*return; \}/);
   const html = read('index.html');
   assert.match(html, /<b>Σε ποια πόλη δουλεύεις;<\/b>/);
   assert.match(html, /Άφησέ το κενό αν δουλεύεις χωρίς μαγαζί\./);
@@ -86,6 +86,11 @@ test('πόλεις: αναζήτηση χωρίς τόνους/κεφαλαία,
   assert.equal(CI.findCities('Κεφαλονιά')[0].id, 'argostoli');
   assert.equal(CI.findCities('αττικη')[0].id, 'athens');
   assert.ok(CI.findCities('').length > 0);
+  // Δήμοι και γειτονιές: όποιος γράφει «Περιστέρι» δεν κολλά στην πρώτη οθόνη. Η πόλη με το ίδιο όνομα βγαίνει πρώτη.
+  const found = s => CI.findCities(s).map(c => [c.via, c.id].filter(Boolean).join('→'));
+  assert.deepEqual(found('Περιστέρι'), ['Περιστέρι→athens']); assert.deepEqual(found('νικαια'), ['Νίκαια→piraeus']); assert.deepEqual(found('ηράκλειο'), ['heraklion', 'Νέο Ηράκλειο→athens']); assert.deepEqual(found('Ξξξ'), []);
+  assert.deepEqual([CI.exactCity(' περιστερι ')?.id, CI.exactCity('Ρόδος')?.id, CI.exactCity('Νέα Ιωνία'), CI.exactCity('Περιστ'), CI.exactCity('')], ['athens', 'rodos', null, null, null], 'δύο Νέες Ιωνίες: διαλέγει ο ίδιος');
+  assert.equal(new Set(CI.CITIES.map(c => c.id)).size, CI.CITIES.length);
 });
 
 test('η διόρθωση θέσης ανοίγει με τη σειρά α → β → γ (ποτέ σε όλη την Ελλάδα)', () => {

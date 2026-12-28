@@ -379,6 +379,13 @@ test('γεμάτη συσκευή χωρίς ιδιοκτήτη: ο μοναδι
   }
 });
 
+test('γεμάτη συσκευή, τα στοιχεία επιχείρησης γράφουν ότι είναι του Α: ο Β δεν μπαίνει, ο Α μπαίνει', () => {
+  for(const [uid, want] of [[B, 'full'], [A, 'hold']]){
+    use(phone = device()); prof.saveProfile({name: 'Επιχείρηση Α', trade: '', phone: ''}); localStorage.setItem('ergolav.account.profileSynced', A); const m = localStorage, set = m.setItem, was = m.getItem('ergolav.profile'); m.setItem = (k, v) => { if(/kept|sync.device/.test(k)) throw Object.assign(new Error('q'), {name: 'QuotaExceededError'}); set.call(m, k, v); };
+    assert.equal(S.claimDevice(uid, {shared: true}), want); m.setItem = set; assert.equal(m.getItem('ergolav.profile'), was);
+  }
+});
+
 test('«Ναι, δικές μου» με κανόνες ύφους και εδώ και αλλού: ενώνονται και περιμένουν να ανέβουν', () => {
   use(phone = device()); an.putRules([{id: 'r1', text: 'Σύντομα', created: T0 + 50}], T0 + 50); S.claimDevice(A, {shared: true}); an.putRules([{id: 'r2', text: 'Απλά', created: T0}], T0); S.answer(A, true);
   assert.deepEqual(an.listRules().map(r => r.id).sort(), ['r1', 'r2']); assert.ok(S.pending(A).some(([k, e]) => k === 'styleRules' && e.updated > T0 + 50));

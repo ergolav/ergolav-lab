@@ -126,13 +126,13 @@ const kept = who => allKeys().some(k => k.startsWith(`${KEPT}${who}.`));
  */
 export function claimDevice(uid, {shared = false} = {}){
   if(!uid) return 'none';
-  const o = deviceOwner(), last = get('ergolav.account.profileSynced');
+  const o = deviceOwner(), last = get('ergolav.account.profileSynced'), other = !!o || !!(last && last !== uid);      // last: τα στοιχεία επιχείρησης γράφουν ποιανού είναι
   if(o === uid) return 'same';
   const aside = o || (shared || (last && last !== uid) ? NOBODY : null), had = !!aside && ACCOUNT_KEYS.some(k => k !== COUNTER && get(k) !== null);
-  if(had && !putAside(aside)) return o ? 'full' : 'hold';
+  if(had && !putAside(aside)) return other ? 'full' : 'hold';
   if(!set(DEVICE_OWNER, uid)){
     if(had) bringBack(aside);
-    return o ? 'full' : had ? 'hold' : 'unset';
+    return other ? 'full' : had ? 'hold' : 'unset';
   }
   if(o) wipeSettings();
   bringBack(uid);

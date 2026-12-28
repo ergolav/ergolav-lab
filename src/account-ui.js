@@ -745,7 +745,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     },
     /** «Μπες με άλλον λογαριασμό» (src/play-outside.js): αποσύνδεση εδώ, χωρίς να σβηστεί τίποτα, και μετά η οθόνη σύνδεσης. btn: το κουμπί. */
     change: btn => pending ? undefined : signOutHere(false, btn),
-    profileSaved: () => account.profileSaved(),
+    profileSaved: async () => { const id = account.user()?.id; if(id && onDb(id) !== true) return {error: ''}; return account.profileSaved(); },
     // Κάθε κλήση στη βάση: πρώτα ο έλεγχος «σε ποιον ανήκει η συσκευή» (onDb), ώστε τίποτα να μην ανέβει σε λάθος λογαριασμό.
     db: async () => { const d = await account.db(); if(d) try { if(onDb(d.userId) !== true) return null; } catch {} return d; },
     noRoom,

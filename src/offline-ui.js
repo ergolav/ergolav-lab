@@ -22,6 +22,13 @@ export const isIos = (win = globalThis) => /iPhone|iPad|iPod/.test(win.navigator
 export const standalone = (win = globalThis) => win.navigator?.standalone === true || !!win.matchMedia?.('(display-mode: standalone)')?.matches;
 /** iPhone/iPad στο Safari, ΟΧΙ από την αρχική οθόνη. */
 export const iosBrowser = (win = globalThis) => isIos(win) && !standalone(win);
+/** Σελίδα ανοιγμένη μέσα σε άλλη εφαρμογή (Facebook, Instagram, Viber…), όχι σε αληθινό browser. Όποια δείχνει το Safari ή το Chrome (Custom Tab)
+ *  δεν ξεχωρίζει, και εκεί όλα δουλεύουν. */
+export function inApp(win = globalThis){
+  const ua = win.navigator?.userAgent || '';
+  if(standalone(win)) return false;
+  return /; wv\)|\bFB[AI][NV]\b|Instagram|Viber|\bLine\//.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua));
+}
 
 export function mountOfflineUi({win = globalThis, doc = win.document} = {}){
   const $ = id => doc.getElementById(id);

@@ -51,7 +51,13 @@ const hasRoot = (words, r) => words.some(words.near ? s => words.near(s, r) : s 
 // ── χαρακτηριστικά ──
 // Στη JavaScript τα \b και \w δεν ξέρουν ελληνικά: όριο λέξης και γράμματα λέξης γράφονται ρητά.
 const E = '(?![α-ωa-z0-9])', W = '[α-ωa-z]*';
-const N = '(?<![\\d.,])\\b';        // ακέραιο μέγεθος, όχι μέσα σε δεκαδικό («1.50cm» δεν είναι 50 εκ.)
+// Ποτέ lookbehind στις κανονικές εκφράσεις: σε iPhone πριν από το iOS 16.4 είναι συντακτικό λάθος και η εφαρμογή δεν ανοίγει
+// καθόλου (test/old-phones.test.js). Το τι υπάρχει ΠΡΙΝ ελέγχεται με τη θέση, ή πιάνεται και δεν μετράει.
+const before = (t, at, re) => at > 0 && re.test(t[at - 1]);
+const inDecimal = (t, at) => before(t, at, /[\d.,]/);        // «1.50cm» δεν είναι 50 εκ.
+const DECIMALS = new Set(['ka', 'kw', 'kg', 'poles']);      // όλα τα άλλα μεγέθη της λίστας είναι ακέραια: όχι κομμάτι δεκαδικού
+/** Ο αριθμός n γράφεται αυτούσιος στο καθαρό κείμενο t, όχι μέσα σε άλλον αριθμό ή λέξη. */
+export const hasNumber = (t, n) => new RegExp(`(?:^|[^\\d.a-zα-ω])${n.replace('.', '\\.')}(?![\\d]|\\.\\d)`).test(t);
 const SECTIONS = new Set(['0.75', '1', '1.5', '2.5', '4', '6', '10', '16', '25', '35']);
 const num = s => String(Number(s));
 
@@ -79,14 +85,14 @@ function parseAttributes(text, v2 = false){
     //  «Ρελέ διαρροής 2x40A» = 2 πόλοι, 40 A (πριν από τη διατομή: «3x16A» δεν είναι καλώδιο 3x16)
     t = t.replace(new RegExp(`\\b([1-4])x(\\d{1,3})\\s?a${E}`, 'g'), (m, p, a) => (add('poles', p), add('a', num(a)), ' '));
     //  «Διπολικό», «Τετραπολικό»
-    t = t.replace(new RegExp(`(?<![α-ωa-z])(μονοπολικ|διπολικ|τριπολικ|τετραπολικ)${W}`, 'g'), (m, w) => (add('poles', POLES_WORD[w]), ' '));
+    t = t.replace(new RegExp(`(μονοπολικ|διπολικ|τριπολικ|τετραπολικ)${W}`, 'g'), (m, w, at, all) => before(all, at, /[α-ωa-z]/) ? m : (add('poles', POLES_WORD[w]), ' '));
     //  μικροαυτόματος «C16», «B10» (καμπύλη + αμπέρ) — ΜΟΝΟ αν το όνομα λέει ότι είναι μικροαυτόματος/MCB
     if(/\bmcb\b|μικροαυτοματ/.test(t)) t = t.replace(new RegExp(`\\b[bcd](\\d{1,2})${E}`, 'g'), (m, a) => (add('a', num(a)), ' '));
     //  διαστάσεις με κολλητή μονάδα: «170x70cm», «60x120cm», «80x80x5.5cm» (το απλό \b δεν πιάνει «70cm»)
     t = t.replace(new RegExp(`\\b(\\d{2,3})x(\\d{2,3})(?:x\\d{1,3}(?:\\.\\d+)?)?\\s?(?:cm|εκ)${E}`, 'g'),
       (m, a, b) => Number(a) >= 15 && Number(b) >= 15 ? (add('size', `${num(a)}x${num(b)}`), ' ') : m);
     //  «4 Παροχών» = 4 έξοδοι (συλλέκτες)
-    t = t.replace(new RegExp(`${N}(\\d{1,2})\\s?παροχ${W}`, 'g'), (m, v) => (add('out', num(v)), ' '));
+    t = t.replace(new RegExp(`\\b(\\d{1,2})\\s?παροχ${W}`, 'g'), (m, v, at, all) => inDecimal(all, at) ? m : (add('out', num(v)), ' '));
   }
   t = t.replace(new RegExp(`\\b([2-5])x(\\d+(?:\\.\\d+)?)(?:\\s?(?:mm2|mm²|τετ${W}))?(?![\\dx.])`, 'g'), (m, a, b) => SECTIONS.has(num(b)) ? (add('sec', `${a}x${num(b)}`), ' ') : m);
   t = t.replace(/(?:φ|ø|Ø)\.?\s?(\d{2,3})(?:\s?mm)?\b/g, (m, d) => (add('diam', num(d)), ' '));   // Φ16, Φ 16, Φ.16mm
@@ -96,20 +102,20 @@ function parseAttributes(text, v2 = false){
   t = t.replace(new RegExp(`\\b1 1\\/2\\s?γουρν${W}`, 'g'), () => (add('trough', '1.5'), ' '));
   t = t.replace(new RegExp(`\\b(\\d{1,2})\\s?γουρν${W}`, 'g'), (m, v) => (add('trough', num(v)), ' '));
   for(const [k, re] of [
-    ['btu', `${N}(\\d{1,2}\\.\\d{3}|\\d{4,5})\\s?btu${E}`],
-    ['ml', `${N}(\\d{2,4})\\s?ml${E}`],
-    ...(v2 ? [['w', `${N}(\\d{2,4})\\s?wp${E}`], ['ka', `\\b(\\d{1,2}(?:\\.\\d)?)\\s?ka${E}`]] : []),
+    ['btu', `\\b(\\d{1,2}\\.\\d{3}|\\d{4,5})\\s?btu${E}`],
+    ['ml', `\\b(\\d{2,4})\\s?ml${E}`],
+    ...(v2 ? [['w', `\\b(\\d{2,4})\\s?wp${E}`], ['ka', `\\b(\\d{1,2}(?:\\.\\d)?)\\s?ka${E}`]] : []),
     ['kw', `\\b(\\d+(?:\\.\\d+)?)\\s?kw${E}`],
-    ['w', `${N}(\\d{1,4})\\s?(?:w|watt)${E}`],
-    ['l', `${N}(\\d{1,3})\\s?(?:lt|ltr|l|λιτρ${W}|λ)${E}`],
+    ['w', `\\b(\\d{1,4})\\s?(?:w|watt)${E}`],
+    ['l', `\\b(\\d{1,3})\\s?(?:lt|ltr|l|λιτρ${W}|λ)${E}`],
     ['kg', `\\b(\\d+(?:\\.\\d+)?)\\s?(?:kg|κιλ${W}|κγρ)${E}`],
     ['poles', `\\b([1-4])\\s?p(?:\\+n)?${E}`],
-    ['ma', `${N}(\\d{2,3})\\s?ma${E}`],
-    ['a', `${N}(\\d{1,3})\\s?a${E}`],
-    ['out', `${N}(\\d{1,2})\\s?(?:εξοδ${W}|οδων|κυκλωμ${W})${E}`],
-    ['pos', `${N}(\\d{1,3})\\s?(?:θεσ${W}|στοιχει${W}|modules?)${E}`],
-    ['cm', `${N}(\\d{2,3})\\s?(?:εκ|cm)${E}`],
-  ]) t = t.replace(new RegExp(re, 'g'), (m, v) => (add(k, num(k === 'btu' ? v.replace('.', '') : v)), ' '));
+    ['ma', `\\b(\\d{2,3})\\s?ma${E}`],
+    ['a', `\\b(\\d{1,3})\\s?a${E}`],
+    ['out', `\\b(\\d{1,2})\\s?(?:εξοδ${W}|οδων|κυκλωμ${W})${E}`],
+    ['pos', `\\b(\\d{1,3})\\s?(?:θεσ${W}|στοιχει${W}|modules?)${E}`],
+    ['cm', `\\b(\\d{2,3})\\s?(?:εκ|cm)${E}`],
+  ]) t = t.replace(new RegExp(re, 'g'), (m, v, at, all) => !DECIMALS.has(k) && inDecimal(all, at) ? m : (add(k, num(k === 'btu' ? v.replace('.', '') : v)), ' '));
   return {attrs: out, rest: t};
 }
 
@@ -122,7 +128,7 @@ export function packLength(text, v2 = false){
   if(m){ const v = Number(m[0].match(/[\d.]+/)[0]); return v > 0 ? v : null; }
   if(!v2) return null;
   // «-200cm», « 250cm», «Φ.110x200cm» — όχι «170x70cm» (διάσταση)
-  const cm = [...c.matchAll(new RegExp(`(?:^|[\\s\\-]|(?<=[φø]\\.?\\s?\\d{2,3})x)(\\d{2,4})\\s?(?:cm|εκ)${E}`, 'g'))].map(x => Number(x[1]));
+  const cm = [...c.matchAll(new RegExp(`(?:^|[\\s\\-]|[φø]\\.?\\s?\\d{2,3}x)(\\d{2,4})\\s?(?:cm|εκ)${E}`, 'g'))].map(x => Number(x[1]));
   return cm.length === 1 && cm[0] >= 50 ? cm[0] / 100 : null;
 }
 /** «τιμή ανά μέτρο», «/μ», «/m»: ο προμηθευτής γράφει ότι η τιμή είναι ανά μέτρο. */
@@ -237,7 +243,7 @@ export function matchItem(spec, item){
     // δεν είναι σωλήνας)· (β) η ρίζα ταιριάζει με λέξη, όχι με αρχή σύνθετης λέξης («τσιμέντο» ≠ «τσιμεντοκονίαμα»).
     // (γ) ό,τι ακολουθεί το «με/with» είναι συστατικό («Μπαλαντέζα με καλώδιο» ≠ καλώδιο): οι λέξεις του ΕΙΔΟΥΣ μετρούν
     // μόνο πριν από αυτό· οι λέξεις και τα μεγέθη της παραλλαγής ελέγχονται σε όλο το όνομα.
-    const head = clean(name).split(/(?<![α-ωa-z])(?:για|for|με|with)(?![α-ωa-z])/)[0];
+    const full = clean(name), cut = /(^|[^α-ωa-z])(?:για|for|με|with)(?![α-ωa-z])/.exec(full), head = cut ? full.slice(0, cut.index + cut[1].length) : full;
     const near = (s, r) => s === r || (r.length >= 3 && s.startsWith(r) && s.length - r.length <= 3);
     stems = Object.assign(wordsOf(`${head} ${item.brand ?? ''}`), {near});
     var fullStems = Object.assign(wordsOf(name), {near});
@@ -260,7 +266,7 @@ export function matchItem(spec, item){
     if(greek.length && roots.some(r => /[α-ω]/.test(r)) && !roots.some(r => hasRoot(early, r))) return {ok: false, reason: 'head-not-early'};
   }
   for(const r of spec.must || []) if(!hasRoot(fullStems ?? stems, r)) return {ok: false, reason: `missing-variant:${r}`};
-  if(spec.nums?.length){ const c = clean(name); for(const n of spec.nums) if(!new RegExp(`(?<![\\d.a-zα-ω])${n.replace('.', '\\.')}(?![\\d]|\\.\\d)`).test(c)) return {ok: false, reason: `missing-number:${n}`}; }
+  if(spec.nums?.length){ const c = clean(name); for(const n of spec.nums) if(!hasNumber(c, n)) return {ok: false, reason: `missing-number:${n}`}; }
   if(spec.any?.length && !spec.any.some(r => hasRoot(stems, r))) return {ok: false, reason: 'missing-any'};
   for(const r of spec.none) if(hasRoot(stems, r)) return {ok: false, reason: `excluded:${r}`};
   if(spec.order?.length && !spec.order.some(r => viaAlt.has(r))){

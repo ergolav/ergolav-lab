@@ -10,7 +10,7 @@
 // - Ειδοποιήσεις (docs/push.md): τις δείχνει, και στο πάτημα ανοίγει το αίτημα που αφορούν. Τίποτα δεν αποθηκεύεται εδώ.
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '0f1c3ebd2061';
+const VERSION = '27a56f1a4fff';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/badge-96.png',
@@ -58,6 +58,7 @@ const FILES = [
   'src/expenses.js',
   'src/free-days.js',
   'src/geocode.js',
+  'src/help.js',
   'src/history.js',
   'src/holiday.js',
   'src/html.js',
@@ -80,6 +81,7 @@ const FILES = [
   'src/monitor.js',
   'src/nav.js',
   'src/net.js',
+  'src/no-start.js',
   'src/number.js',
   'src/offline-ui.js',
   'src/offline.js',
@@ -100,6 +102,7 @@ const FILES = [
   'src/play-push.js',
   'src/play-request.js',
   'src/play-safety.js',
+  'src/play-trial.js',
   'src/price-match.js',
   'src/price-rules.js',
   'src/price-watch.js',
@@ -122,6 +125,7 @@ const FILES = [
   'src/tasks.js',
   'src/team.js',
   'src/tech-prices.js',
+  'src/trial.js',
   'src/turnstile.js',
   'src/unfinished.js',
   'src/when-ui.js',

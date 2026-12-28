@@ -2,7 +2,7 @@
 // Στέλνεται ΜΟΝΟ: παραλλαγή της λίστας υλικών, μονάδα, τιμή ανά μονάδα (χωρίς ΦΠΑ). Ο μήνας, η περιφέρεια (αν τη δήλωσε) και το
 // ψευδώνυμο μπαίνουν στον server (submit_tech_price). Ποτέ πελάτης, όνομα, προσφορά ή user id από την εφαρμογή.
 // Τίποτα δεν φεύγει χωρίς ρητή συγκατάθεση· η ανάκληση σβήνει όλες τις τιμές του τεχνικού (set_tech_prices_consent(false)).
-import { clean, stemsOf, attributes } from './price-match.js';
+import { clean, stemsOf, attributes, hasNumber } from './price-match.js';
 
 export const STORE = 'ergolav.techPrices';
 export const CONSENT_VERSION = 1;
@@ -46,7 +46,7 @@ export function matchVariant(keys, text, unit){
     if(unit && u !== unit) continue;
     if(!(all.every(has) || allAlt.some(a => a.every(has))) || !must.every(has)) continue;
     if(!Object.entries(attrs).every(([k, v]) => at[k]?.length === 1 && at[k][0] === v)) continue;
-    if(!(nums || []).every(x => new RegExp(`(?<![\\d.a-zα-ω])${x.replace('.', '\\.')}(?![\\d]|\\.\\d)`).test(t))) continue;
+    if(!(nums || []).every(x => hasNumber(t, x))) continue;
     const score = Object.keys(attrs).length * 10 + must.length + (nums || []).length;
     if(!best || score > best.score){ best = {key, score}; tie = false; } else if(score === best.score) tie = true;
   }

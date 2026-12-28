@@ -20,14 +20,14 @@ function takeSent(uid){
   try { const v = JSON.parse(sessionStorage.getItem(SENT)); sessionStorage.removeItem(SENT); return !!uid && v?.uid === uid && Date.now() - v.at < SENT_MS; } catch { return false; }
 }
 
-const steps = [
+export const steps = [
   ['Πες τη δουλειά', 'Με τη φωνή σου ή γράφοντας, όπως θα την έλεγες στον πελάτη.'],
   ['Έλεγξε τις τιμές', 'Βλέπεις κάθε γραμμή και αλλάζεις ό,τι θέλεις. Εσύ αποφασίζεις.'],
   ['Στείλε το PDF', 'Με το όνομα και το λογότυπό σου. Ο πελάτης υπογράφει στο κινητό σου.']
 ];
 
 const $ = id => document.getElementById(id);
-function screen(id, html){
+export function screen(id, html){
   const el = document.createElement('section');
   el.id = id; el.className = 'screen'; el.innerHTML = html;
   document.querySelector('main').append(el);
@@ -72,10 +72,7 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
   welcome.querySelector('#playBegin').onclick = () => { remember(); begin(); };
 
   // Όροι και Απόρρητο ανοίγουν πάνω από τη σύνδεση: όποιος έφευγε από τη σελίδα για να τα διαβάσει έχανε το αίτημά του.
-  $('s-login').addEventListener('click', e => {
-    const a = e.target.closest('a[href^="legal/"]');
-    if(a){ e.preventDefault(); void readLegal(a); }
-  });
+  legalHere($('s-login'), $('s-account'));
 
   const safety = mountSafety(live), wait = screen('s-wait', '');
   // Μετά τη σύνδεση με Google γυρίζει εδώ, με το αίτημα συμπληρωμένο.
@@ -110,8 +107,16 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
   };
 }
 
+/** Οι σύνδεσμοι Όρων και Απορρήτου μέσα σε αυτές τις οθόνες ανοίγουν σε παράθυρο. */
+export function legalHere(...screens){
+  for(const el of screens) el.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="legal/"]');
+    if(a){ e.preventDefault(); void readLegal(a); }
+  });
+}
+
 /** Το κείμενο της σελίδας (legal/) σε παράθυρο. Αν δεν φορτώσει, ανοίγει η ίδια η σελίδα. */
-async function readLegal(from){
+export async function readLegal(from){
   const box = document.createElement('dialog');
   box.className = 'pj-view play-legal';
   box.innerHTML = '<div tabindex="-1"></div><button type="button" class="primary">Κλείσιμο</button>';
@@ -139,8 +144,9 @@ async function readLegal(from){
 
 /** Η αρχική του τεχνικού. push: ειδοποιήσεις (src/push.js). busy(): μιλάει στο μικρόφωνο. mayLeave(): δεν χάνεται μισή προσφορά.
  *  leavePdf(id, before): η προσφορά έφυγε, στην αρχική από την αρχή, αν βλέπει ακόμα αυτήν (before: λίγο πριν φύγει).
+ *  requests: false = χωρίς αλλαγή ρόλου και αιτήματα πελατών (δοκιμή με πρόσκληση, src/play-trial.js).
  *  see(id, back): το αίτημα στην πλευρά του πελάτη. openQuote(id, back): το PDF αποθηκευμένης προσφοράς. back(): πού γυρίζει το «πίσω» τους. */
-export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, show, cta, home, profile, quotes, accept, eur, newClient = () => {}, live = null, markSent = () => {}, leavePdf = () => {}, push = null, busy, mayLeave = () => true}){
+export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, show, cta, home, profile, quotes, accept, eur, newClient = () => {}, live = null, markSent = () => {}, leavePdf = () => {}, push = null, busy, mayLeave = () => true, requests = true}){
   // Αρχική: πρώτα η νέα προσφορά με μεγάλο μικρόφωνο, μετά τα υπόλοιπα.
   const start = $('s-start');
   start.querySelector('h1').textContent = 'Τι δουλειά έχεις;';
@@ -164,6 +170,7 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
   note.after(nav, $('startGrid'));
   // Η ανάγνωση φωτογραφίας ζητά προσωπικό κλειδί AI: δεν ταιριάζει σε νέο χρήστη.
   $('photo').parentElement.hidden = true;
+  if(!requests) return {quoted(){}, refresh(){}, adsBack: home};
   const find = document.createElement('button');
   find.type = 'button'; find.id = 'roleChange';
   find.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7"/></svg><span><b>Αλλαγή ρόλου</b><small>Τεχνικός ή ψάχνω τεχνικό</small></span><i aria-hidden="true">›</i>';

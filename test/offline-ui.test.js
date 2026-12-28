@@ -1,11 +1,20 @@
 // src/offline-ui.js: iPhone στο Safari (όχι από την αρχική οθόνη), «Έτοιμο» και οδηγία μία φορά, κουμπί εγκατάστασης.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { iosBrowser, mountOfflineUi, READY, IOS_HINT } from '../src/offline-ui.js';
+import { iosBrowser, inApp, mountOfflineUi, READY, IOS_HINT } from '../src/offline-ui.js';
 import { _reset } from '../src/net.js';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const win = (nav, standalone = false) => ({navigator: nav, matchMedia: () => ({matches: standalone})});
+
+test('inApp: σελίδα μέσα σε άλλη εφαρμογή ναι· Chrome, Safari και εικονίδιο όχι', () => {
+  const A = 'Mozilla/5.0 (Linux; Android 14; SM-A546B', K = 'AppleWebKit/537.36 (KHTML, like Gecko)', I = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+  for(const ua of [`${A}; wv) ${K} Version/4.0 Chrome/143.0 Mobile Safari/537.36`, `${A}) ${K} Chrome/143.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/530.0;]`, `${I} Mobile/15E148`,
+    `${I} Mobile/15E148 [FBAN/FBIOS;FBAV/530.0;FBBV/1]`, `${I} Mobile/15E148 Instagram 400.0`, `${I} Mobile/15E148 Viber/25.0`]) assert.equal(inApp(win({userAgent: ua})), true, ua);
+  for(const ua of [`${A}) ${K} Chrome/143.0.0.0 Mobile Safari/537.36`, `${A}) ${K} SamsungBrowser/28.0 Chrome/130.0 Mobile Safari/537.36`, `${I} Version/18.6 Mobile/15E148 Safari/604.1`, `${I} CriOS/143.0 Mobile/15E148 Safari/604.1`, '']) assert.equal(inApp(win({userAgent: ua})), false, ua);
+  // Από το εικονίδιο του iPhone λείπει το «Safari/»: δεν είναι άλλη εφαρμογή.
+  assert.deepEqual([inApp(win({userAgent: `${I} Mobile/15E148`, standalone: true})), inApp(win({userAgent: `${I} Mobile/15E148`}, true))], [false, false]);
+});
 
 test('iosBrowser: iPhone/iPad στο Safari ναι· από την αρχική οθόνη ή Android όχι', () => {
   assert.equal(iosBrowser(win({userAgent: IPHONE, standalone: false})), true);

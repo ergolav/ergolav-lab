@@ -20,7 +20,7 @@ export function searchProductCatalog(index, query){
   if(!q) return index;
   const terms = [...new Set(q.split(/\s+/))];
   const numbers = terms.filter(term => /^\d/.test(term)).map(term => new RegExp(
-    `(?<![\\d.])${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d]|\\.\\d)`
+    `(?:^|[^\\d.])${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d]|\\.\\d)`
   ));
   const words = terms.filter(term => !/^\d/.test(term));
   const matches = index.filter(item => words.every(term => item.text.includes(term)) && numbers.every(re => re.test(item.text)));

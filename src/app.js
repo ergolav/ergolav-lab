@@ -39,7 +39,7 @@ import { getStamp, setStamp, setViewer as setStampViewer, wipeStamp } from './st
 import { suggest as suggestClients } from './clients.js';
 import { dayPlan } from './day-map.js';
 import { setViewer as setExpenseViewer, listExpenses, wipeExpenses } from './expenses.js';
-import { localData, eraseLocal } from './device-data.js';
+import { localData, eraseLocal, sharedWith } from './device-data.js';
 import { getWorkArea, reference, setCity, setShop, setViewer as setAreaViewer, wipeWorkArea } from './work-area.js';
 import { findCities, cityById } from './cities.js';
 import { mountMapSection } from './map-section.js';
@@ -1747,7 +1747,7 @@ const account = authUi = mountAccount({show, cta, reload, here: returnHere, home
     flush: () => syncAccount({full: true}),
     wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED || PILOT){ wipeLocations(uid); forgetLocationSync(uid); wipeWorkArea(uid); } wipeExpenses(uid); if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
   } : null,
-  local: {data: localData, erase: eraseLocal},
+  local: {data: localData, erase: eraseLocal, shared: uid => sharedWith(uid).length > 0},
   onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); if(v) teamRecheck().then(other => other && reload()); },
   onProfileChange: () => {
     PROFILE = loadProfile();

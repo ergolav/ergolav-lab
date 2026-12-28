@@ -42,6 +42,8 @@ export const NOTICES = {
   gone: 'Ο λογαριασμός διαγράφηκε. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
   maybe: MSG.delMaybe,
   erased: 'Αποσυνδέθηκες. Τα δεδομένα σου σβήστηκαν από αυτή τη συσκευή.',
+  erasedShared: 'Αποσυνδέθηκες. Τα δεδομένα σου σβήστηκαν από αυτή τη συσκευή. Έμειναν οι τιμές, γιατί τη χρησιμοποιεί και άλλος λογαριασμός.',
+  eraseFailed: 'Αποσυνδέθηκες, αλλά κάποια δεδομένα δεν σβήστηκαν από αυτή τη συσκευή. Για να φύγουν όλα, σβήσε τα δεδομένα του ergolav από τις ρυθμίσεις του browser.',
   all: 'Αποσυνδέθηκες από όλες τις συσκευές. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
   onlyHere: MSG.onlyHere,
   other: 'Αποσυνδέθηκες. Μπες με τον άλλον λογαριασμό σου.',
@@ -533,7 +535,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     await account.signOut();       // μόνο αυτή η συσκευή
     done();
     if(other){ keepNotice('other'); return signedOut(NOTICES.other); }
-    if(wipe && !quotes){ local.erase(uid); keepNotice('erased'); return reload(); }      // από την αρχή: τίποτα δικό του δεν μένει ούτε στη μνήμη
+    if(wipe && !quotes){ const shared = local.shared(uid), ok = local.erase(uid); keepNotice(!ok ? 'eraseFailed' : shared ? 'erasedShared' : 'erased'); return reload(); }      // από την αρχή: τίποτα δικό του δεν μένει ούτε στη μνήμη
     if(wipe) quotes?.wipe(uid);
     signedOut(wipe ? 'Αποσυνδέθηκες. Τα δεδομένα του λογαριασμού σβήστηκαν από αυτή τη συσκευή· είναι στον λογαριασμό σου.'
       : 'Αποσυνδέθηκες. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
@@ -542,11 +544,11 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     if(pending) return;
     if(!$('acctOutBox').hidden) return;
     // Συγχρονισμός κλειστός: προσφορές και πελάτες υπάρχουν μόνο εδώ. Μένουν, εκτός αν το τσεκάρει ο ίδιος.
-    const mine = quotes ? '' : local?.data();
+    const me = account.user()?.id ?? null, mine = quotes ? '' : local?.data(me);
     if(!quotes && !mine) return signOutHere();
     if(!quotes){
       $('acctOutNote').textContent = `Σε αυτή τη συσκευή έχεις: ${mine}. Υπάρχουν μόνο εδώ, όχι στον λογαριασμό σου. Θα τα ξαναβρείς όταν συνδεθείς πάλι από εδώ.`;
-      $('acctOutWipeText').textContent = 'Σβήσε τα τώρα από τη συσκευή, μαζί με τις τιμές και τα στοιχεία μου. Δεν γυρίζουν πίσω.';
+      $('acctOutWipeText').textContent = `Σβήσε τα τώρα από τη συσκευή, μαζί με ${local.shared(me) ? 'τα στοιχεία μου. Οι τιμές μένουν, γιατί εδώ δουλεύει και άλλος λογαριασμός' : 'τις τιμές και τα στοιχεία μου'}. Δεν γυρίζουν πίσω.`;
       $('acctOutWipe').checked = $('acctOutWipe').disabled = false; $('acctOutWipeRow').classList.remove('off'); $('acctOutYes').textContent = 'Αποσύνδεση';
       $('acctOutBox').hidden = false;
       return $('acctOutYes').focus();

@@ -1,41 +1,77 @@
 // Ό,τι κρατά η συσκευή για έναν λογαριασμό όσο ο συγχρονισμός είναι κλειστός (QUOTES_SYNC_ENABLED): υπάρχει ΜΟΝΟ εδώ. Στην αποσύνδεση ο
 // τεχνικός διαλέγει αν θα μείνει ή θα σβηστεί (src/account-ui.js). Ποτέ δεν σβήνεται μόνο του, και ποτέ κάτι άλλου λογαριασμού.
 // Δεν κοιτά διακόπτες: το /app/ και το /max/ έχουν κοινή μνήμη, άρα «όλα τα δικά μου» σημαίνει και από τα δύο.
-import { listQuotes, owners, listBackups } from './history.js';
+import { owners, listBackups } from './history.js';
 import { wipeLocalQuotes } from './sync.js';
-import { wipeSettings, deviceOwner, DEVICE_OWNER } from './settings-sync.js';
-import { listClients, wipeClients } from './clients.js';
+import { wipeSettings, DEVICE_OWNER } from './settings-sync.js';
+import { wipeClients } from './clients.js';
 import { wipeLocations } from './locations.js';
 import { wipeWorkArea } from './work-area.js';
 import { wipeStamp } from './stamp.js';
 import { forgetClientSync } from './clients-sync.js';
 import { forgetLocationSync } from './locations-sync.js';
-import { listExpenses, wipeExpenses } from './expenses.js';
+import { wipeExpenses } from './expenses.js';
+import { PROFILE, LOGOS, PROFILE_BACKUP } from './profile.js';
+import { QUOTE_ANALYSES } from './allaxe-store.js';
 
-const COUNTER = 'ergolav.quoteNo', LINKS = 'ergolav.play.links', PROFILE = ['ergolav.profile', 'ergolav.account.profileSynced', 'ergolav.account.pendingUpload'];
+const COUNTER = 'ergolav.quoteNo', LINKS = 'ergolav.play.links', OWNERS = 'ergolav.sync.owners', BY_UID = ['ergolav.expenses', 'ergolav.stamp', 'ergolav.workArea', LINKS, 'ergolav.sync.quotes', 'ergolav.sync.clients', 'ergolav.sync.locations'];
+const OF_PROFILE = [PROFILE, 'ergolav.account.profileSynced', 'ergolav.account.pendingUpload'], ALONE = ['ergolav.apiKey', 'ergolav.anthropicKey', 'ergolav.missingQueue'];
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const storage = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+const raw = k => { try { return storage()?.getItem(k) ?? null; } catch { return null; } };
 const del = k => { try { storage()?.removeItem(k); } catch { /* τίποτα */ } };
+const put = (k, v) => { try { storage()?.setItem(k, v); } catch { /* το βλέπει ο έλεγχος στο τέλος */ } };
 const keys = () => { const s = storage(), out = []; for(let i = 0; s && i < s.length; i++) out.push(s.key(i)); return out; };
+const json = k => { try { return JSON.parse(raw(k)); } catch { return null; } };
+const list = k => { const v = json(k); return Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []; };
+const map = k => { const v = json(k); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
 
-/** Τι έχει ο συνδεδεμένος σε αυτή τη συσκευή, με λόγια: «12 προσφορές, 5 πελάτες, έξοδα». '' αν δεν έχει τίποτα δικό του. */
-export function localData(){
-  const n = (k, one, many) => k ? `${k} ${k === 1 ? one : many}` : '';
-  return [n(listQuotes().length, 'προσφορά', 'προσφορές'), n(listClients().length, 'πελάτης', 'πελάτες'), listExpenses().length && 'έξοδα'].filter(Boolean).join(', ');
+/** Οι άλλοι λογαριασμοί που έχουν κάτι εδώ: όχι μόνο προσφορές, αλλά και πελάτες, τοποθεσίες, έξοδα, σφραγίδα, έδρα ή σημειώσεις. */
+export function sharedWith(uid){
+  const all = [...Object.values(owners()), ...['ergolav.clients', 'ergolav.locations'].flatMap(k => list(k).map(x => x.uid)), ...BY_UID.flatMap(k => Object.keys(map(k))),
+    ...keys().filter(k => k?.startsWith('ergolav.')).map(k => k.match(UUID)?.[0]), raw(DEVICE_OWNER)];
+  return [...new Set(all.filter(x => x && UUID.test(x) && x !== uid))];
 }
 
-/** Σβήνει από τη συσκευή όλα τα δεδομένα του uid. Ο αριθμός της επόμενης προσφοράς μένει: αλλιώς η επόμενη θα έπαιρνε αριθμό που έχει ήδη σταλεί σε πελάτη. */
+/** Τι έχει ο uid σε αυτή τη συσκευή, με λόγια: «12 προσφορές, 5 πελάτες, έξοδα». '' αν δεν έχει τίποτα δικό του. Με το uid και όχι με το ποιος
+ *  «βλέπει» τώρα: το /app/ δεν δείχνει πελάτες, άρα εκεί κανείς δεν τους έχει ξεχωρίσει. */
+export function localData(uid){
+  if(!uid) return '';
+  const o = owners(), n = (k, one, many) => k ? `${k} ${k === 1 ? one : many}` : '';
+  return [n(list('ergolav.quotes').filter(q => o[q.id] === uid).length, 'προσφορά', 'προσφορές'), n(list('ergolav.clients').filter(c => c.uid === uid).length, 'πελάτης', 'πελάτες'),
+    map('ergolav.expenses')[uid]?.length && 'έξοδα', !sharedWith(uid).length && Object.keys(map('ergolav.prices')).length && 'δικές σου τιμές'].filter(Boolean).join(', ');
+}
+
+/** Σβήνει από τη συσκευή τα δεδομένα του uid και ελέγχει ότι έφυγαν. false = κάτι έμεινε, και πρέπει να το πούμε.
+ *  Ο αριθμός της επόμενης προσφοράς μένει: αλλιώς η επόμενη θα έπαιρνε αριθμό που έχει ήδη σταλεί σε πελάτη. */
 export function eraseLocal(uid){
-  if(!uid) return false;
-  const others = Object.values(owners()).some(o => o && o !== uid), no = (() => { try { return storage()?.getItem(COUNTER) ?? null; } catch { return null; } })();
+  if(!uid || !storage()) return false;
+  // Χαλασμένος κατάλογος «ποια προσφορά είναι ποιανού»: δεν μαντεύουμε, και δεν λέμε ότι σβήστηκαν.
+  const torn = raw(OWNERS) !== null && !json(OWNERS), shared = sharedWith(uid).length > 0, no = raw(COUNTER), o = owners(), quotes = list('ergolav.quotes'), mine = quotes.filter(q => o[q.id] === uid), rest = quotes.filter(q => !mine.includes(q)), me = map(PROFILE);
   wipeLocalQuotes(uid); wipeClients(uid); wipeLocations(uid); wipeWorkArea(uid); wipeStamp(uid); wipeExpenses(uid); forgetClientSync(uid); forgetLocationSync(uid);
-  try { const all = JSON.parse(storage()?.getItem(LINKS)) || {}; delete all[uid]; Object.keys(all).length ? storage().setItem(LINKS, JSON.stringify(all)) : del(LINKS); } catch { del(LINKS); }
-  // Εργασίες, αποστολές και σημειώσεις του Max έχουν τον λογαριασμό μέσα στο κλειδί.
+  const links = map(LINKS); delete links[uid]; Object.keys(links).length ? put(LINKS, JSON.stringify(links)) : del(LINKS);
+  // Εργασίες, αποστολές και σημειώσεις του Max έχουν τον λογαριασμό μέσα στο κλειδί· οι ειδοποιήσεις, μέσα στην τιμή.
   for(const k of keys()) if(k?.startsWith('ergolav.') && k.includes(uid)) del(k);
+  if(raw('ergolav.push')?.includes(uid)) del('ergolav.push');
   // Τα αντίγραφα της μετάπτωσης έχουν τις προσφορές όλων, μαζί με τους πελάτες τους.
   for(const k of listBackups()) del(k);
-  // Τιμές, κανόνες και λογότυπα είναι κοινά στη συσκευή: αν δουλεύει εδώ και άλλος, μένουν. Τα στοιχεία επιχείρησης είναι του τελευταίου που συνδέθηκε.
-  if(others) PROFILE.forEach(del);
-  else { wipeSettings(); if(!deviceOwner() || deviceOwner() === uid) del(DEVICE_OWNER); }
-  if(no !== null) try { storage().setItem(COUNTER, no); } catch { /* τίποτα */ }
-  return true;
+  if(!shared){ wipeSettings(); del(DEVICE_OWNER); ALONE.forEach(del); }
+  else {
+    // Δουλεύει εδώ και άλλος: τιμές και κανόνες δεν γράφουν ποιανού είναι, άρα μένουν. Φεύγουν τα στοιχεία επιχείρησης (είναι του τελευταίου που
+    // συνδέθηκε), τα αντίγραφά τους, και τα λογότυπα και οι αναλύσεις που δεν χρειάζεται καμία προσφορά άλλου.
+    const used = new Set(rest.map(q => q.profile?.logo)), logos = map(LOGOS), docs = map(QUOTE_ANALYSES), nos = new Set(rest.map(q => q.no));
+    for(const id of [me.logo, ...mine.map(q => q.profile?.logo)]) if(id && !used.has(id)) delete logos[id];
+    for(const q of mine) if(!nos.has(q.no)) delete docs[q.no];
+    if(raw(LOGOS) !== null) Object.keys(logos).length ? put(LOGOS, JSON.stringify(logos)) : del(LOGOS);
+    if(raw(QUOTE_ANALYSES) !== null) Object.keys(docs).length ? put(QUOTE_ANALYSES, JSON.stringify(docs)) : del(QUOTE_ANALYSES);
+    for(const k of keys()) if(k?.startsWith(PROFILE_BACKUP)){
+      let p = null; try { p = JSON.parse(map(k).profile); } catch { /* χαλασμένο: φεύγει */ }
+      if(!p || (me.name && p.name === me.name) || (me.phone && p.phone === me.phone)) del(k);
+    }
+    OF_PROFILE.forEach(del);
+    if(raw(DEVICE_OWNER) === uid) del(DEVICE_OWNER);
+  }
+  if(no !== null) put(COUNTER, no);
+  const ids = new Set(mine.map(q => q.id));
+  return !torn && !list('ergolav.quotes').some(q => ids.has(q.id)) && !keys().some(k => k?.startsWith('ergolav.') && (k + raw(k)).includes(uid));
 }

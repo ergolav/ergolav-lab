@@ -41,10 +41,12 @@ export const NOTICES = {
   deleted: 'Ο λογαριασμός διαγράφηκε και τα δεδομένα αυτής της συσκευής σβήστηκαν.',
   gone: 'Ο λογαριασμός διαγράφηκε. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
   maybe: MSG.delMaybe,
+  erasedSynced: 'Αποσυνδέθηκες. Τα δεδομένα του λογαριασμού σβήστηκαν από αυτή τη συσκευή· είναι στον λογαριασμό σου.',
   erased: 'Αποσυνδέθηκες. Τα δεδομένα σου σβήστηκαν από αυτή τη συσκευή.',
   erasedShared: 'Αποσυνδέθηκες. Τα δεδομένα σου σβήστηκαν από αυτή τη συσκευή. Έμειναν όσα είναι κοινά με τον άλλον λογαριασμό εδώ: τιμές, υλικά, ρυθμίσεις, παλιά λογότυπα και στοιχεία επιχείρησης.',
   eraseFailed: 'Αποσυνδέθηκες, αλλά κάποια δεδομένα δεν σβήστηκαν από αυτή τη συσκευή. Για να φύγουν όλα, σβήσε τα δεδομένα του ergolav από τις ρυθμίσεις του browser.',
   all: 'Αποσυνδέθηκες από όλες τις συσκευές. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
+  full: 'Η μνήμη του κινητού είναι γεμάτη, και δεν χωρά δεύτερος λογαριασμός εδώ. Σβήσε παλιές προσφορές από τον πρώτο, ή μπες από άλλο κινητό.',
   onlyHere: MSG.onlyHere,
   other: 'Αποσυνδέθηκες. Μπες με τον άλλον λογαριασμό σου.',
 };
@@ -69,7 +71,7 @@ const NET_ACCOUNT = ['acctPwOpen', 'acctPwSave', 'acctEmOpen', 'acctEmSend', 'ac
  * 'all'), μετά τη διαγραφή ('gone'), και 'stay' αν η αποσύνδεση απέτυχε. Το περιμένουμε, άρα ποτέ σφάλμα και ποτέ πολλή ώρα.
  */
 export function mountAccount({show, cta, here, home = () => {}, busy = () => false, onProfileChange = () => {},
-  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => {}, leaving = async () => {}, reload = () => location.reload(), quotes = null, local = null, account = createAccount()}){
+  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => true, leaving = async () => {}, reload = () => location.reload(), quotes = null, local = null, account = createAccount()}){
   if(!account.enabled) return {enabled: false, locked: () => false, canBack: () => true, back: () => false, profileSaved: async () => ({error: ''}),
     db: async () => null, userId: () => null, refreshProfile: async () => ({action: 'none'})};
 
@@ -391,7 +393,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     const back = resume && (!lockedUser || lockedUser === u?.id) ? resume : null;
     resume = null; lockedUser = null;
     setLocked(false);
-    try { if(await onLogin()) enter(status); } catch { /* μένει σε αυτή τη σελίδα */ }
+    try { const to = await onLogin(); if(to === 'full') return; if(to === 'hold') return finish(back, status); if(to) enter(status); } catch { /* μένει σε αυτή τη σελίδα */ }
     const r = await account.syncProfile();
     if(r.action === 'downloaded') onProfileChange();
     if(r.action === 'conflict') return openChoice(r.local, r.remote, back);
@@ -536,9 +538,8 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     done();
     if(other){ keepNotice('other'); return signedOut(NOTICES.other); }
     if(wipe && !quotes){ const shared = local.shared(uid), ok = local.erase(uid); keepNotice(!ok ? 'eraseFailed' : shared ? 'erasedShared' : 'erased'); return reload(); }      // από την αρχή: τίποτα δικό του δεν μένει ούτε στη μνήμη
-    if(wipe) quotes?.wipe(uid);
-    signedOut(wipe ? 'Αποσυνδέθηκες. Τα δεδομένα του λογαριασμού σβήστηκαν από αυτή τη συσκευή· είναι στον λογαριασμό σου.'
-      : 'Αποσυνδέθηκες. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
+    if(wipe){ keepNotice(quotes.wipe(uid) ? 'erasedSynced' : 'eraseFailed'); return reload(); }      // όπως πιο πάνω: τίποτα δικό του δεν μένει ούτε στη μνήμη της σελίδας
+    signedOut('Αποσυνδέθηκες. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
   }
   $('acctSignOut').onclick = async () => {
     if(pending) return;
@@ -546,6 +547,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     // Συγχρονισμός κλειστός: προσφορές και πελάτες υπάρχουν μόνο εδώ. Μένουν, εκτός αν το τσεκάρει ο ίδιος.
     const me = account.user()?.id ?? null, mine = quotes ? '' : local?.data(me);
     if(!quotes && !mine) return signOutHere();
+    if(quotes && local && !local.data(me) && !quotes.pending()) return signOutHere();      // πελάτης που μόνο ψάχνει τεχνικό: τίποτα να ρωτήσουμε
     if(!quotes){
       $('acctOutNote').textContent = `Σε αυτή τη συσκευή έχεις: ${mine}. Υπάρχουν μόνο εδώ, όχι στον λογαριασμό σου. Θα τα ξαναβρείς όταν συνδεθείς πάλι από εδώ.`;
       $('acctOutWipeText').textContent = `Σβήσε τα τώρα από τη συσκευή, μαζί με ${local.shared(me) ? 'τα στοιχεία μου. Μένουν οι τιμές, τα υλικά και οι ρυθμίσεις, γιατί εδώ δουλεύει και άλλος λογαριασμός' : 'τις τιμές και τα στοιχεία μου'}. Δεν γυρίζουν πίσω.`;
@@ -555,10 +557,10 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     }
     flushed = false;
     if(online()){ const done = working($('acctSignOut'), 'Συγχρονισμός…'); try { flushed = (await quotes.flush()) === true; } catch {} done(); }
-    const left = quotes.pending(), safe = flushed && !left, here = safe && !!quotes.localOnly?.();      // here: τα έξοδα δεν ανεβαίνουν στον λογαριασμό
+    const left = quotes.pending(), safe = flushed && !left, here = safe && (quotes.localOnly?.() || '');      // here: όσα δεν ανεβαίνουν στον λογαριασμό
     $('acctOutNote').textContent = left
       ? `${left === 1 ? '1 αλλαγή δεν έχει' : `${left} αλλαγές δεν έχουν`} ανέβει ακόμα στον λογαριασμό. Μένουν σε αυτή τη συσκευή και ανεβαίνουν όταν ξανασυνδεθείς με σήμα.`
-      : here ? 'Τα δεδομένα σου είναι και στον λογαριασμό, εκτός από τα έξοδα που έγραψες στα Κέρδη. Αυτά υπάρχουν μόνο εδώ, και αν σβήσεις τη συσκευή χάνονται.'
+      : here ? `Τα δεδομένα σου είναι και στον λογαριασμό, εκτός από: ${here}. Αυτά υπάρχουν μόνο εδώ, και αν σβήσεις τη συσκευή χάνονται.`
       : safe ? 'Όλα τα δεδομένα σου είναι και στον λογαριασμό.'
       : 'Δεν μπόρεσα να ελέγξω ότι όλα είναι στον λογαριασμό (χωρίς σήμα). Τα δεδομένα μένουν σε αυτή τη συσκευή.';
     $('acctOutWipe').checked = safe && !here;
@@ -596,8 +598,16 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     setLocked(true);
     openLogin(said(text));
   }
+  /** Δεν χωρά δεύτερος λογαριασμός σε αυτή τη συσκευή (src/app.js · ownDevice): βγαίνει, και ό,τι υπήρχε μένει όπως ήταν. */
+  let out = false;
+  async function noRoom(){
+    if(out) return; out = true;
+    try { await leaving('out'); await account.signOut(); } catch { /* το δείχνει το μήνυμα */ }
+    if(account.user()){ out = false; return signedOut(NOTICES.full); }      // δεν βγήκε: ποτέ ξαναφόρτωμα σε κύκλο
+    keepNotice('full'); reload();
+  }
   /** Στην οθόνη σύνδεσης: ό,τι έγινε με πράσινο, ό,τι ΔΕΝ έγινε (ή δεν το ξέρουμε) σαν σφάλμα. */
-  function said(text){ return {[[NOTICES.onlyHere, NOTICES.maybe].includes(text) ? 'error' : 'status']: text}; }
+  function said(text){ return {[[NOTICES.onlyHere, NOTICES.maybe, NOTICES.full].includes(text) ? 'error' : 'status']: text}; }
 
   // Διαγραφή: ξανά επιβεβαίωση ταυτότητας. Με κωδικό → ο κωδικός· μόνο Google → νέα σύνδεση Google·
   // Google ΚΑΙ κωδικός → οποιοδήποτε από τα δύο.
@@ -735,9 +745,10 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     },
     /** «Μπες με άλλον λογαριασμό» (src/play-outside.js): αποσύνδεση εδώ, χωρίς να σβηστεί τίποτα, και μετά η οθόνη σύνδεσης. btn: το κουμπί. */
     change: btn => pending ? undefined : signOutHere(false, btn),
-    profileSaved: () => account.profileSaved(),
+    profileSaved: async () => { const id = account.user()?.id; if(id && onDb(id) !== true) return {error: ''}; return account.profileSaved(); },
     // Κάθε κλήση στη βάση: πρώτα ο έλεγχος «σε ποιον ανήκει η συσκευή» (onDb), ώστε τίποτα να μην ανέβει σε λάθος λογαριασμό.
-    db: async () => { const d = await account.db(); if(d) try { onDb(d.userId); } catch {} return d; },
+    db: async () => { const d = await account.db(); if(d) try { if(onDb(d.userId) !== true) return null; } catch {} return d; },
+    noRoom,
     refreshProfile: () => account.refreshProfile(),
     /** Ο συνδεδεμένος χρήστης (και χωρίς σήμα, από τη συνεδρία της συσκευής) ή null. */
     userId: () => account.user()?.id ?? null,

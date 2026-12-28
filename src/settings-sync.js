@@ -10,7 +10,7 @@
 // - Ό,τι έρχεται από τον server είναι μη αξιόπιστο: περνά από τους ίδιους ελέγχους με τα τοπικά (put* των stores).
 //
 // Ιδιοκτήτης συσκευής (DEVICE_OWNER): τα δεδομένα αυτά είναι ένα σετ ανά συσκευή (όχι ανά χρήστη, όπως οι προσφορές).
-// Αν τα τοπικά ανήκουν σε άλλον λογαριασμό (κοινή συσκευή, αποσύνδεση χωρίς σβήσιμο), σβήνονται πριν συνδεθεί ο νέος
+// Αν τα τοπικά ανήκουν σε άλλον λογαριασμό (κοινή συσκευή, αποσύνδεση χωρίς σβήσιμο), μπαίνουν στην άκρη (KEPT) πριν συνδεθεί ο νέος
 // και κατεβαίνουν τα δικά του: ΠΟΤΕ δεν ανεβαίνουν σε λάθος λογαριασμό. Όσα υπήρχαν πριν από τον συγχρονισμό
 // (χωρίς ιδιοκτήτη) τα παίρνει ο πρώτος που συγχρονίζει, όπως και οι προσφορές.
 import { loadAll as priceMemory, setHistory, STORE as PRICES } from './prices.js';
@@ -20,7 +20,7 @@ import { listQuotes, UUID, BACKUP as QUOTES_BACKUP } from './history.js';
 import { PROFILE, LOGOS, COUNTER, PROFILE_BACKUP } from './profile.js';
 import { CUSTOM, REFS } from './price-watch.js';
 import { STORE as TECH_PRICES } from './tech-prices.js';
-import { wipeLocalQuotes } from './sync.js';
+import { wipeLocalQuotes, pushRows } from './sync.js';
 
 export const STATE = 'ergolav.sync.settings';      // {[userId]: {cursor, pushed: {key: updated}}}
 export const DEVICE_OWNER = 'ergolav.sync.device'; // ο λογαριασμός στον οποίο ανήκουν τα δεδομένα της συσκευής
@@ -30,7 +30,7 @@ export const PAGE = 500, CHUNK = 200, SYNC_TIMEOUT_MS = 30000;
 export const EPOCH = '1970-01-01T00:00:00+00:00';
 // Όριο ανά τιμή, κάτω από το 60 KB της βάσης (check user_settings_value_size). Ό,τι είναι μεγαλύτερο (π.χ. πολύ μεγάλο
 // στιγμιότυπο ανάλυσης) μένει στη συσκευή: αλλιώς ο server θα απέρριπτε όλο το πακέτο σε κάθε γύρο.
-export const MAX_VALUE_CHARS = 50000;
+export const MAX_VALUE_CHARS = 50000, MAX_VALUE_BYTES = 45000;      // τα ελληνικά πιάνουν δύο byte, και η jsonb θέλει κάτι παραπάνω
 
 // Δεδομένα του λογαριασμού που ζουν στη συσκευή (docs/sync-audit.md §1): σβήνονται στην αποσύνδεση ή όταν η συσκευή
 // περάσει σε άλλον λογαριασμό. ΟΧΙ: σύνδεση (sb-…), ρυθμίσεις συσκευής, ανώνυμες ουρές (§2).
@@ -62,17 +62,89 @@ export function saveVat(v, now = Date.now()){ if(!isVat(v)) return false; return
 
 // ── Ιδιοκτήτης συσκευής ──
 export const deviceOwner = () => get(DEVICE_OWNER);
+// Ό,τι δεν είναι του συνδεδεμένου μπαίνει στην άκρη, κλειδί κλειδί (KEPT + ποιανού + '.' + κλειδί), και γυρίζει στον δικό του: μπορεί να μην είχε
+// προλάβει να ανέβει. Μετακίνηση και όχι αντίγραφο, για να χωρά και σε γεμάτη συσκευή. Κανένας άλλος λογαριασμός δεν τα διαβάζει.
+export const KEPT = 'ergolav.kept.', NOBODY = 'nobody', ASKED = 'ergolav.kept-asked.';
+const allKeys = () => { const s = storage(), out = []; for(let i = 0; s && i < s.length; i++) out.push(s.key(i)); return out.filter(Boolean); };
+/** Μετακινεί from → to. false = δεν χώρεσε, και όλα έμειναν όπως ήταν. */
+function move(from, to, v = get(from)){
+  if(v === null) return true;
+  const old = get(from); del(from);
+  if(set(to, v)) return true;
+  if(old !== null) set(from, old);
+  return false;
+}
+function putAside(who){
+  del(REFS);      // μνήμη που ξανακατεβαίνει: κάνει χώρο
+  allKeys().filter(k => ACCOUNT_PREFIXES.some(p => k.startsWith(p))).forEach(del);      // παλιά αντίγραφα: έφευγαν και πριν
+  const done = [];
+  for(const k of ACCOUNT_KEYS){
+    if(k === COUNTER && who === NOBODY) continue;      // ο αριθμός μένει: αλλιώς η επόμενη προσφορά παίρνει αριθμό που έχει ήδη σταλεί
+    let v = get(k);
+    if(v !== null && k === STATE){ const mine = readJson(STATE)[who]; if(!mine){ del(k); continue; } v = JSON.stringify({[who]: mine}); }      // μόνο η δική του κατάσταση
+    if(v === null) continue;
+    if(!move(k, `${KEPT}${who}.${k}`, v)){ for(const d of done) move(`${KEPT}${who}.${d}`, d); return false; }
+    done.push(k);
+  }
+  return true;
+}
+const when = v => Number(v?.updated ?? v?.at ?? v?.created) || 0;
+/** Και τα δύο υπάρχουν: ανά εγγραφή κερδίζει ΟΛΟΚΛΗΡΗ η νεότερη (ποτέ μισή από τη μία και μισή από την άλλη). Οι λίστες (ιστορικό τιμής,
+ *  κανόνες) κρατούν και τις δύο. Χωρίς ώρα: μένει η τωρινή. */
+function merge(now, kept){
+  if(Array.isArray(now) && Array.isArray(kept)){ const id = x => x?.id ?? JSON.stringify(x), m = new Map(kept.map(x => [id(x), x])); for(const x of now) if(!m.has(id(x)) || when(x) >= when(m.get(id(x)))) m.set(id(x), x); return [...m.values()].sort((a, b) => when(b) - when(a)); }
+  const o = {...kept}; for(const [k, v] of Object.entries(now)) o[k] = !(k in kept) ? v : Array.isArray(v) && Array.isArray(kept[k]) ? merge(v, kept[k]) : when(kept[k]) > when(v) ? kept[k] : v;
+  return o;
+}
+const MERGED = [LOGOS, PRICES, VERSIONS, RULES, CASE_RULES, EDIT_RULES, LIBRARY, QUOTE_ANALYSES, CUSTOM];
+function bringBack(who){
+  const from = k => `${KEPT}${who}.${k}`;
+  let joined = false;
+  // Ο ΦΠΑ πάει μαζί με την ώρα του, και κερδίζει ο νεότερος.
+  if(get(from(VAT)) !== null && (get(VAT) === null || Number(get(from(VAT_AT))) > Number(get(VAT_AT)))){ del(VAT); del(VAT_AT); }
+  else if(get(VAT) !== null){ del(from(VAT)); del(from(VAT_AT)); }
+  for(const k of ACCOUNT_KEYS){
+    const kept = get(from(k)), now = get(k);
+    if(kept === null) continue;
+    if(now === null){ move(from(k), k); continue; }
+    if(k === COUNTER){ if(set(k, String(Math.max(Number(now) || 0, Number(kept) || 0)))) del(from(k)); continue; }
+    // Κρατήθηκε τωρινό πάνω από παλιό: ο επόμενος γύρος τα ξαναζητά όλα από τον λογαριασμό.
+    if(k === STATE){ del(from(k)); del(k); continue; }
+    if(!MERGED.includes(k)){ del(from(k)); continue; }
+    let v = null; try { v = JSON.stringify(merge(JSON.parse(now), JSON.parse(kept))); } catch { /* χαλασμένο: μένει στην άκρη */ }
+    if(v !== null && set(k, v)){ del(from(k)); if(k === RULES) joined = true; }
+  }
+  if(joined) set(RULES_AT, String(Date.now()));      // η ένωση είναι νέα αλλαγή: ανεβαίνει
+}
+const kept = who => allKeys().some(k => k.startsWith(`${KEPT}${who}.`));
 /**
- * Ο uid συγχρονίζει σε αυτή τη συσκευή. 'same' | 'claimed' (δεν ανήκαν σε κανέναν· τώρα του uid) |
- * 'reset' (ανήκαν σε άλλον: σβήστηκαν από τη συσκευή, κατεβαίνουν του uid). Η οθόνη ξαναδιαβάζει μετά το 'reset'.
+ * Ο uid δουλεύει σε αυτή τη συσκευή. 'same' | 'claimed' (δεν ανήκαν σε κανέναν· τώρα του uid) | 'reset' (ανήκαν σε άλλον, ή δεν ξέρουμε ποιανού:
+ * μπήκαν στην άκρη, κατεβαίνουν του uid· η οθόνη ξαναδιαβάζει) | 'full' (δεν χώρεσε, και είναι άλλου: τίποτα δεν άλλαξε, και ο λογαριασμός δεν μπαίνει, src/app.js) |
+ * 'hold' (δεν χώρεσε, και δεν ξέρουμε ποιανού είναι: μπαίνει, για να σβήσει παλιές προσφορές, αλλά τίποτα δεν ανεβαίνει) |
+ * 'unset' (ένας λογαριασμός σε γεμάτη συσκευή: δουλεύει όπως πριν, και οι ρυθμίσεις περιμένουν).
+ * shared: δουλεύει εδώ και άλλος λογαριασμός, άρα στοιχεία χωρίς ιδιοκτήτη μπορεί να είναι δικά του. Δεν μαντεύουμε: ρωτά το unsure().
  */
-export function claimDevice(uid){
+export function claimDevice(uid, {shared = false} = {}){
   if(!uid) return 'none';
-  const o = deviceOwner();
+  const o = deviceOwner(), last = get('ergolav.account.profileSynced'), other = !!o || !!(last && last !== uid);      // last: τα στοιχεία επιχείρησης γράφουν ποιανού είναι
   if(o === uid) return 'same';
+  const aside = o || (shared || (last && last !== uid) ? NOBODY : null), had = !!aside && ACCOUNT_KEYS.some(k => k !== COUNTER && get(k) !== null);
+  if(had && !putAside(aside)) return other ? 'full' : 'hold';
+  if(!set(DEVICE_OWNER, uid)){
+    if(had) bringBack(aside);
+    return other ? 'full' : had ? 'hold' : 'unset';
+  }
   if(o) wipeSettings();
-  set(DEVICE_OWNER, uid);
-  return o ? 'reset' : 'claimed';
+  bringBack(uid);
+  return had || o ? 'reset' : 'claimed';
+}
+/** Τιμές και ρυθμίσεις που δεν ξέρουμε ποιανού είναι: ρωτάμε κάθε λογαριασμό μία φορά. */
+export const unsure = uid => !!uid && deviceOwner() === uid && get(ASKED + uid) === null &&
+  [VAT, PRICES, VERSIONS, RULES, CASE_RULES, EDIT_RULES, LIBRARY, CUSTOM].some(k => { const v = get(`${KEPT}${NOBODY}.${k}`); return v !== null && v !== '{}' && v !== '[]'; });
+export function answer(uid, mine){
+  if(!uid || deviceOwner() !== uid) return;
+  if(mine){ bringBack(NOBODY); if(!kept(NOBODY)) return; }
+  set(ASKED + uid, '1');
 }
 
 /** Σβήνει από τη συσκευή τα δεδομένα λογαριασμού που δεν είναι ανά προσφορά (προφίλ, λογότυπα, τιμές, κανόνες…). */
@@ -127,7 +199,9 @@ export function applyLocal(key, {value, updated}){
   return false;
 }
 
-const tooBig = v => { try { return JSON.stringify(v ?? null).length > MAX_VALUE_CHARS; } catch { return true; } };
+const tooBig = v => { try { return new TextEncoder().encode(JSON.stringify(v ?? null)).length > MAX_VALUE_BYTES; } catch { return true; } };
+/** Έχει κάτι που δεν χωρά στον λογαριασμό; Η αποσύνδεση το λέει πριν σβηστεί. */
+export const oversized = uid => !!uid && deviceOwner() === uid && Object.values(localEntries()).some(e => tooBig(e.value));
 
 /** Τι περιμένει να ανέβει για αυτόν τον χρήστη: [[κλειδί, {value, updated}]]. Τίποτα αν η συσκευή ανήκει σε άλλον. */
 export function pending(uid){
@@ -151,6 +225,7 @@ export async function syncSettings({client, userId}){
     const {data, error} = await client.from('user_settings').select('key,value,updated_at,synced_at')
       .eq('user_id', userId).gte('synced_at', st.cursor).order('synced_at', {ascending: true}).limit(PAGE);
     if(error) throw error;
+    if(deviceOwner() !== userId){ out.skipped = true; return out; }      // άλλαξε λογαριασμός όσο περιμέναμε
     const rows = Array.isArray(data) ? data : [];
     const local = localEntries();
     for(const r of rows){
@@ -166,16 +241,18 @@ export async function syncSettings({client, userId}){
     if(rows.length < PAGE || !moved) break;
   }
   const rows = pending(userId);
+  let refused = null;
   for(let i = 0; i < rows.length; i += CHUNK){
-    const part = rows.slice(i, i + CHUNK);
-    const {error} = await client.from('user_settings').upsert(part.map(([key, e]) =>
-      ({user_id: userId, key, value: e.value ?? null, updated_at: iso(e.updated)})), {onConflict: 'user_id,key'});
-    if(error) throw error;
+    const {good: part, refused: no} = await pushRows(rows.slice(i, i + CHUNK), list => client.from('user_settings').upsert(list.map(([key, e]) =>
+      ({user_id: userId, key, value: e.value ?? null, updated_at: iso(e.updated)})), {onConflict: 'user_id,key'}));
+    refused ||= no;
+    if(deviceOwner() !== userId){ out.skipped = true; return out; }
     const s = userState(userId);
     for(const [key, e] of part) s.pushed[key] = Math.max(s.pushed[key] || 0, e.updated);
     saveUserState(userId, s);
     out.pushed += part.length;
   }
+  if(refused) throw refused;
   return out;
 }
 

@@ -56,3 +56,24 @@ test('κοινή συσκευή: το λογότυπό του φεύγει κα�
   ready(); assert.equal(eraseLocal(A), true); const b = localStorage.getItem('ergolav.profile.backup.2'); assert.ok(b.includes('bbbbbbbb') && !b.includes('aaaaaaaa')); assert.equal(localStorage.getItem('ergolav.apiKey'), null);
   const set = Mem.prototype.setItem; for(const bad of ['ergolav.logos', 'ergolav.profile.backup.2']){ ready(); Mem.prototype.setItem = function(k, v){ if(k === bad) throw new Error('quota'); set.call(this, k, v); }; try { assert.equal(eraseLocal(A), false, bad); } finally { Mem.prototype.setItem = set; } }
 });
+
+test('με συγχρονισμό: λέει τι ΔΕΝ ανεβαίνει στον λογαριασμό, και μόνο του ίδιου', async () => {
+  const { deviceOnly } = await import('../src/device-data.js'); globalThis.localStorage = new Mem();
+  assert.equal(deviceOnly(A), ''); assert.equal(deviceOnly(null), '');
+  localStorage.setItem('ergolav.expenses', JSON.stringify({[A]: [{id: 1, sum: 500, month: '2026-12'}], [B]: []})); localStorage.setItem('ergolav.stamp', JSON.stringify({[A]: 'x'})); localStorage.setItem('ergolav.work.' + A, '{}');
+  assert.equal(deviceOnly(A), 'τα έξοδα, η σφραγίδα, η προσφορά που έχεις στη μέση'); assert.equal(deviceOnly(B), '');
+  // Θέσεις: μόνο ό,τι δεν ξαναβγαίνει από την καρτέλα του πελάτη.
+  const loc = x => { localStorage.setItem('ergolav.locations', JSON.stringify([{id: id('d', 1), uid: B, client_id: id('c', 1), address_text: 'Οδός Δοκιμής 5', ...x}])); return deviceOnly(B); };
+  localStorage.setItem('ergolav.clients', JSON.stringify([{id: id('c', 1), uid: B, name: 'Δοκιμή', address: 'Οδός Δοκιμής 5'}]));
+  assert.equal(loc({}), ''); assert.equal(loc({lat: 37.9, lng: 23.7}), 'οι θέσεις στον χάρτη'); assert.equal(loc({access_notes: 'δοκιμή'}), 'οι θέσεις στον χάρτη'); assert.equal(loc({address_text: 'Άλλη 7'}), 'οι θέσεις στον χάρτη'); assert.equal(loc({uid: A}), '');
+});
+
+test('κοινό κινητό, οι τιμές είναι του Α με όνομα: φεύγουν μαζί του, του Β στην άκρη μένουν', () => {
+  fill(true); localStorage.setItem('ergolav.sync.device', A); localStorage.setItem('ergolav.sync.settings', JSON.stringify({[A]: {pushed: {}}})); localStorage.setItem('ergolav.kept.' + B + '.ergolav.vat', '13');
+  assert.equal(eraseLocal(A), true); assert.equal(localStorage.getItem('ergolav.prices'), null); assert.equal(localStorage.getItem('ergolav.sync.device'), null); assert.equal(localStorage.getItem('ergolav.kept.' + B + '.ergolav.vat'), '13');
+});
+
+test('τιμές που δεν ξέρουμε ποιανού είναι: το σβήσιμο ενός λογαριασμού δεν τις παίρνει', () => {
+  fill(false); localStorage.setItem('ergolav.kept.nobody.ergolav.prices', '{"y":1}'); localStorage.setItem('ergolav.sync.device', A); localStorage.setItem('ergolav.kept-asked.' + A, '1');
+  assert.equal(eraseLocal(A), true); assert.equal(localStorage.getItem('ergolav.kept.nobody.ergolav.prices'), '{"y":1}'); assert.equal(localStorage.getItem('ergolav.kept-asked.' + A), null);
+});

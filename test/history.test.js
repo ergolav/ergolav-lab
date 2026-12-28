@@ -57,13 +57,15 @@ test('σβήσιμο μίας προσφοράς', () => {
   assert.deepEqual(h.listQuotes().map(q => q.no), [3, 1]);
 });
 
-test('όριο 500: κρατιούνται οι νεότερες', () => {
+test('όριο 500: ό,τι υπάρχει μόνο στη συσκευή δεν φεύγει· φεύγουν οι παλαιότερες που είναι στον λογαριασμό', () => {
   env();
   assert.equal(h.MAX_QUOTES, 500);
-  for(let n = 1; n <= h.MAX_QUOTES + 5; n++) h.saveQuote(quote(n));
-  const list = h.listQuotes();
-  assert.equal(list.length, h.MAX_QUOTES);
-  assert.equal(list.at(-1).no, 6);
+  for(let n = 1; n <= h.MAX_QUOTES + 5; n++) assert.equal(h.saveQuote(quote(n)), true);
+  assert.equal(h.listQuotes().length, h.MAX_QUOTES + 5, 'καμία δεν έχει ανέβει: μένουν όλες');
+  const u = '00000000-0000-4000-8000-00000000000a', up = h.listQuotes().filter(q => q.no !== 2), at = Object.fromEntries(up.map(q => [q.id, q.updated]));
+  localStorage.setItem(h.OWNERS, JSON.stringify(Object.fromEntries(h.listQuotes().map(q => [q.id, u])))); localStorage.setItem('ergolav.sync.quotes', JSON.stringify({[u]: {pushed: at}}));
+  h.saveQuote(quote(600)); const list = h.listQuotes();
+  assert.equal(list.length, h.MAX_QUOTES); assert.deepEqual(list.slice(-2).map(q => q.no), [8, 2], 'η 2 δεν ανέβηκε ποτέ: μένει');
 });
 
 test('μισή ή χαλασμένη προσφορά δεν μπαίνει ποτέ (ούτε από το localStorage)', () => {

@@ -20,7 +20,7 @@ import { dressUp, isHoliday } from './holiday.js';
 import { saveWork, readWork, dropWork, packLine, unpackLine } from './unfinished.js';
 import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned, signQuote, linkQuote } from './history.js';
 import { createQuoteSync } from './sync.js';
-import { createSettingsSync, claimDevice, wipeAccountData, pendingCount as settingsPending, loadVat, saveVat, SYNCED_KEYS } from './settings-sync.js';
+import { createSettingsSync, claimDevice, unsure, answer, wipeAccountData, pendingCount as settingsPending, loadVat, saveVat, SYNCED_KEYS } from './settings-sync.js';
 import { mountWhen } from './when-ui.js';
 import { mountCalendar } from './calendar-ui.js';
 import { mountAccount } from './account-ui.js';
@@ -28,24 +28,24 @@ import { mountProductCatalog } from './product-catalog-ui.js';
 import { makeSignature, signatureState, acceptanceHtml, signedWhen } from './signature.js';
 import { mountSignaturePad } from './signature-ui.js';
 import { mountClients } from './clients-ui.js';
-import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, wipeClients, listClients, clientOwners, saveClient } from './clients.js';
-import { setViewer as setLocationViewer, claimUnowned as claimLocations, wipeLocations, migrateLegacy, repairOwners, deleteLocationsOf, listLocations,
+import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, listClients, clientOwners, saveClient } from './clients.js';
+import { setViewer as setLocationViewer, claimUnowned as claimLocations, migrateLegacy, repairOwners, deleteLocationsOf, listLocations,
   getLocation, placeText } from './locations.js';
-import { syncLocations, pendingCount as locationsPending, forgetLocationSync } from './locations-sync.js';
+import { syncLocations, pendingCount as locationsPending } from './locations-sync.js';
 import { createGeocoder, typeahead } from './geocode.js';
 import { mountAddressBox, searchDown, markSearch, areaOf } from './address-box.js';
 import { mountLocations } from './locations-ui.js';
 import { recipient, recipientHtml, techContact, signsHtml, titleCase } from './pdf-parts.js';
-import { getStamp, setStamp, setViewer as setStampViewer, wipeStamp } from './stamp.js';
+import { getStamp, setStamp, setViewer as setStampViewer } from './stamp.js';
 import { suggest as suggestClients } from './clients.js';
 import { dayPlan } from './day-map.js';
-import { setViewer as setExpenseViewer, listExpenses, wipeExpenses } from './expenses.js';
-import { localData, eraseLocal, sharedWith } from './device-data.js';
-import { getWorkArea, reference, setCity, setShop, setViewer as setAreaViewer, wipeWorkArea } from './work-area.js';
+import { setViewer as setExpenseViewer } from './expenses.js';
+import { localData, deviceOnly, eraseLocal, sharedWith, staysShared } from './device-data.js';
+import { getWorkArea, reference, setCity, setShop, setViewer as setAreaViewer } from './work-area.js';
 import { findCities, exactCity, cityById, CITIES } from './cities.js';
 import { mountMapSection } from './map-section.js';
 import { messageFor, CREDIT_HTML } from './geocode.js';
-import { syncClients, pendingCount as clientsPending, forgetClientSync } from './clients-sync.js';
+import { syncClients, pendingCount as clientsPending } from './clients-sync.js';
 import * as market from './market-prices.js';
 import { authGate, storedSession, cameBack } from './account.js';
 import { registerSW, takeDraft, SW_ENABLED } from './offline.js';
@@ -55,7 +55,6 @@ import * as CONFIG from './config.js';
 import { isTeam, flagsFor, pilotFor, playFor, introFor, outsideFor, visionFor } from './team.js';
 import { trialFor, joined, invited, lastDay, inviteUrl } from './trial.js';
 import { mountHelp } from './help.js';
-const QUOTES_SYNC_ENABLED = CONFIG.QUOTES_SYNC_ENABLED === true;
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
 // Γύρισε από το Google σε άλλη έκδοση από αυτήν που έφυγε: συνεχίζει στη δική του. Από το /app/ αλλάζει σελίδα, και εδώ δεν τρέχει τίποτα άλλο.
@@ -131,6 +130,12 @@ const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all(
 const FLAGS = TRIAL && PLAY ? {...CONFIG, ...CONFIG.TRIAL_FLAGS} : PILOT && !PLAY ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
 // Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
 const DEMO_MODE = FLAGS.DEMO_MODE !== false;
+// Προσφορές, πελάτες, υπογραφές και τιμές στον λογαριασμό (docs/sync.md). Για την ομάδα ανοιχτό στο /max/, κλειστό στο /app/.
+const QUOTES_SYNC_ENABLED = FLAGS.QUOTES_SYNC_ENABLED === true;
+// Η συσκευή περνά στον συνδεδεμένο πριν διαβαστεί οτιδήποτε: ποτέ στοιχεία ή τιμές του προηγούμενου στην οθόνη, και τα δικά του γυρίζουν αμέσως.
+// Και στο /app/: έχει την ίδια μνήμη, και στέλνει ήδη τα «δικά σου» υλικά.
+const claimFor = uid => uid ? claimDevice(uid, {shared: sharedWith(uid).length > 0}) : 'none';
+claimFor(storedSession()?.user?.id);
 const PRICE_COMPARE_ENABLED = CONFIG.PRICE_COMPARE_ENABLED === true;      // από το CONFIG και όχι από το FLAGS: ούτε για την ομάδα
 // Υπογραφή πελάτη (src/config.js, src/signature.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
 const SIGNATURE_ENABLED = FLAGS.SIGNATURE_ENABLED === true && !DEMO_MODE;
@@ -139,6 +144,8 @@ const CLIENTS_ENABLED = FLAGS.CLIENTS_ENABLED === true && !DEMO_MODE;
 // Χάρτης και τοποθεσίες πελατών (src/locations.js, src/map-ui.js): μόνο Pro/Max, και μόνο μαζί με την καρτέλα πελάτη
 // (οι τοποθεσίες ανήκουν σε πελάτη). Κλειστό: ούτε η βιβλιοθήκη του χάρτη, ούτε tiles, ούτε αναζήτηση διεύθυνσης.
 const MAP_ENABLED = FLAGS.MAP_ENABLED === true && CLIENTS_ENABLED;
+// Οι θέσεις στον χάρτη και οι σημειώσεις πρόσβασης μένουν στη συσκευή, και με ανοιχτό συγχρονισμό, μέχρι να το αποφασίσει ο Άγγελος.
+const LOCATIONS_SYNC = MAP_ENABLED && FLAGS.LOCATIONS_SYNC_ENABLED === true;
 // «Τι χρεώνουν οι άλλοι» (src/market-prices.js): μόνο Pro/Max, μόνο με λογαριασμό. ΚΛΕΙΣΤΟ μέχρι το «ναι» του Άγγελου (νομικός έλεγχος).
 const MARKET_PRICES_ENABLED = FLAGS.MARKET_PRICES_ENABLED === true && !DEMO_MODE;
 import { guardStorage, askPersist } from './storage-guard.js';
@@ -195,6 +202,7 @@ function show(id, step){
   if(authLocked && !AUTH_OPEN.has(id)){ id = 's-login'; step = 'Σύνδεση'; }
   // Εκτός από τις οθόνες του λογαριασμού, οι άλλες αυτής της σελίδας είναι της παλιάς έκδοσης.
   else if((moving || OUTSIDE) && !['s-login', 's-account', 's-pchoice'].includes(id)) [id, step] = moving ? ['s-login', 'Σύνδεση'] : ['s-outside', 'Δοκιμή'];
+  if(id === 's-start') setTimeout(() => askWhose(), 0);
   if(ENDED && ['s-start', 's-listen', 's-lines'].includes(id)) [id, step] = ['s-start', 'Αρχική'];      // η δοκιμή τελείωσε: καμία νέα προσφορά, από οπουδήποτε
   if(MAP_ENABLED && id !== 's-map') window.speechSynthesis?.cancel();      // ο βοηθός του Χάρτη σταματά να μιλά σε κάθε άλλη οθόνη
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id===id));
@@ -1818,16 +1826,17 @@ const account = authUi = mountAccount({show, cta, reload, here: returnHere, home
   needProfile: () => openProfile(null), leaving: push?.leave,
   // Η συσκευή περνά στον λογαριασμό που συνδέθηκε ΠΡΙΝ από τον έλεγχο των στοιχείων: αν τα τοπικά ήταν άλλου, σβήνονται.
   // moving: η οδηγία του iPhone φαίνεται μία φορά μόνο, άρα περιμένει την επόμενη σελίδα.
-  onLogin: async () => { if(QUOTES_SYNC_ENABLED) ownDevice(account.userId?.()); viewerChanged('login'); syncAccount(); moving = await teamRecheck(); if(!moving) offlineUi.iosHint(); return moving; },
+  onLogin: async () => { const own = ownDevice(account.userId?.()); if(own === 'full') return own; viewerChanged('login'); syncAccount(); moving = await teamRecheck(); if(!moving) offlineUi.iosHint(); if(!moving && !own) return 'hold'; return moving; },
   // Κάθε κλήση στη βάση (συγχρονισμοί, τιμές, κατάλογος) περνά από εδώ: ποτέ δεδομένα άλλου λογαριασμού προς τα πάνω.
-  onDb: uid => { if(QUOTES_SYNC_ENABLED) ownDevice(uid); },
+  onDb: uid => ownDevice(uid),
   quotes: QUOTES_SYNC_ENABLED ? {
-    pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) + (CLIENTS_ENABLED ? clientsPending(uid) : 0) + (MAP_ENABLED ? locationsPending(uid) : 0) : 0); },
-    localOnly: () => listExpenses().length > 0,
+    pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) + (CLIENTS_ENABLED ? clientsPending(uid) : 0) + (LOCATIONS_SYNC ? locationsPending(uid) : 0) : 0); },
+    localOnly: () => deviceOnly(account.userId?.()),
     flush: () => syncAccount({full: true}),
-    wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED || PILOT){ wipeLocations(uid); forgetLocationSync(uid); wipeWorkArea(uid); } wipeExpenses(uid); if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
+    // Το eraseLocal παίρνει και όσα ζουν μόνο στη συσκευή (έξοδα, σφραγίδα, βάση, σημειώσεις, μισή προσφορά).
+    wipe: uid => { wipeAccountData(uid); const ok = eraseLocal(uid); refreshAccountData(); return ok; },
   } : null,
-  local: {data: localData, erase: eraseLocal, shared: uid => sharedWith(uid).length > 0},
+  local: {data: localData, erase: eraseLocal, shared: staysShared},
   onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); if(v) teamRecheck().then(other => other && reload()); },
   onProfileChange: () => {
     PROFILE = loadProfile();
@@ -1909,8 +1918,22 @@ function refreshAccountData(){
   syncRulesButton();
   clientsUi?.refresh();
 }
-function ownDevice(uid){ if(uid && claimDevice(uid) === 'reset') refreshAccountData(); }
+/** true = μπορεί να μιλήσει με τον λογαριασμό. 'full' = δεν χωρά δεύτερος λογαριασμός: βγαίνει, χωρίς να δει ή να στείλει τίποτα του πρώτου. */
+function ownDevice(uid){
+  const r = claimFor(uid); if(r === 'full'){ account.noRoom(); return 'full'; }
+  if(r === 'hold'){ offlineUi.full(); return false; }      // μπαίνει, αλλά τίποτα δεν ανεβαίνει μέχρι να κάνει χώρο
+  if(r === 'reset') refreshAccountData(); askWhose(); return true;
+}
+// Τιμές από πριν, σε κινητό με δύο λογαριασμούς: δεν ξέρουμε ποιανού είναι, άρα δεν ανεβαίνουν πριν απαντήσει. Μία ερώτηση ανά λογαριασμό.
+function askWhose(){
+  const uid = authUi?.userId?.() ?? storedSession()?.user?.id, box = $('whoseAsk');
+  if(!unsure(uid) || box.open || document.querySelector('dialog[open]') || document.querySelector('.screen.on')?.id !== 's-start') return;
+  const say = mine => { box.close(); answer(authUi?.userId?.() ?? storedSession()?.user?.id, mine); if(mine){ refreshAccountData(); settingsSync?.changed(); } };
+  $('whoseYes').onclick = () => say(true); $('whoseNo').onclick = () => say(false);
+  box.showModal();
+}
 
+if(QUOTES_SYNC_ENABLED) $('acctWhere').textContent = 'Οι προσφορές, οι πελάτες και οι τιμές σου αποθηκεύονται στον λογαριασμό σου. Τα βρίσκεις σε κάθε κινητό όπου συνδέεσαι.';
 quoteSync = QUOTES_SYNC_ENABLED && account.enabled ? createQuoteSync({
   getDb: () => account.db(),
   userId: () => account.userId?.() ?? null,
@@ -1923,8 +1946,8 @@ quoteSync = QUOTES_SYNC_ENABLED && account.enabled ? createQuoteSync({
   onError: syncFailed('quotes'),
   signatureColumns: SIGNATURE_ENABLED,      // η υπογραφή στις δικές της στήλες (μόνο ο ιδιοκτήτης, RLS του quotes)
   // Καρτέλα πελάτη: οι πελάτες ανεβαίνουν ΠΡΙΝ από τις προσφορές τους, και η προσφορά κρατά τον πελάτη της (client_id).
-  before: CLIENTS_ENABLED ? async db => { await syncClients(db); if(MAP_ENABLED) await syncLocations(db); } : null, clientColumn: CLIENTS_ENABLED,
-  locationColumn: MAP_ENABLED,             // η τοποθεσία της προσφοράς (location_id), μετά τους πελάτες και τις τοποθεσίες
+  before: CLIENTS_ENABLED ? async db => { const r = await syncClients(db); if(r.refused) syncFailed('clients')(r.refused); if(LOCATIONS_SYNC) await syncLocations(db); } : null, clientColumn: CLIENTS_ENABLED,
+  locationColumn: LOCATIONS_SYNC,             // η τοποθεσία της προσφοράς (location_id), μετά τους πελάτες και τις τοποθεσίες
   onPulled: () => {
     clientsUi?.refresh();
     syncHistoryButton();
@@ -1940,7 +1963,7 @@ settingsSync = QUOTES_SYNC_ENABLED && account.enabled ? createSettingsSync({getD
  */
 // full: κανόνες και δικές του τιμές τώρα (αποσύνδεση)· αλλιώς ακολουθούν τον δικό τους ρυθμό (1′ και 6 ώρες).
 async function syncAccount({full = false} = {}){
-  if(!quoteSync) return false;
+  if(!quoteSync || (account.userId?.() && ownDevice(account.userId()) !== true)) return false;
   const q = await quoteSync.run();
   const st = await settingsSync.run();
   const pr = await account.refreshProfile();
@@ -1949,6 +1972,7 @@ async function syncAccount({full = false} = {}){
   const prices = full ? await priceSync(true) : true;
   return !!q && !!st && !st.skipped && !pr.error && !pr.unresolved && (!full || rules !== null) && !!prices;
 }
+if(account.userId?.()) ownDevice(account.userId());
 if(quoteSync){
   quoteSync.settle();
   syncAccount();

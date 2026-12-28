@@ -27,7 +27,7 @@ test('μόνο γνωστά μηνύματα: άγνωστο ή πειραγμέ
     w.data[NOTICE] = k;
     assert.equal(takeNotice(w), '', k);
   }
-  assert.deepEqual(Object.keys(NOTICES), ['deleted', 'gone', 'maybe', 'erased', 'erasedShared', 'eraseFailed', 'all', 'onlyHere', 'other']);
+  assert.deepEqual(Object.keys(NOTICES), ['deleted', 'gone', 'maybe', 'erasedSynced', 'erased', 'erasedShared', 'eraseFailed', 'all', 'full', 'onlyHere', 'other']);
 });
 
 test('χωρίς sessionStorage (ιδιωτική λειτουργία, μπλοκαρισμένη αποθήκευση): κανένα σφάλμα', () => {

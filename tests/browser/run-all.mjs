@@ -33,7 +33,7 @@ export default {...pw, chromium};
 const root = atApp ? build({out: path.join(tmp, 'site')}) : path.resolve(here, '../..');
 // Η δημόσια εφαρμογή είναι demo (DEMO_MODE): χωρίς «Πότε πας;», ιστορικό, ημερολόγιο και στατιστικά. Οι οθόνες όμως υπάρχουν, και τις έχει το
 // /max/. Αυτά τα tests τρέχουν σε προσωρινό αντίγραφο με DEMO_MODE = false. Το src/config.js του repo δεν αλλάζει ΠΟΤΕ από εδώ.
-const FULL = new Set(['calendar', 'history', 'statistics', 'sync', 'xss'].map(n => n + '.e2e.mjs'));
+const FULL = new Set(['allaxe-bot', 'allaxe-library', 'allaxe-pick', 'analysis', 'calendar', 'history', 'installation', 'logo-photos', 'parse-fixes', 'product-catalog-flag', 'service', 'statistics', 'sync', 'xss'].map(n => n + '.e2e.mjs'));
 let fullRoot = '';
 function full(){
   if(fullRoot) return fullRoot;
@@ -59,7 +59,8 @@ const files = fs.readdirSync(here).filter(f => f.endsWith('.e2e.mjs') && f !== '
 const summary = [];
 for(const f of files){
   await serve(FULL.has(f) ? full() : root);
-  let file = path.join(here, f);
+  // Μέσα από το αντίγραφο: όσα σηκώνουν δικό τους server ή διαβάζουν το src/config.js παίρνουν κι εκείνα το πλήρες.
+  let file = path.join(FULL.has(f) && !atApp ? path.join(full(), 'tests/browser') : here, f);
   if(atApp){
     file = path.join(here, `.at-app-${f}`);
     fs.writeFileSync(file, fs.readFileSync(path.join(here, f), 'utf8').replaceAll("'http://127.0.0.1:8087/'", JSON.stringify(BASE)));

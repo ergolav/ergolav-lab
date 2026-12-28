@@ -21,6 +21,9 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const APP_DIR = 'app';
 /** Τα αρχεία της εφαρμογής (όχι tests, fixtures, tools, docs). */
 export const APP_FILES = ['index.html', 'src', 'vendor', 'media', 'legal', 'icons', 'sw.js', 'manifest.webmanifest'];
+/** ΔΕΝ ανεβαίνουν ποτέ: 109.067 προϊόντα καταστημάτων με σύνδεσμο και τιμή. Η οθόνη τους είναι κλειστή (PRODUCT_CATALOG_ENABLED), αλλά το αρχείο κατέβαινε
+ *  από όποιον ήξερε τη διεύθυνση. Μέχρι να έχουμε άδειες (docs/PRICE_MONITORING.md, «Όρια»). */
+export const NOT_PUBLIC = ['src/product-catalog.json.gz'];
 /** Το site: όλο το landing/ στη ρίζα. Μαζί και τα .nojekyll, _headers του repo. */
 export const ROOT_FILES = ['.nojekyll', '_headers'];
 /** Η εσωτερική έκδοση (docs/max.md). Αν μπει ποτέ Cloudflare Access, ο κανόνας του δείχνει σε αυτόν τον φάκελο. */
@@ -33,6 +36,7 @@ export function build({out = path.join(repo, '_site'), version = ''} = {}){
   for(const dir of [APP_DIR, MAX_DIR]){
     fs.mkdirSync(path.join(out, dir), {recursive: true});
     for(const f of APP_FILES) fs.cpSync(path.join(repo, f), path.join(out, dir, f), {recursive: true});
+    for(const f of NOT_PUBLIC) fs.rmSync(path.join(out, dir, f), {force: true});
   }
   maxify(path.join(out, MAX_DIR));
   for(const f of fs.readdirSync(path.join(repo, 'landing'))) fs.cpSync(path.join(repo, 'landing', f), path.join(out, f), {recursive: true});

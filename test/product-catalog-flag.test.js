@@ -49,3 +49,12 @@ test('τα «📊 Στατιστικά επιχείρησης» δεν επηρ�
   assert.match(read('index.html'), /<div class="alt"><button class="ghost" id="statsOpen">📊 Στατιστικά επιχείρησης<\/button><\/div>/);
   assert.doesNotMatch(read('src/app.js'), /PRODUCT_CATALOG_ENABLED[^\n]*stats/i);
 });
+
+test('το site που ανεβαίνει ΔΕΝ έχει τον κατάλογο των καταστημάτων, ούτε στο /app/ ούτε στο /max/', async t => {
+  const {build} = await import('../tools/build-pages.mjs'), os = await import('node:os'), path = await import('node:path'), files = await import('node:fs');
+  const out = files.mkdtempSync(path.join(os.tmpdir(), 'ergolav-site-')); t.after(() => files.rmSync(out, {recursive: true, force: true}));
+  build({out: path.join(out, 'site')});
+  const all = files.readdirSync(path.join(out, 'site'), {recursive: true}).map(String);
+  assert.ok(all.includes(path.join('app', 'src', 'app.js')) && all.includes(path.join('max', 'src', 'app.js')));
+  assert.deepEqual(all.filter(f => /product-catalog\.json|\.gz$/.test(f)), []);
+});

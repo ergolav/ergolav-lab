@@ -1,0 +1,5 @@
+# Τα εργαλεία των αντιγράφων τρέχουν στα Windows: το bash θέλει LF, τα .cmd θέλουν CRLF, ό,τι ρύθμιση κι αν έχει το git.
+tools/backup/**/*.sh text eol=lf
+tools/backup/*.sh text eol=lf
+tools/backup/windows/*.cmd -text
+tools/backup/windows/*.ps1 -text

@@ -17,7 +17,7 @@
 | Edge Function `delete-account` | `service_role` (αυτόματα) | secret key **`edge_functions`** | Αυτόματα στο `SUPABASE_SECRET_KEYS` της function | `adminKey` στο `handler.ts` |
 | Edge Function `job-push` (από 24/12) | — | ίδιο `edge_functions`, και **`PUSH_KEY`**: υπογράφει τις ειδοποιήσεις | Secret της function, με `node tools/push/make-key.mjs dev` ή `prod`. Δεν το βλέπει κανείς και δεν θέλει αντίγραφο | `webpush.ts` |
 | Το `default` secret key | δημιουργείται μαζί με τα νέα | **ανακαλείται** | — | κανείς |
-| Αντίγραφα | — | όλα τα παραπάνω + κωδικός βάσης | Bitwarden, οργανισμό «ergolav», συλλογή «Κλειδιά» | Φίλιππος, Άγγελος |
+| Αντίγραφα | — | όλα τα παραπάνω + κωδικός βάσης | Bitwarden, οργανισμό «ergolav», συλλογή «Κλειδιά». Ο κωδικός βάσης και ο κωδικός αντιγράφων και στον υπολογιστή των αντιγράφων, κλειδωμένοι από τα Windows (DPAPI) | Φίλιππος, Άγγελος |
 
 Ο κώδικας είναι ήδη έτοιμος και για τα δύο συστήματα:
 - Το εργαλείο τιμών παίρνει το `SUPABASE_SECRET_KEY` αν υπάρχει, αλλιώς το `SUPABASE_SERVICE_ROLE_KEY`, και δέχεται εκεί
@@ -85,7 +85,7 @@
 | `PUSH_KEY` | `node tools/push/make-key.mjs prod --replace` (`docs/push.md`) | Οι ειδοποιήσεις, σε κάθε κινητό μέχρι να ξανανοίξει την εφαρμογή (το πολύ μία μέρα μετά) |
 | Παλιό `service_role` | Disable legacy keys (πέφτουν **και** τα δύο παλιά). Αν η εφαρμογή χρησιμοποιεί ακόμα `anon`, πρώτα το βήμα 5 | Ό,τι δεν έχει περάσει στα νέα |
 | `sb_publishable` / `anon` | Τίποτα επείγον: είναι δημόσια. Έλεγχος ότι το RLS κρατά (`supabase/tests/*-rls.sql`) | — |
-| Κωδικός βάσης | Settings → Database → Reset password → Bitwarden | Ό,τι συνδέεται απευθείας (κανένα σήμερα) |
+| Κωδικός βάσης | Settings → Database → Reset password → Bitwarden | Το αυτόματο αντίγραφο στα Windows: ξανά το `EGKATASTASI.cmd` (`docs/backup.md`) |
 
 Μετά από κάθε διαρροή: σημείωση στο `docs/security/incident.md` (στόχος 16), με ώρα, τι διέρρευσε και τι ανακλήθηκε.
 

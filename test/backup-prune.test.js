@@ -47,3 +47,11 @@ test('λογότυπα: ίδιος κανόνας, ποτέ το νέο', t => {
 test('ίδιο όριο και στα δύο εργαλεία, και με ένα την εβδομάδα κανένα δεν κλείνει τις 30', () => {
   assert.equal(fs.readFileSync(new URL('../tools/backup/prune.sh', import.meta.url), 'utf8').match(/^PRUNE_DAYS=(\d+)$/m)[1], String(PRUNE_DAYS)); assert.ok(PRUNE_DAYS + 7 <= 30);
 });
+test('Windows: BOM στα .ps1 (αλλιώς χαλούν τα ελληνικά), CRLF στα .cmd, κανένας κωδικός μέσα, και το αντίγραφο παίρνει τα στοιχεία χωρίς ερώτηση', t => {
+  const read = f => fs.readFileSync(new URL('../tools/backup/windows/' + f, import.meta.url));
+  for(const f of ['setup.ps1', 'run.ps1']) assert.deepEqual([...read(f).subarray(0, 3)], [0xef, 0xbb, 0xbf], f);
+  for(const f of ['EGKATASTASI.cmd', 'AFAIRESI.cmd']) assert.doesNotMatch(read(f).toString(), /[^\r]\n/, f);
+  for(const f of ['setup.ps1', 'run.ps1', 'check.sh']) assert.doesNotMatch(read(f).toString(), /postgres:\/\/[^'"\s]*:[^@\[]+@|sb_secret|eyJ/, f);
+  const f = folder(t, []); process.env.ERGOLAV_BACKUP_DB = `postgresql://postgres.${REF}:x@localhost/postgres`; process.env.ERGOLAV_BACKUP_PASS = 'allos-kodikos-12';
+  try { const r = run(f); assert.equal(r.code, 0, r.text); assert.doesNotMatch(r.text, /Connection string|Κωδικός κρυπτογράφησης|allos-kodikos/); } finally { delete process.env.ERGOLAV_BACKUP_DB; delete process.env.ERGOLAV_BACKUP_PASS; }
+});

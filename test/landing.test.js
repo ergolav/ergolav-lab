@@ -217,7 +217,7 @@ test('delete-account: τρόπος χωρίς την εφαρμογή, όλα ό
   assert.match(app, /id="acctDelete" type="button">Διαγραφή λογαριασμού</); assert.ok(app.includes('Σβήσε και όλα τα δεδομένα αυτής της συσκευής'));
   for(const what of ['email', 'κωδικός πρόσβασης', 'στοιχεία της επιχείρησ', 'λογότυπο', 'δικές σου τιμές', 'κανόνες', 'αναλύσεις', 'ρυθμίσεις', 'προσφορές', 'πελατών'])
     assert.ok(text.match(/Τι σβήνεται(.*?)Τι μένει/)[1].includes(what), what);
-  assert.match(text, /αντίγραφα ασφαλείας[^]*Έως 30 ημέρες/); assert.match(read('docs/backup.md'), /σβήνεται το αργότερο σε 30 ημέρες/);
+  assert.match(text, /αντίγραφα ασφαλείας[^]*Έως 30 ημέρες/); assert.match(read('docs/backup.md'), /Κανένα αντίγραφο δεν κλείνει 30 ημέρες/); assert.match(read('tools/backup/backup.sh'), /\nprune_old /);
   // Αιτήματα πελατών: μόνο για την ομάδα ακόμα. Αν ανοίξουν σε όλους, η σελίδα πρέπει να τα γράφει.
   if(CONFIG.REQUESTS_ENABLED === true) assert.match(text, /αιτήματα/);
 });

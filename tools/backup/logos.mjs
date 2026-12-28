@@ -73,6 +73,21 @@ async function list(url, h, prefix){
   return out;
 }
 
+// ── Παλιά αντίγραφα: ίδιος κανόνας με το prune.sh (23 ημέρες, ίδιο project, ακριβής μορφή ονόματος, ηλικία από το όνομα) ──
+export const PRUNE_DAYS = 23;
+const stampOf = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+/** Σβήνει τα παλιά αντίγραφα λογοτύπων του ref, ποτέ το fresh. Επιστρέφει τα ονόματά τους. */
+export function pruneLogos(dir, ref, fresh, now = Date.now()){
+  const cut = stampOf(now - PRUNE_DAYS * 864e5), re = new RegExp(`^ergolav-logos-${ref}-(\\d{8}T\\d{6}Z)\\.json\\.gz\\.enc$`), gone = [];
+  for(const f of fs.readdirSync(dir, {withFileTypes: true})){
+    const m = f.isFile() && f.name !== path.basename(fresh) && f.name.match(re);
+    if(!m || m[1] >= cut) continue;
+    fs.rmSync(path.join(dir, f.name)); fs.rmSync(path.join(dir, f.name + '.counts'), {force: true});
+    gone.push(f.name);
+  }
+  return gone;
+}
+
 async function backup(project, dir){
   const ref = refOf(project);
   if(!ref) throw new Error('--project prod ή --project dev');
@@ -90,11 +105,16 @@ async function backup(project, dir){
     }
   }
   fs.mkdirSync(dir, {recursive: true, mode: 0o700});
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const stamp = stampOf(Date.now());
   const file = path.join(dir, `ergolav-logos-${ref}-${stamp}.json.gz.enc`);
   fs.writeFileSync(file, seal(Buffer.from(JSON.stringify({ref, at: new Date().toISOString(), files})), pass), {mode: 0o600});
   fs.writeFileSync(`${file}.counts`, `logos ${Object.keys(files).length}\n`, {mode: 0o600});
   console.log(`Λογότυπα: ${Object.keys(files).length} αρχεία → ${file} (${Math.round(fs.statSync(file).size / 1024)} KB, ${Math.round((Date.now() - t0) / 1000)}″)`);
+  // Σβήνει παλιά μόνο αν το νέο ανοίγει και έχει λογότυπα μέσα.
+  const saved = Object.keys(JSON.parse(open(fs.readFileSync(file), pass).toString('utf8')).files).length;
+  if(!saved) return console.log('Χωρίς λογότυπα: δεν σβήστηκε κανένα παλιό αντίγραφο.');
+  const gone = pruneLogos(dir, ref, file);
+  if(gone.length) console.log(`Σβήστηκαν παλιά αντίγραφα (πάνω από ${PRUNE_DAYS} ημέρες):\n  ${gone.join('\n  ')}\nΑν κρατάς δεύτερο αντίτυπο αλλού, σβήσε και εκεί τα ίδια ονόματα.`);
 }
 
 async function restore(file){

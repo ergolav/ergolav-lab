@@ -600,6 +600,9 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .go-ask p{margin:6px 0 14px;color:var(--dim)}.go-ask strong{color:var(--ink);overflow-wrap:anywhere}
 .go-ask>div{max-height:100%;overflow:auto}.go-ask ol{margin:-6px 0 14px;padding-left:24px;line-height:1.45;overflow-wrap:anywhere}
 .go-ask .ghost{width:100%;min-height:48px;margin-top:8px}
+/* Μισή προσφορά, στην αρχική */
+.work-box{margin-bottom:14px}.work-box p{margin:4px 0 12px;color:var(--dim);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.work-acts{display:flex;gap:8px}.work-acts button{flex:1;min-height:48px;margin:0}
 .same-ask .ghost{padding:10px 14px;text-align:left;overflow-wrap:anywhere}.same-ask .ghost b{display:block;font-size:17px}.same-ask .ghost small{display:block;margin-top:2px;font-size:14px;line-height:1.4;font-weight:400;color:var(--dim)}
 .loc{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px;background:var(--paper)}
 .loc-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
@@ -1512,6 +1515,9 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
     <section class="screen" id="s-start">
       <h1>Πες τι χρειάζεται η δουλειά</h1>
       <p class="lede">Όπως θα το έλεγες στον βοηθό σου. Τα υπόλοιπα τα βγάζω εγώ.</p>
+      <!-- Μισή προσφορά (src/unfinished.js) -->
+      <div class="card work-box" id="workBox" role="region" aria-labelledby="workTitle" hidden><b id="workTitle">Έχεις μια προσφορά στη μέση</b><p id="workText"></p>
+        <div class="work-acts"><button type="button" class="primary" id="workGo">Συνέχισέ την</button><button type="button" class="ghost" id="workDrop">Σβήσ’ την</button></div></div>
       <div class="field">
         <label for="client">Πελάτης</label>
         <input id="client" value="" placeholder="Όνομα πελάτη, περιοχή" autocomplete="off">

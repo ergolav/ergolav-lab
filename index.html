@@ -1221,6 +1221,18 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play .play-ask [role=alert]:empty{display:none}
 .play .play-ask .fd-chips{margin-bottom:16px}
 .play .play-ask .ghost.wide{margin-top:10px}
+.play .safe-open{display:block;margin:10px auto 0;min-height:48px;color:var(--dim);font-size:15px}
+.play .play-safe h2+p{margin-top:-4px;color:var(--dim)}
+.play .safe-row{display:flex;align-items:center;gap:12px;min-height:50px;padding:6px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;font-size:16px}
+.play .safe-row:has(:checked){border-color:var(--pen);background:var(--pen-soft)}
+.play .safe-row input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--pen)}
+.play .play-ask .safe-row small{display:block;margin:2px 0 0;text-align:left}
+.play .play-safe .field{margin:12px 0;background:var(--bg)}
+.play .play-ask .field small{display:inline;margin:0;font-size:inherit}
+.play .play-safe textarea{display:block;box-sizing:border-box;width:100%;border:0;padding:4px 0 0;background:none;color:var(--ink);font:inherit;font-size:16px;resize:vertical;outline:none}
+.play .play-safe .field:focus-within{border-color:var(--pen);box-shadow:0 0 0 1px var(--pen)}
+.play .safe-one{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.play .safe-one .ghost{flex:none;min-height:48px}
 .play .play-ask small{display:block;margin-top:14px;color:var(--dim);font-size:14px;line-height:1.45;text-align:center}
 .play :is(.play-ask,.play-push) .play-steps{margin:16px 0 18px;gap:14px}
 .play :is(.play-ask,.play-push) .play-steps b{font-size:16px}

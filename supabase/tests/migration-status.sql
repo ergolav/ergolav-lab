@@ -52,6 +52,10 @@ select migration, coalesce(applied, false) as applied from (values
   ('20261226000000_job_notes',
     to_regclass('public.job_notes') is not null and to_regprocedure('public.job_note_take(uuid, text, uuid)') is not null),
   ('20261227000000_job_note_won',      -- ίδια συνάρτηση με της 20, με ένα είδος παραπάνω: αν ξανατρέξει μόνο η 20, αυτό γίνεται false
-    (select prosrc like '%''won''%' from pg_proc where oid = to_regprocedure('public.job_note_take(uuid, text, uuid)')))
+    (select prosrc like '%''won''%' from pg_proc where oid = to_regprocedure('public.job_note_take(uuid, text, uuid)'))),
+  ('20261228000000_job_safety',      -- αν ξανατρέξει μόνο η 17 ή η 19, χάνεται ο έλεγχος αποκλεισμού: γίνεται false
+    to_regclass('public.job_reports') is not null
+    and (select prosrc like '%job_blocks%' from pg_proc where oid = to_regprocedure('public.job_push_take(uuid, uuid)'))
+    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'job_requests' and qual like '%job_apart%'))
 ) as m(migration, applied)
 order by migration;

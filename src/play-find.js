@@ -1,6 +1,7 @@
 // «Ψάχνω τεχνικό» στην προεπισκόπηση της δημόσιας έκδοσης: αίτημα σε βήματα. Τα βήματα μένουν στη μνήμη της
 // σελίδας και το έτοιμο αίτημα στην καρτέλα (src/play-request.js). Τίποτα δεν στέλνεται, και το λέει η οθόνη.
 // Με live (REQUESTS_ENABLED): το αίτημα φεύγει στη βάση, και οι απαντήσεις έρχονται από άλλες συσκευές.
+import { safetyLink } from './play-safety.js';
 import { esc } from './html.js';
 import { shrink, src, photoStrip, loadPhotos, tapPhoto, saveUpload, readUpload, dropUpload } from './play-photos.js';
 import { keepRequest, readRequest, setPicked, acceptQuote, clearRequest, onRequest, jobError, JOB_MSG, saveDraft, readDraft, dropDraft, ago, priceText, publicPart } from './play-request.js';
@@ -182,11 +183,11 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
     const b = (kind, attr, text) => `<button type="button" class="${kind}" ${attr} ${busy ? 'disabled' : ''}>${text}</button>`;
     const body = dead ? '<div class="card"><b>Το αίτημα έληξε</b><p>Μένει ανοιχτό 14 μέρες. Αν ψάχνεις ακόμα τεχνικό, στείλ’ το ξανά: είναι έτοιμο, το ελέγχεις και φεύγει.</p><button type="button" class="primary" data-again>Στείλ’ το ξανά</button></div>' :
       !chosen ? `<h2 class="play-h2">Απαντήσεις (${r.replies.length})</h2>
-        ${r.replies.map(y => person(r, y.name, y.when, y.price, y.note, b('primary', `data-choose="${esc(y.id)}"`, busy === y.id ? 'Περίμενε…' : 'Διαλέγω αυτόν'), '', y.at)).join('') ||
+        ${r.replies.map(y => person(r, y.name, y.when, y.price, y.note, b('primary', `data-choose="${esc(y.id)}"`, busy === y.id ? 'Περίμενε…' : 'Διαλέγω αυτόν') + safetyLink(live, r.id, y.id, y.name), '', y.at)).join('') ||
           '<div class="card"><b>Δεν έχει απαντήσει κανείς ακόμα</b><p>Μόλις απαντήσει τεχνικός, θα τον δεις εδώ. Το αίτημα μένει ανοιχτό 14 μέρες.</p></div>'}` :
       `<h2 class="play-h2">${won ? 'Κλείσατε τη δουλειά' : q ? 'Η προσφορά του' : 'Διάλεξες'}</h2>
       ${q ? quoteCard(q, won ? '<strong class="pj-ok">Την αποδέχτηκες. Ο τεχνικός το βλέπει στις προσφορές του.</strong>' : changed + b('primary', `data-yes="${+q.version}" ${hold ? 'disabled' : ''}`, busy === 'yes' ? 'Περίμενε…' : 'Αποδέχομαι την προσφορά')) : ''}
-      ${person(r, chosen.name, chosen.when, chosen.price, chosen.note, q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>')}`;
+      ${person(r, chosen.name, chosen.when, chosen.price, chosen.note, (q ? '' : '<p class="fd-hint">Έχει τώρα το όνομα και το τηλέφωνό σου. Μόλις γράψει την προσφορά, θα τη δεις εδώ.</p>') + safetyLink(live, r.id, chosen.id, chosen.name, !won))}`;
     const pickOne = live.mine().length > 1 ? `<div class="fd-chips pj-filter" role="group" aria-label="Τα αιτήματά σου">${live.mine().map(x =>
       `<button type="button" class="fd-chip" data-sel="${esc(x.id)}" aria-pressed="${x === r}">${esc([x.jobs[0] || x.trade, x.area].join(', '))}${['', ` (${x.replies.length})`, ' · προσφορά'][need(x)]}</button>`).join('')}</div>` : '';
     return `<h1 tabindex="-1">Το αίτημά σου</h1>${lost}${pickOne}<p class="lede">${esc([r.jobs[0] || r.trade, r.area, r.when].join(' · '))}</p>${track(at)}${old}${ph ? uploadLine(r) + photoStrip(live, r) : ''}

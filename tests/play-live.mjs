@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,updates,signout,own,offers,sending,accepted,skipped,outside,google,opening → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,updates,signout,own,offers,sending,accepted,skipped,safe,outside,google,opening → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -29,6 +29,7 @@ const MIME = {js: 'text/javascript', mjs: 'text/javascript', html: 'text/html', 
 const NOTED = `self.noted = []; { const s = ServiceWorkerRegistration.prototype.showNotification; ServiceWorkerRegistration.prototype.showNotification = async function(t, o){ await s.call(this, t, o); self.noted.push(o.tag); }; }\n`;
 let noting = false;      // REQUEST_UPDATES_ENABLED: μόνο στο updates. Τα αρχεία του service worker έρχονται από τον server, που δεν ξέρει ποιο κινητό ρωτά.
 /** Αρχείο της εφαρμογής, με την ομάδα και τους διακόπτες του test. */
+let safety = false;      // REQUEST_SAFETY_ENABLED: μόνο στο safe, όσο η 20261228000000_job_safety δεν έχει μπει στο prod
 function file(name, photos = true, push = true){
   const f = path.join(out, name.endsWith('/') ? name + 'index.html' : name);
   if(!f.startsWith(out + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return null;
@@ -36,13 +37,15 @@ function file(name, photos = true, push = true){
   if(f.endsWith('sw.js')) return [NOTED + fs.readFileSync(f), type];
   if(!f.endsWith('config.js')) return [fs.readFileSync(f), type];
   return [fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', 'TEAM_EMAIL_HASHES = [' + hashes.map(h => `'${h}',`).join('')).replace(/, REQUEST\w*_ENABLED: true/g, '')
-    .replace('MAX_FLAGS = {', `MAX_FLAGS = {REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: ${photos}, REQUEST_PUSH_ENABLED: ${push}, REQUEST_UPDATES_ENABLED: ${noting}, `), type];
+    .replace('MAX_FLAGS = {', `MAX_FLAGS = {REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: ${photos}, REQUEST_PUSH_ENABLED: ${push}, REQUEST_UPDATES_ENABLED: ${noting}, REQUEST_SAFETY_ENABLED: ${safety}, `), type];
 }
 
 // ── Η βάση. Ίδιοι κανόνες με τη migration 20261223000000_job_requests, όσοι χρειάζονται εδώ ──
 function fakeDb(){
   const R = new Map(), members = new Set([USERS.client.id, USERS.tech.id, USERS.other.id]);
   const fail = m => { throw new Error(m); };
+  const blocks = [], reports = [], apart = (a, b) => blocks.some(x => (x.user === a && x.blocked === b) || (x.user === b && x.blocked === a));
+  const other = (me, a) => { const r = R.get(a.p_request), y = r?.replies.find(y => y.id === a.p_reply); return !r ? null : r.user === me ? y && {user: y.user, label: y.name} : (r.status === 'open' && !r.expired && !apart(me, r.user)) || r.replies.some(y => y.user === me) ? {user: r.user, label: [r.pub.jobs[0] || r.pub.trade, r.pub.area].join(', ')} : null; };
   const own = (id, me) => R.get(id)?.user === me ? R.get(id) : fail('job_not_yours');
   const pub = r => ({...r.pub, photos: Object.keys(r.photos).map(Number), id: r.id, status: r.status, expired: !!r.expired, picked: r.picked, pickedAt: r.pickedAt || null, at: r.at});
   const fns = {
@@ -51,7 +54,7 @@ function fakeDb(){
       const all = [...R.values()].reverse();
       return {member: true,
         mine: all.filter(r => r.user === me && r.status !== 'closed').map(r => ({...pub(r), contact: r.contact, replies: r.replies.map(({user, ...y}) => y), quote: r.quote})),
-        near: all.filter(r => r.user !== me).map(r => ({r, y: r.replies.find(y => y.user === me)})).filter(({r, y}) => (r.status === 'open' && !r.expired) || y).map(({r, y}) => {
+        near: all.filter(r => r.user !== me).map(r => ({r, y: r.replies.find(y => y.user === me)})).filter(({r, y}) => (r.status === 'open' && !r.expired && !apart(me, r.user)) || y).map(({r, y}) => {
           const rel = !y ? null : y.id === r.picked ? 'picked' : 'replied';
           return {...pub(r), ...(r.status !== 'open' && rel !== 'picked' && {photos: []}), rel, reply: y ? {...y, user: undefined} : null, contact: rel === 'picked' ? r.contact : null, quote: rel === 'picked' ? r.quote : null};
         })};
@@ -67,7 +70,7 @@ function fakeDb(){
     job_reply(me, a){
       const r = R.get(a.p_request) || fail('job_not_open'), y = r.replies.find(y => y.user === me);
       if(y) return y.id;
-      if(r.status !== 'open') fail('job_not_open');
+      if(r.status !== 'open' || apart(me, r.user)) fail('job_not_open');
       const id = randomUUID();
       r.replies.push({id, user: me, name: a.p_name, when: a.p_available, price: a.p_price, note: a.p_note, at: new Date().toISOString()});
       return id;
@@ -92,6 +95,17 @@ function fakeDb(){
     job_push_on(me, a){ devices.set(a.p_endpoint, {id: randomUUID(), user: me, p256dh: a.p_p256dh, auth: a.p_auth, trades: a.p_trades}); return null; },
     // Προσωπικές, όπως στις 20261226000000_job_notes και 20261227000000_job_note_won.
     job_note_on(me, a){ if(!a.p_trades.length && !a.p_mine) fail('job_invalid'); fns.job_push_on(me, {...a, p_trades: a.p_trades.length ? a.p_trades : ['-']}); devices.get(a.p_endpoint).mine = a.p_mine; return null; },
+    // Αναφορά και αποκλεισμός, όπως στην 20261228000000_job_safety.
+    job_report(me, a){ const o = other(me, a); if(!o) fail('job_not_open'); if(!['fake', 'fraud', 'abuse', 'private', 'other'].includes(a.p_reason) || a.p_note.length > 300) fail('job_invalid'); reports.push([me, o.user, a.p_reason, a.p_note]); return null; },
+    job_block(me, a){
+      const o = other(me, a); if(!o) fail('job_not_open');
+      if(!blocks.some(b => b.user === me && b.blocked === o.user)) blocks.push({id: randomUUID(), user: me, blocked: o.user, label: o.label, at: new Date().toISOString()});
+      for(const r of R.values()) if(r.status !== 'won') for(const [owner, by] of [[me, o.user], [o.user, me]]) if(r.user === owner){
+        const y = r.replies.find(y => y.user === by); r.replies = r.replies.filter(x => x !== y); if(y && r.picked === y.id) Object.assign(r, {picked: null, pickedAt: null, quote: null, status: 'open'}); }
+      return null;
+    },
+    job_blocked: me => blocks.filter(b => b.user === me).map(({id, label, at}) => ({id, label, at})).reverse(),
+    job_unblock(me, a){ const i = blocks.findIndex(b => b.id === a.p_id && b.user === me); if(i >= 0) blocks.splice(i, 1); return null; },
     job_push_off(me, a){ for(const [k, d] of devices) if(d.user === me && [null, k].includes(a.p_endpoint)) devices.delete(k); return null; }
   };
   const devices = new Map(), told = new Set();
@@ -118,7 +132,7 @@ function fakeDb(){
   };
   return {call: (me, fn, args) => { if(fn !== 'job_sync' && !members.has(me)) fail('job_not_member'); return structuredClone(fns[fn](me, args)); }, service: (fn, a) => structuredClone(service[fn](a)), devices: me => [...devices.values()].filter(d => d.user === me).map(d => d.trades),
     notes: me => [...devices.values()].filter(d => d.user === me).map(d => [d.trades, !!d.mine]),
-    count: () => [...R.values()].length, reset: () => { R.clear(); devices.clear(); }, expire: id => { R.get(id).expired = true; }, age: (id, days) => { R.get(id).at = new Date(Date.now() - days * 864e5).toISOString(); }};
+    count: () => [...R.values()].length, reports: () => reports.map(r => [...r]), reset: () => { R.clear(); devices.clear(); blocks.length = reports.length = 0; }, expire: id => { R.get(id).expired = true; }, age: (id, days) => { R.get(id).at = new Date(Date.now() - days * 864e5).toISOString(); }};
 }
 function realDb(cmd){
   const [bin, ...base] = cmd.split(' '), sql = q => execFileSync(bin, [...base, '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1'], {input: q, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe']}).trim();
@@ -135,7 +149,7 @@ function realDb(cmd){
     service: (fn, a) => { const v = sql(`set role service_role; select to_jsonb(x) from (select public.${fn}(${args(a)}) as x) t;`); return v ? JSON.parse(v) : null; },
     devices: me => JSON.parse(sql(`select coalesce(json_agg(trades), '[]') from public.job_push_devices where user_id = '${me}'`)),
     notes: me => JSON.parse(sql(`select coalesce(json_agg(json_build_array(trades, mine)), '[]') from public.job_push_devices where user_id = '${me}'`)),
-    count: () => +sql('select count(*) from public.job_requests'), expire: id => sql(`update public.job_requests set expires_at = now() - interval '1 minute' where id = '${id}'`), age: (id, days) => sql(`update public.job_requests set created_at = now() - interval '${+days} days' where id = '${id}'`), reset: () => sql('delete from public.job_requests; delete from public.job_push_devices')
+    count: () => +sql('select count(*) from public.job_requests'), expire: id => sql(`update public.job_requests set expires_at = now() - interval '1 minute' where id = '${id}'`), age: (id, days) => sql(`update public.job_requests set created_at = now() - interval '${+days} days' where id = '${id}'`), reports: () => JSON.parse(sql(`select coalesce(json_agg(json_build_array(user_id, reported, reason, note) order by created_at), '[]') from public.job_reports`)), reset: () => sql("delete from public.job_requests; delete from public.job_push_devices; do $$ begin if to_regclass('public.job_blocks') is not null then delete from public.job_blocks; delete from public.job_reports; end if; end $$")
   };
 }
 const db = process.env.PLAY_PSQL ? realDb(process.env.PLAY_PSQL) : fakeDb();
@@ -1331,6 +1345,35 @@ async function skipped(w){
   console.log('skipped', w, 'OK');
 }
 
+/** Αναφορά και αποκλεισμός: και από τις δύο πλευρές, τι σταματά, τι μένει, και η άρση από τον λογαριασμό. Κλειστός διακόπτης: κανένα κουμπί. */
+async function safe(w){
+  db.reset();
+  const C = USERS.client.id, T = USERS.tech.id, O = USERS.other.id, S = '#s-ads', W = '#s-wait', B = '[data-safe]', D = '.play-safe', near = (who, id) => db.call(who, 'job_sync', {}).near.find(r => r.id === id), reply = (who, id, name) => db.call(who, 'job_reply', {p_request: id, p_name: name, p_available: 'Αύριο', p_price: '', p_note: ''});
+  const fits = async (p, n) => { const b = await p.locator(D).boundingBox(); assert.ok(b.x >= 0 && b.x + b.width <= p.w, n); for(const x of await p.locator(D + ' :is(button,.safe-row)').all()) assert.ok((await x.boundingBox()).height >= 47.5, await x.innerText()); };
+  const a = ask('Παγκράτι'), off = await tech('tech', w, 'Τεχνικός Ένα'); await role(off, '#playTech'); await wake(off); await off.click('#adsOpen'); await off.click(`[data-open="${a}"]`); await off.waitForSelector('#pjWhen'); assert.equal(await off.locator(B).count(), 0, 'κουμπί με κλειστό διακόπτη'); await off.context().close();
+  safety = true;
+  try {
+    const [t, c] = await Promise.all([tech('tech', w, 'Τεχνικός Ένα'), phone('client', w)]);
+    // Τεχνικός: μόνο αναφορά. Χωρίς λόγο δεν φεύγει, και η δουλειά μένει.
+    await role(t, '#playTech'); await wake(t); await t.click('#adsOpen'); await t.click(`[data-open="${a}"]`); await t.click(S + ' ' + B); await fits(t, 'τεχνικός'); await t.click(D + ' .primary'); await says(t, D + ' [role=alert]', /Διάλεξε τι πρόβλημα έχει/); await step(t, 'safe-ask');
+    await t.check('[value=fake]'); await t.fill('#safeNote', '<img src=x onerror=alert(1)> ψεύτικο'); t.net = 'down'; await t.click(D + ' .primary'); await t.waitForFunction(() => document.querySelector('.play-safe [role=alert]').textContent && !document.querySelector('.play-safe .primary').disabled); assert.deepEqual(db.reports(), []); assert.doesNotMatch(await t.innerText(D), /Το λάβαμε/);
+    t.net = 'ok'; await t.click(D + ' .primary'); await says(t, D, /Το λάβαμε[^]*Θα το κοιτάξει η ομάδα/); await step(t, 'safe-sent'); assert.deepEqual(db.reports(), [[T, C, 'fake', '<img src=x onerror=alert(1)> ψεύτικο']]); await t.click(D + ' [data-close]'); assert.ok(near(T, a)); assert.equal(await t.isVisible('#pjWhen'), true);
+    // Πελάτης: αποκλείει αυτόν που είχε διαλέξει. Το αίτημα ξανανοίγει, η απάντηση του άλλου μένει, και εκείνος δεν μαθαίνει τίποτα.
+    const mine = reply(T, a, 'Τεχνικός Ένα'); reply(O, a, 'Τεχνικός Δύο'); db.call(C, 'job_pick', {p_request: a, p_reply: mine}); db.call(T, 'job_send_quote', {p_request: a, p_quote_id: 'q', p_total: 9000, p_labor: 9000, p_lines: []}); await wake(t); await says(t, S, /Σε διάλεξε ο πελάτης/);
+    await role(c, '#playFind'); await says(c, W, /Η προσφορά του/); await c.click(W + ' ' + B); await says(c, D, /Τι πρόβλημα έχει αυτός ο τεχνικός;[^]*Τεχνικός Ένα[^]*Η δουλειά σας σταματά και το αίτημα ξανανοίγει/); await fits(c, 'πελάτης'); await c.check('#safeBlock'); assert.equal(await c.innerText(D + ' .primary'), 'Απόκλεισε'); await step(c, 'safe-block'); await c.click(D + ' .primary'); await says(c, D, /Έγινε[^]*Δεν θα βλέπετε πια/); await c.click(D + ' [data-close]');
+    await says(c, W, /Απαντήσεις \(1\)[^]*Τεχνικός Δύο/); assert.doesNotMatch(await c.innerText(W), /Τεχνικός Ένα|90,00/); assert.equal(db.reports().length, 1, 'αναφορά χωρίς να τη ζητήσει');
+    await wake(t); await t.waitForFunction(() => !/Παγκράτι/.test(document.querySelector('#s-ads').innerText)); assert.doesNotMatch(await t.innerText('#app'), /αποκλ|μπλοκ/i); const b = ask('Κυψέλη'); await wake(t); await t.waitForTimeout(300); assert.equal(near(T, b), undefined); assert.ok(near(O, b));
+    // Άρση από τον λογαριασμό.
+    await c.click('#acctBtn'); await says(c, '#blockBox', /Αποκλεισμένοι[^]*Τεχνικός Ένα/); await c.locator('#blockBox').scrollIntoViewIfNeeded(); await step(c, 'safe-list'); await c.click('[data-unblock]'); await says(c, '#blockBox', /Θα βλέπετε ξανά/); assert.ok(near(T, b)); await t.click('#acctBtn'); await t.waitForTimeout(300); assert.equal(await t.isVisible('#blockBox'), false, 'άδεια λίστα');
+    // Τεχνικός: αναφορά και αποκλεισμός μαζί. Η δουλειά που έχει κλείσει μένει.
+    const y = reply(T, b, 'Τεχνικός Ένα'); db.call(C, 'job_pick', {p_request: b, p_reply: y}); db.call(C, 'job_accept', {p_request: b, p_version: db.call(T, 'job_send_quote', {p_request: b, p_quote_id: 'q2', p_total: 9000, p_labor: 9000, p_lines: []})});
+    await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await says(t, '#adsOpen', /αποδέχτηκε/); await t.click('#adsOpen'); await t.click(`[data-open="${b}"]`); await t.click(S + ' ' + B); assert.doesNotMatch(await t.innerText(D), /σταματά/); await t.check('[value=fraud]'); await t.check('#safeBlock'); await t.click(D + ' .primary'); await says(t, D, /Το λάβαμε[^]*Δεν θα βλέπετε πια/); await t.goBack(); await t.waitForSelector(D, {state: 'detached'});
+    assert.deepEqual([db.reports().at(-1).slice(0, 3), near(T, b).quote.status, near(T, a)], [[T, C, 'fraud'], 'won', undefined]); assert.equal(await t.isVisible(S + '.on'), true);
+    for(const p of [t, c]){ assert.deepEqual(p.errors, []); await p.context().close(); }
+  } finally { safety = false; }
+  console.log('safe', w, 'OK');
+}
+
 // ── Ποια έκδοση ανοίγει μετά τη σύνδεση. Η παλιά έχει την ίδια πρώτη οθόνη, άρα κοιτάμε τι ζωγραφίζεται σε κάθε καρέ, και μετά από ξαναφόρτωμα ──
 /** Οι οθόνες που φάνηκαν, με τη σειρά, σε κάθε καρτέλα αυτού του κινητού. «παλιά» μπροστά: δεν είναι της νέας έκδοσης. */
 async function screens(p){
@@ -1471,7 +1514,7 @@ async function opening(w){
   console.log('opening', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos, daily, back, push, updates, signout, own, offers, sending, accepted, skipped, outside, google, opening}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+const parts = {journey, accounts, edges, photos, daily, back, push, updates, signout, own, offers, sending, accepted, skipped, safe, outside, google, opening}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); await (await pushing)?.close(); server.close(); }

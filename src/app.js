@@ -114,7 +114,7 @@ if(push){
   push.arrive();
   navigator.serviceWorker?.addEventListener('message', e => { if(typeof e.data?.job === 'string') void openJob(e.data.job); else if(typeof e.data?.mine === 'string') void openMine(e.data.mine); });
 }
-const live = LIVE ? playModule?.createLive({photos: PHOTOS, current: () => storedSession()?.user?.id, getDb, announce: push && ((...what) => push.announce(...what))}) ?? null : null;
+const live = LIVE ? playModule?.createLive({photos: PHOTOS, safety: CONFIG.REQUEST_SAFETY_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_SAFETY_ENABLED === true, current: () => storedSession()?.user?.id, getDb, announce: push && ((...what) => push.announce(...what))}) ?? null : null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
   PLAY ? null : import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),      // «Εργασίες και εισπράξεις»: όχι στη νέα έκδοση
@@ -192,7 +192,7 @@ function show(id, step){
   $('step').textContent = step;
   window.scrollTo({top:0});
   syncBack(id);
-  playHome?.at?.(id);
+  playHome?.at?.(id); play?.at?.(id);
   // Πάτησε ειδοποίηση και έπρεπε πρώτα να συνδεθεί: το αίτημα ανοίγει στην πρώτη οθόνη μετά.
   if(playHome && !authLocked && PROFILE && push?.waits() && !['s-login', 's-account', 's-pchoice', 's-profile'].includes(id)) queueMicrotask(() => push.waits() && openJob(push.take()));
   // Δικό του αίτημα: ο πελάτης δεν έχει στοιχεία επιχείρησης, άρα δεν τα περιμένουμε.

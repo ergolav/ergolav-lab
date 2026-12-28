@@ -10,7 +10,7 @@
 // - Ειδοποιήσεις (docs/push.md): τις δείχνει, και στο πάτημα ανοίγει το αίτημα που αφορούν. Τίποτα δεν αποθηκεύεται εδώ.
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '2710a8f34fa0';
+const VERSION = '264b9d1fabc5';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/badge-96.png',
@@ -98,6 +98,7 @@ const FILES = [
   'src/play-preview.js',
   'src/play-push.js',
   'src/play-request.js',
+  'src/play-safety.js',
   'src/price-match.js',
   'src/price-rules.js',
   'src/price-watch.js',

@@ -80,8 +80,11 @@ try {
     await p.evaluate(() => scrollTo(0, 0));
     await step('profile');
     // Η πόλη ζητιέται (από εκεί ξεκινά ο Χάρτης)· η βάση είναι προαιρετική.
-    await p.click('#pfSave'); assert.equal(await p.innerText('#pfError'), 'Διάλεξε την πόλη όπου δουλεύεις.');
-    await p.fill('#pfCity', 'αθην'); await p.click('#pfCitySug [data-city=athens]');
+    await p.click('#pfSave'); assert.equal(await p.innerText('#pfError'), 'Γράψε την πόλη όπου δουλεύεις.');
+    // Πόλη που δεν έχουμε: ποτέ άδεια λίστα, και το λέει. Δήμος: βρίσκει την πόλη του, και χωρίς πάτημα στη λίστα.
+    await p.fill('#pfCity', 'Ξεχασμένο Χωριό'); assert.match(await p.innerText('#pfCitySug'), /Δεν τη βρήκα\. Διάλεξε την πιο κοντινή/); assert.ok(await p.locator('#pfCitySug button').count() > 60); await step('profile-city');
+    await p.click('#pfSave'); assert.match(await p.innerText('#pfError'), /Πάτα την πόλη σου στη λίστα/);
+    await p.fill('#pfCity', 'Περιστ'); assert.equal(await p.innerText('#pfCitySug button'), 'Περιστέρι, Αθήνα (με τα προάστια)'); await step('profile-suburb'); await p.fill('#pfCity', 'Περιστέρι');
     await p.click('#pfSave');
     await p.waitForSelector('#s-start.on');
     await step('home');

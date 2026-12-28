@@ -13,7 +13,7 @@ const user = 'paper@example.test', hash = await emailHash(user), ref = new URL(S
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-')), out = build({out: path.join(tmp, 'site'), version: 'abc1234'}), browser = await chromium.launch();
 if(shots) fs.mkdirSync(shots, {recursive: true});
 
-async function phone(w, h, colorScheme){
+async function phone(w, h, colorScheme, where = 'max'){
   const p = await browser.newPage({viewport: {width: w, height: h}, hasTouch: true, serviceWorkers: 'block', colorScheme, deviceScaleFactor: shots ? 2 : 1, locale: 'el-GR'});
   p.setDefaultTimeout(6000); p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
   p.shot = n => shots && p.screenshot({path: path.join(shots, `${w}-${n}.png`)});
@@ -23,13 +23,15 @@ async function phone(w, h, colorScheme){
     if(!f.startsWith(out + path.sep) || !fs.existsSync(f)) return r.abort();
     return f.endsWith('config.js') ? r.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', `TEAM_EMAIL_HASHES = ['${hash}',`).replace(/, REQUEST\w*_ENABLED: true/g, '')}) : r.fulfill({path: f});
   });
-  await p.addInitScript(({ref, user}) => {
+  await p.addInitScript(({ref, user, where}) => {
     window.SpeechRecognition = window.webkitSpeechRecognition = undefined;
-    localStorage.setItem('sb-' + ref + '-auth-token', JSON.stringify({refresh_token: 'fixture', access_token: 'fixture', expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: '00000000-0000-4000-8000-000000000001', email: user}}));
-  }, {ref, user});
-  await p.goto(ORIGIN + '/max/?preview=play');
-  await p.click('#playTech'); await p.click('#playBegin'); await p.waitForSelector('#s-profile.on');
-  await p.fill('#pfName', 'Τεχνική Δοκιμή Παπαδάκης'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.fill('#pfPhone', '6900000000'); await p.fill('#pfCity', 'Αθήνα');
+    localStorage.setItem('sb-' + ref + '-auth-token', JSON.stringify({refresh_token: 'fixture', access_token: 'fixture', expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: sessionStorage['test.uid'] || '00000000-0000-4000-8000-000000000001', email: where === 'max' ? user : 'public@example.test'}}));
+  }, {ref, user, where});
+  p.home = ORIGIN + (where === 'max' ? '/max/?preview=play' : '/app/');
+  await p.goto(p.home);
+  if(where === 'max'){ await p.click('#playTech'); await p.click('#playBegin'); }
+  await p.waitForSelector('#s-profile.on');
+  await p.fill('#pfName', 'Τεχνική Δοκιμή Παπαδάκης'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.fill('#pfPhone', '6900000000'); if(await p.isVisible('#pfCity')) await p.fill('#pfCity', 'Αθήνα');
   return p;
 }
 /** Λογότυπο με γνωστό σχήμα: κύκλος στη μέση, για να φαίνεται με το μάτι αν τεντώθηκε. */
@@ -89,4 +91,22 @@ async function tall(){
   if(shots){ const b = await p.evaluate(async () => { const {makePdf} = await import('/max/src/share.js'), a = new Uint8Array(await (await makePdf(document.getElementById('pdf'), 'x.pdf')).arrayBuffer()); let s = ''; for(let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s); }); fs.writeFileSync(path.join(shots, '360-tall.pdf'), Buffer.from(b, 'base64')); }
   assert.deepEqual(p.errors, []); await p.close(); console.log('tall OK');
 }
-try { await Promise.all([run([360, 780, 'light']), run([320, 680, 'dark']), tall()]); } finally { await browser.close(); fs.rmSync(tmp, {recursive: true, force: true}); }
+/** Κλείνει η εφαρμογή στη μέση: η αρχική προσφέρει τη μισή προσφορά, με ποσότητες και τιμές. Μετά το PDF δεν ξαναβγαίνει. */
+async function half(where){
+  const p = await phone(where === 'max' ? 360 : 320, 740, where === 'max' ? 'light' : 'dark', where), again = async () => { await p.goto(p.home); if(await p.locator('#playTech:visible').count()) await p.click('#playTech'); await p.waitForSelector('#s-start.on'); };
+  await p.click('#pfSave'); await p.waitForSelector('#s-start.on'); assert.equal(await p.isVisible('#workBox'), false);
+  await p.fill('#client', 'Μαρία Δοκιμή'); await p.click('#mic'); await p.waitForFunction(() => document.getElementById('transcript').contentEditable === 'true'); await p.locator('#transcript').fill('δύο μπαταρίες νιπτήρα και πέντε πρίζες');
+  await again(); await p.waitForSelector('#workBox:not([hidden])'); assert.match(await p.innerText('#workText'), /Μαρία Δοκιμή: δύο μπαταρίες νιπτήρα και πέντε πρίζες/); assert.equal(await wide(p), false); await p.shot('work-' + where);
+  for(const b of await p.locator('#workBox button').all()) assert.ok((await b.boundingBox()).height >= 48);
+  await p.click('#workGo'); await p.waitForSelector('#s-listen.on'); assert.match(await p.innerText('#transcript'), /πέντε πρίζες/); await p.click('#ctaBtn'); await p.waitForSelector('#s-lines.on');
+  // Αλλάζει τιμή και ποσότητα, και η εφαρμογή κλείνει.
+  await p.locator('.ln').first().locator('button:has-text("Ακριβή")').first().click(); await p.locator('.ln').nth(1).locator('button:text-is("+")').first().click(); const total = () => p.locator('#totals .big .num').textContent(), was = await total();
+  await again(); await p.click('#workGo'); await p.waitForSelector('#s-lines.on'); assert.equal(await total(), was, 'ίδιο σύνολο'); assert.equal(await p.inputValue('#client'), 'Μαρία Δοκιμή'); assert.equal(await p.locator('.ln').count(), 2);
+  await p.locator('.ln').first().locator('button:has-text("Οικονομική")').first().click(); assert.notEqual(await total(), was, 'οι επιλογές δουλεύουν ακόμα');
+  // Άλλος λογαριασμός στην ίδια συσκευή δεν τη βλέπει.
+  const swap = to => p.evaluate(to => { sessionStorage.setItem('test.uid', to); }, to); await swap('00000000-0000-4000-8000-000000000002'); await p.goto(p.home); await p.waitForTimeout(900); assert.equal(await p.isVisible('#workBox'), false, 'άλλος λογαριασμός'); await swap('');
+  await again(); await p.click('#workGo'); await p.waitForSelector('#s-lines.on'); await p.click('#ctaBtn'); await p.waitForSelector('#s-pdf.on'); await again(); assert.equal(await p.isVisible('#workBox'), false, 'έγινε PDF: δεν ξαναβγαίνει');
+  await p.click('#mic'); await p.waitForFunction(() => document.getElementById('transcript').contentEditable === 'true'); await p.locator('#transcript').fill('τρεις πρίζες'); await again(); await p.click('#workDrop'); assert.equal(await p.isVisible('#workBox'), false); await again(); assert.equal(await p.isVisible('#workBox'), false, 'σβήστηκε');
+  assert.deepEqual(p.errors, []); await p.close(); console.log('half', where, 'OK');
+}
+try { await Promise.all([half('max'), half('app'), run([360, 780, 'light']), run([320, 680, 'dark']), tall()]); } finally { await browser.close(); fs.rmSync(tmp, {recursive: true, force: true}); }

@@ -28,6 +28,9 @@ const HUNDREDS = {εκατο:100,εκατον:100,διακοσια:200,διακ�
 const FRAC = {μισο:0.5,μιση:0.5,μισα:0.5,μιαμιση:1.5};
 const EN_NUM = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20,thirty:30,fifty:50,hundred:100};
 
+// Ηλεκτρικά χαρακτηριστικά («φωτιστικό 10 βατ», «κλιματιστικό 9000 BTU»): περιγράφουν το είδος, ποτέ πόσα. Και κολλητά («10W»).
+const SPEC = /^(βατ|watts?|w|kw|κιλοβατ|κιλοβατωρ\p{L}*|βολτ|volts?|v|btu)$/u, SPEC_ONE = /^\d+(?:[.,]\d+)?(?:βατ|watts?|w|kw|βολτ|volts?|v|btu)$/;
+
 // Σπάει σε φράσεις: στίξη (όχι μέσα σε δεκαδικούς) και συνδετικά που η ομιλία συχνά βγάζει χωρίς στίξη.
 // Με τόνους και κεφαλαία («επίσης», «ΚΑΙ»): πριν, μόνο τα άτονα πεζά χώριζαν — «επίσης»/«μετά» με τόνο δεν χώριζαν ποτέ.
 const SPLIT = /[.,;!?·](?=\s|$)|\n|\s(?:και|επίσης|επισης|έπειτα|επειτα|μετά|μετα|ακόμα|ακομα|ακόμη|ακομη|συν|and|also)\s/iu;
@@ -152,8 +155,10 @@ function attributes(tokens, inchNear = () => false){
     if(amp){ at.add(i); sizes.push({at: i, kind: 'amp', v: [+amp[1]], label: `${amp[1]}A`}); continue; }
     const f = tokens[i].match(/^(\d)\/(\d{1,2})"?$/) ?? tokens[i].match(/^(\d+)()"$/);
     if(f){ const v = f[2] ? +f[1] / +f[2] : +f[1]; at.add(i); sizes.push({at: i, kind: 'inch', v: [v], label: `${f[0].replace(/"$/, '')}"`}); continue; }
+    if(SPEC_ONE.test(token)){ at.add(i); continue; }
     const a = numAt(tokens, i) ?? (SIZE_GENITIVE[token] ? {n: SIZE_GENITIVE[token], end: i} : null);
     if(!a) continue;
+    if(SPEC.test(tokens[a.end + 1] || '')){ for(let k = i; k <= a.end + 1; k++) at.add(k); i = a.end + 1; continue; }      // βγαίνει από την ποσότητα, δεν είναι μέγεθος του καταλόγου
     const b = DIM_SEP.has(tokens[a.end + 1]) ? numAt(tokens, a.end + 2) : null;
     const u = SIZE_UNIT[(tokens[a.end + 1] || '').replace(/\.$/, '')];
     // «30 επί» χωρίς δεύτερο αριθμό: ημιτελής διάσταση — ούτε διάσταση ούτε ποσότητα (θα ζητηθεί).
@@ -300,7 +305,7 @@ const isPhone = w => /^\+?[\d().-]+$/.test(w) && w.replace(/\D/g, '').length >= 
 export function scrub(seg){
   const w = seg.split(/\s+/).filter(Boolean), n = w.map(wordTok), drop = new Set();
   for(let i = 0; i < w.length; i++){
-    if(isPhone(w[i])){                                                   // «6912345678», «210 1234567»
+    if(isPhone(w[i]) && !SPEC.test(n[i + 1] || '')){                                                   // «6912345678», «210 1234567»
       drop.add(i);
       for(const k of [i - 1, i + 1]) if(/^\+?\d{2,4}$/.test(w[k] || '')) drop.add(k);
     }
@@ -330,10 +335,13 @@ function unknownLine(raw){
   const seg = scrub(raw);
   let qty = null, unit = '';
   const words = seg.split(/\s+/), toks = words.map(wordTok);
+  let past = -1;                                                               // ως πού φτάνει ο αριθμός που διαβάστηκε
   const rest = words.filter((w, k) => {
+    if(k <= past) return false;
     const t = toks[k];
-    const n = /^\d+(?:[.,]\d+)?$/.test(t) || isWordNumber(t) || isLatin(t) ? toNumber(t, toks[k + 1]) : null;
-    if(n != null && qty == null){ qty = n; return false; }
+    // Ολόκληρος ο αριθμός («πενήντα δύο τετραγωνικά σοβά» ήταν 50 «Δύο σοβά»). Τα «10 βατ» μένουν στο όνομα.
+    const n = /^\d+(?:[.,]\d+)?$/.test(t) || isWordNumber(t) || isLatin(t) ? numAt(toks, k) : null;
+    if(n && qty == null && !SPEC.test(toks[n.end + 1] || '')){ qty = n.n; past = n.end; return false; }
     const u = t.length <= 12 && unitOf(t);
     if(u && !unit && qty != null){ unit = u; return false; }
     return true;
@@ -639,8 +647,40 @@ export function calcParts(line, lines){
   return {src: total, srcUnit: c.srcUnit, rate, waste: c.waste, pack: c.pack, unit: c.unit, qty};
 }
 
+/** Ποσά που η ομιλία σπάει στο «και»: «εβδομήντα πέντε και μισό μέτρα» → «75,5 μέτρα», «εξήντα δύο ευρώ και ενενήντα λεπτά» → «62,90 ευρώ».
+ *  Χωρίς αυτό το «και» χώριζε τη φράση, και έμενε 0,5 μέτρο ή 62 ευρώ. Όχι σε ώρα («στις δέκα και μισή») και σε ίντσες («και μισή ίντσα»). */
+function joinSpoken(text){
+  return text.split('\n').map(line => {
+    const w = line.split(/\s+/).filter(Boolean), bare = x => norm(x).replace(/^[«'("]+/, ''), t = w.map(bare), clean = x => (x || '').replace(/[»'").,;:!?]+$/, '');
+    /** Ο ακέραιος που τελειώνει στη θέση e: {from, n}. */
+    const upTo = e => {
+      if(e < 0) return null;
+      const d = t[e].replace(/€$/, '').replace(/^(\d{1,3})((?:\.\d{3})+)$/, (_, a, b) => a + b.replace(/\./g, ''));
+      if(/^\d{1,6}$/.test(d)) return {from: e, n: +d};
+      if(!isWordNumber(t[e]) && !/^χιλιαδεσ$/.test(t[e])) return null;
+      const from = isWordNumber(t[e]) ? numStart(t, e) : e - 1, a = numAt(t, from, {money: true});
+      return a?.end === e && Number.isInteger(a.n) ? {from, n: a.n} : null;
+    };
+    for(let i = 1; i < w.length; i++){
+      const and = /^(και|κι)$/.test(t[i]);
+      if(and && /^μισ(ο|η|α|οσ)$/.test(clean(t[i + 1]))){
+        const a = upTo(i - 1);
+        if(!a || /€$/.test(t[i - 1]) || /^ιντσ/.test(t[i + 2] || '') || /^(στισ|στη|στην|τισ|κατα|ωρα|μετα|πριν)$/.test(t[a.from - 1] || '')) continue;
+        const tail = w[i + 1].slice(clean(w[i + 1]).length); w.splice(a.from, i + 2 - a.from, `${a.n},5${tail}`); t.splice(a.from, i + 2 - a.from, bare(`${a.n},5${tail}`)); i = a.from; continue;
+      }
+      // … ευρώ (και) … λεπτά
+      const euro = EURO.test(t[i]) ? upTo(i - 1) : /^\d[\d.]*€$/.test(t[i]) ? upTo(i) : null; if(!euro) continue;
+      const m = /^(και|κι)$/.test(t[i + 1] || '') ? i + 2 : i + 1, c = t[m] && numAt(t, m, {money: true});
+      if(!c || !Number.isInteger(c.n) || c.n < 1 || c.n > 99 || !/^(λεπτ(α|ο|ων)|σεντσ?)$/.test(clean(t[c.end + 1]))) continue;
+      const last = w[c.end + 1], tail = last.slice(clean(last).length), sum = [`${euro.n},${String(c.n).padStart(2, '0')}`, 'ευρώ' + tail];
+      w.splice(euro.from, c.end + 2 - euro.from, ...sum); t.splice(euro.from, c.end + 2 - euro.from, ...sum.map(bare)); i = euro.from + 1;
+    }
+    return w.join(' ');
+  }).join('\n');
+}
+
 export function parse(text){
-  text = spreadWork(cleanText(text));
+  text = spreadWork(joinSpoken(cleanText(text)));
   const lines = [], unknown = [], works = [];
   let title = '', correcting = false, lastLine = null, prevCorr = false, labor = null;
   for(const rawSeg of joinPauses(text.split(SPLIT)).flatMap(splitCorrection).flatMap(splitLabor).flatMap(splitWork)){

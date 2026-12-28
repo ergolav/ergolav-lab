@@ -17,6 +17,7 @@ import { registerCustom, migrateCustom, refFor, refStatus, enoughSources, offers
 import { loadProfile, saveProfile, initials, takeQuoteNo, getLogo } from './profile.js';
 import { fitImage } from './image.js';
 import { dressUp, isHoliday } from './holiday.js';
+import { saveWork, readWork, dropWork, packLine, unpackLine } from './unfinished.js';
 import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned, signQuote, linkQuote } from './history.js';
 import { createQuoteSync } from './sync.js';
 import { createSettingsSync, claimDevice, wipeAccountData, pendingCount as settingsPending, loadVat, saveVat, SYNCED_KEYS } from './settings-sync.js';
@@ -195,6 +196,7 @@ function show(id, step){
   window.scrollTo({top:0});
   syncBack(id);
   playHome?.at?.(id); play?.at?.(id);
+  if(id === 's-start') offerWork();
   // Πάτησε ειδοποίηση και έπρεπε πρώτα να συνδεθεί: το αίτημα ανοίγει στην πρώτη οθόνη μετά.
   if(playHome && !authLocked && PROFILE && push?.waits() && !['s-login', 's-account', 's-pchoice', 's-profile'].includes(id)) queueMicrotask(() => push.waits() && openJob(push.take()));
   // Δικό του αίτημα: ο πελάτης δεν έχει στοιχεία επιχείρησης, άρα δεν τα περιμένουμε.
@@ -663,6 +665,7 @@ const unitTxt = (q, u) => u === 'σακί' && q !== 1 ? 'σακιά' : u;
 const calcText = c => `${fmtQty(c.src)} ${c.srcUnit} × ${fmtQty(c.rate)} ${c.unit}/${c.srcUnit} + ${fmtQty(c.waste)}% φύρα = ${fmtQty(c.qty)} ${unitTxt(c.qty, 'σακί')}`;
 const numText = v => String(v).replace('.', ',');
 
+let WORK_IDS = [];
 function buildLines(text, warning){
   lastText = text;                         // για «Διόρθωσε το κείμενο» από την οθόνη ελέγχου
   let r;
@@ -685,6 +688,7 @@ function buildLines(text, warning){
     notice('Δεν βρήκα κανένα υλικό. Πες ή γράψε π.χ. «δέκα μέτρα σωλήνα».');
     return;
   }
+  WORK_IDS = found.map(l => l.id); found.forEach((l, i) => { l.n0 = i; });      // για τη μισή προσφορά (src/unfinished.js)
   found.forEach(applySaid);
   LINES = found; TITLE = r.title || 'εργασίες';
   // Νέα ανάλυση = νέα εργασία: ό,τι ειπώθηκε («εργασία 1.200 ευρώ»), αλλιώς η πρόταση του καταλόγου.
@@ -727,7 +731,7 @@ function renderLines(){
         <div class="ask">${esc(l.name)}</div>
         <div class="sug-act">${l.choose.map((c, j) => `<button data-c="${j}">${esc(c.name)}</button>`).join('')}</div>`;
       el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
-        const n = lineFor(l.choose[+b.dataset.c].id, l.qty);
+        const n = Object.assign(lineFor(l.choose[+b.dataset.c].id, l.qty), {n0: l.n0});
         LINES[LINES.indexOf(l)] = n;
         mergeSameCode(n); checkedCount++; renderLines();
       });
@@ -1022,6 +1026,39 @@ function renderTotals(){
   $('vatRate').onchange = e => { setVat(Number(e.target.value)); renderTotals(); };   // άκυρο → ξαναφτιάχνεται με τον ισχύοντα
 }
 
+// ─── Μισή προσφορά (src/unfinished.js): ό,τι γράφεται μένει στη συσκευή μέχρι το PDF, και η αρχική το προσφέρει ξανά ───
+function workUid(){ return authUi?.userId?.() ?? storedSession()?.user?.id ?? null; }
+let lastWork = '';
+function keepWork(){
+  const cur = document.querySelector('.screen.on')?.id;
+  if(authLocked || OUTSIDE || quoteNo != null || !['s-listen', 's-lines'].includes(cur) || document.body.hidden) return;
+  const fields = {client: $('client').value, phone: $('clientPhone').value, address: $('clientAddress').value};
+  const w = cur === 's-listen' ? {...fields, screen: cur, text: transcript.textContent} : {...fields, screen: cur, text: lastText, ids: WORK_IDS, lines: LINES.map(packLine), labor: {LABOR, laborVoice, laborAsk}};
+  const now = JSON.stringify(w); if(now === lastWork) return;
+  if(saveWork(workUid(), w)) lastWork = now;
+}
+setInterval(keepWork, 2000);
+window.addEventListener('pagehide', keepWork);
+document.addEventListener('visibilitychange', () => { if(document.hidden) keepWork(); });
+function resumeWork(w){
+  $('client').value = w.client; $('clientPhone').value = w.phone; $('clientAddress').value = w.address;
+  if(w.screen === 's-listen' || !w.lines) return review(w.text, '');
+  buildLines(w.text);
+  // Νέα έκδοση που διαβάζει αλλιώς το ίδιο κείμενο: μένει το κείμενο, και οι τιμές ελέγχονται από την αρχή. Ποτέ τιμή σε λάθος γραμμή.
+  if(w.ids.join() !== WORK_IDS.join() || !w.lines.length) return;
+  const base = LINES;
+  LINES = w.lines.map(s => unpackLine(base[s.n0]?.id === s.id ? base[s.n0] : lineFor(s.id, s.qty), s));
+  if(w.labor) ({LABOR = null, laborVoice = null, laborAsk = null} = w.labor);
+  renderLines();
+}
+function offerWork(){
+  const box = $('workBox'), w = authLocked || OUTSIDE || !PROFILE ? null : readWork(workUid());
+  box.hidden = !w; if(!w) return;
+  $('workText').textContent = [w.client, w.text.replace(/\s+/g, ' ').trim()].filter(Boolean).join(': ');
+  $('workGo').onclick = () => { const now = readWork(workUid()); box.hidden = true; if(!now) return; quoteNo = quoteId = null; resumeWork(now); };
+  $('workDrop').onclick = () => { dropWork(workUid()); lastWork = ''; box.hidden = true; };
+}
+
 // ─── 4 : PDF ─────────────────────────────────────────────────
 // Η προσφορά που φαίνεται στην προεπισκόπηση (και στέλνεται): στιγμιότυπο, ίδιο με αυτό που μπαίνει στο ιστορικό,
 // ώστε από το ιστορικό να ξαναβγαίνει ακριβώς το PDF που πήρε ο πελάτης.
@@ -1116,6 +1153,7 @@ function buildPdf(){
   // Καρτέλα πελάτη: ο πελάτης της προσφοράς (νέος, αν δεν υπάρχει) και τα στοιχεία του μπαίνουν στην προσφορά.
   SHOWN = {...quoteData(), ...(clientsUi?.commit() ?? {})};
   SHOWN.unsaved = !saveQuote(SHOWN);
+  if(!SHOWN.unsaved) dropWork(workUid());      // είναι πια στις προσφορές
   playHome?.quoted(SHOWN);
   if(!SHOWN.unsaved) quoteSync?.changed(quoteId);   // ανεβαίνει στον λογαριασμό στο παρασκήνιο
   if(!SHOWN.unsaved) askPersist();           // μία φορά: «μη σβήνεις τα δεδομένα» (docs/offline.md)
@@ -1839,6 +1877,7 @@ function viewerChanged(how = ''){
   if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); repairOwners(clientOwners()); migrateLegacy(listClients()); } }
   syncHistoryButton();
   clientsUi?.refresh();
+  offerWork();      // άλλος λογαριασμός: ποτέ η μισή προσφορά του προηγούμενου
 }
 if(account.enabled){
   setViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
@@ -2119,7 +2158,9 @@ else if(playHome && !draft && !authLocked && push?.waits('mine')) void openMine(
 // Αποσυνδεμένος πελάτης από ειδοποίηση: μένει στη σύνδεση, και μετά ανοίγει το αίτημά του.
 else if(play && !draft && authLocked && push?.waits('mine')){ if(!account.notice && !/[?&](code|error)=/.test(location.search)){ $('lgStatus').textContent = 'Συνδέσου για να δεις το αίτημά σου.'; $('lgStatus').hidden = false; } }
 else if(play && !draft && (authLocked ? !account.notice && !/[?&](code|error)=/.test(location.search) : play.pending())) play.choose();
-if(draft){
+const kept = draft && readWork(workUid());
+if(kept && kept.text.trim() === draft.text.trim() && kept.lines && draft.screen === 's-lines') resumeWork(kept);      // μαζί με τις τιμές που είχε διαλέξει
+else if(draft){
   $('client').value = draft.client;
   if(draft.screen === 's-lines') buildLines(draft.text);
   else review(draft.text, 'Η εφαρμογή ενημερώθηκε. Το κείμενό σου είναι εδώ.');

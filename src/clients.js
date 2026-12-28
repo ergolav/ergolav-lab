@@ -185,18 +185,30 @@ export function suggest(input, quotes = [], today = athensDate()){
 export const clientField = c => c.area ? `${c.name}, ${c.area}` : c.name;
 
 /**
+ * Ποιοι πελάτες έχουν το ίδιο όνομα και δεν ξέρουμε αν είναι ο ίδιος άνθρωπος: η εφαρμογή ρωτά, δεν μαντεύει. [] = δεν χρειάζεται ερώτηση
+ * (τον διάλεξε, δεν υπάρχει άλλος, ή τον δείχνει το ίδιο τηλέφωνο ή η ίδια διεύθυνση).
+ */
+export function sameName({client = '', phone = '', address = '', picked = null, samePhone = false}){
+  const n = norm(splitClient(client).name), p = digits(phoneOf(phone)), a = norm(address);
+  if(!n || samePhone || (picked && norm(getClient(picked)?.name) === n)) return [];
+  const all = listClients().filter(x => norm(x.name) === n && (!p || !x.phone || digits(x.phone) === p));
+  return all.some(x => p && digits(x.phone) === p) || (all.length === 1 && a && norm(all[0].address) === a) ? [] : all;
+}
+
+/**
  * Η προσφορά αποθηκεύεται: ο πελάτης της. picked = ο πελάτης που διάλεξε από τις προτάσεις (id) ή null.
  * samePhone: ο πελάτης ήρθε από αίτημα· ίδιος με υπάρχοντα ΜΟΝΟ με ίδιο τηλέφωνο, ποτέ μόνο από το όνομα.
+ * fresh: ο τεχνικός είπε «είναι άλλος» (sameName, src/clients-ui.js): πάντα νέος πελάτης, και με ίδιο όνομα.
  * Χωρίς επιλογή: ίδιο όνομα (και ίδιο τηλέφωνο, αν γράφτηκαν και τα δύο) με υπάρχοντα → αυτός· αλλιώς νέος πελάτης.
  * Τα νέα τηλέφωνο/διεύθυνση της φόρμας μπαίνουν στην καρτέλα (κενά δεν σβήνουν ό,τι υπάρχει). null = χωρίς όνομα.
  */
-export function commitClient({client = '', phone = '', address = '', picked = null, samePhone = false}, now = Date.now()){
+export function commitClient({client = '', phone = '', address = '', picked = null, samePhone = false, fresh = false}, now = Date.now()){
   const {name, area} = splitClient(client);
   if(!line(name, LIMITS.name)) return null;
   const p = phoneOf(phone), a = line(address, LIMITS.address);
   let c = picked ? getClient(picked) : null;
   if(c && norm(c.name) !== norm(name)) c = null;                  // άλλαξε το όνομα μετά την επιλογή: άλλος πελάτης
-  c ??= listClients().find(x => norm(x.name) === norm(name) && (samePhone ? !!p && digits(x.phone) === digits(p) : !p || !x.phone || digits(x.phone) === digits(p))) ?? null;
+  if(!c && !fresh) c = listClients().find(x => norm(x.name) === norm(name) && (samePhone ? !!p && digits(x.phone) === digits(p) : !p || !x.phone || digits(x.phone) === digits(p))) ?? null;
   // Υπάρχων πελάτης: το όνομα μένει όπως είναι γραμμένο στην καρτέλα (π.χ. με τόνους), ό,τι κι αν γράφτηκε τώρα.
   const patch = {name: c ? c.name : name, ...(area && {area}), ...(p && {phone: p}), ...(a && {address: a}), last_job: now};
   return saveClient(c ? {...c, ...patch} : patch, now);

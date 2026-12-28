@@ -107,6 +107,7 @@ test('συγχρονισμός: χωρίς λογαριασμό τίποτα· �
 test('όρια τιμών αγοράς (28/12): καμία προγραμματισμένη ανάγνωση καταστημάτων, και 3 πηγές στο δημόσιο αρχείο', async () => {
   const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   for(const f of fs.readdirSync(new URL('../.github/workflows/', import.meta.url))) assert.doesNotMatch(read('.github/workflows/' + f), /^\s*(schedule:|- cron:)/m, f);
+  assert.match(read('.github/workflows/prices.yml'), /^ {4}steps:\n(?: *#.*\n)* {6}- name: .*\n {8}if: vars\.PRICES_ALLOWED != 'yes'\n {8}run: \|\n.*\n {10}exit 1\n/m, 'ούτε με το χέρι: σταματά στο πρώτο βήμα');
   const {MIN_SOURCES} = await import('../src/price-watch.js'), {MIN_PUBLISHED} = await import('../src/material-prices.js');
   assert.equal(MIN_SOURCES, 3); assert.equal(MIN_PUBLISHED, MIN_SOURCES);
   for(const r of JSON.parse(read('src/material-prices.json')).rows) assert.ok(r[4] >= MIN_SOURCES, r[0]);

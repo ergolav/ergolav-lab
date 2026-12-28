@@ -1,7 +1,7 @@
 // Πεδίο υπογραφής πλήρους οθόνης (SIGNATURE_ENABLED): δάχτυλο (ή γραφίδα/ποντίκι) σε canvas με pointer events, ώστε να
 // δουλεύει ίδια σε iOS και Android. «Καθαρισμός», «Αποθήκευση», «Άκυρο». Η εικόνα αποθηκεύεται ως μικρό PNG (μαύρη
 // γραμμή σε διάφανο φόντο, κομμένο στο μέρος που έχει υπογραφή, ≤ 600 px πλάτος) — βλ. MAX_PNG στο src/signature.js.
-import { acceptText, MAX_PNG } from './signature.js';
+import { acceptText, looksSigned, MAX_PNG } from './signature.js';
 
 const $ = id => document.getElementById(id);
 
@@ -69,7 +69,8 @@ export function mountSignaturePad({onSave}){
   $('signCancel').onclick = close;
   $('signSave').onclick = () => {
     const png = exportPng();
-    const err = png === 'too-big' ? 'Η υπογραφή βγήκε πολύ μεγάλη. Πάτα «Καθαρισμός» και υπόγραψε ξανά.' : onSave({png, name: $('signName').value});
+    const err = strokes.length && !looksSigned(strokes) ? 'Αυτό είναι μόνο ένα σημάδι. Πάτα «Καθαρισμός» και υπόγραψε κανονικά.'
+      : png === 'too-big' ? 'Η υπογραφή βγήκε πολύ μεγάλη. Πάτα «Καθαρισμός» και υπόγραψε ξανά.' : onSave({png, name: $('signName').value});
     if(err){ $('signErr').textContent = err; $('signErr').hidden = false; return; }
     close();
   };

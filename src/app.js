@@ -1051,7 +1051,7 @@ function pdfHead(q){
   const contact = techContact(p);          // ΜΟΝΟ το τηλέφωνο του τεχνικού (του πελάτη πάει στο «Προς»)
   return `
     <div class="pdf-head">
-      <div style="display:flex;gap:10px;align-items:center"><div class="logo">${logoHtml(p.name, p.logo)}</div>
+      <div style="display:flex;gap:10px;align-items:center"><div class="logo${logoSrc(p.logo) ? ' pic' : ''}">${logoHtml(p.name, p.logo)}</div>
         <div><b>${esc(p.name)}</b>${p.trade ? `<div style="color:#5E646B;font-size:12px">${esc(p.trade)}</div>` : ''}${contact ? `<div style="color:#5E646B;font-size:12px">${esc(contact)}</div>` : ''}</div></div>
       <div style="text-align:right;color:#5E646B;font-size:12px">Αρ. <span class="qno">${q.no}</span><br>${new Date(q.at).toLocaleDateString('el-GR')}</div>
     </div>`;
@@ -1110,6 +1110,7 @@ function buildPdf(){
   analysisPanel?.reset();
   // Χωρίς στοιχεία επιχείρησης δεν βγαίνει PDF: πρώτα η φόρμα, μετά το PDF.
   if(!PROFILE) return openProfile(buildPdf);
+  if(clientsUi?.ask(buildPdf)) return;      // ίδιο όνομα με άλλον πελάτη: πρώτα ρωτά
   if(playHome?.closed?.(quoteId)) quoteNo = quoteId = null;      // ο πελάτης την έχει αποδεχτεί: δεν γράφουμε από πάνω
   if(quoteNo == null){ quoteNo = takeQuoteNo(); quoteId = newId(); }
   // Καρτέλα πελάτη: ο πελάτης της προσφοράς (νέος, αν δεν υπάρχει) και τα στοιχεία του μπαίνουν στην προσφορά.

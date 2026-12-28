@@ -226,3 +226,21 @@ test('πελάτης από αίτημα: ίδιο μικρό όνομα δεν 
   assert.equal(c.commitClient({client: 'Μαρία', phone: '690 000 0001', samePhone: true}, 3000).id, fresh.id);
   assert.notEqual(c.commitClient({client: 'Μαρία', samePhone: true}, 4000).id, old.id, 'χωρίς τηλέφωνο: ποτέ από το όνομα');
 });
+
+test('ίδιο όνομα: η εφαρμογή ρωτά αντί να μαντεύει, εκτός αν το δείχνει το τηλέφωνο, η διεύθυνση ή η επιλογή του', () => {
+  who = 'same-name-user';
+  const one = c.saveClient({name: 'Γιώργος', phone: '6900000001', address: 'Οδός Δοκιμής 1'}, 1000), ids = q => c.sameName(q).map(x => x.id);
+  assert.deepEqual(ids({client: 'γιωργος'}), [one.id]);
+  assert.deepEqual(ids({client: 'Γιώργος, Χαλάνδρι'}), [one.id]);
+  assert.deepEqual(ids({client: 'Γιώργος', picked: one.id}), [], 'τον διάλεξε ο ίδιος');
+  assert.deepEqual(ids({client: 'Γιώργος', phone: '690 000 0001'}), [], 'ίδιο τηλέφωνο: ο ίδιος');
+  assert.deepEqual(ids({client: 'Γιώργος', phone: '6900000002'}), [], 'άλλο τηλέφωνο: άλλος');
+  assert.deepEqual(ids({client: 'Γιώργος', address: 'οδος δοκιμης 1'}), [], 'ίδια διεύθυνση: ο ίδιος');
+  assert.deepEqual(ids({client: 'Γιώργος', samePhone: true}), [], 'από αίτημα: κρίνει μόνο το τηλέφωνο');
+  assert.deepEqual([ids({client: 'Νίκος'}), ids({client: ''}), ids({client: ' , Χαλάνδρι'})], [[], [], []]);
+  // «Όχι, είναι άλλος»: νέα καρτέλα, και η παλιά δεν αλλάζει.
+  const two = c.commitClient({client: 'Γιώργος', address: 'Οδός Άλλη 2', fresh: true}, 2000);
+  assert.notEqual(two.id, one.id); assert.equal(c.getClient(one.id).address, 'Οδός Δοκιμής 1');
+  assert.deepEqual(ids({client: 'Γιώργος'}).sort(), [one.id, two.id].sort());
+  assert.deepEqual(ids({client: 'Γιώργος', phone: '6900000003'}), [two.id], 'μένει μόνο αυτός που δεν έχει τηλέφωνο');
+});

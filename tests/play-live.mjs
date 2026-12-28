@@ -29,7 +29,7 @@ const MIME = {js: 'text/javascript', mjs: 'text/javascript', html: 'text/html', 
 const NOTED = `self.noted = []; { const s = ServiceWorkerRegistration.prototype.showNotification; ServiceWorkerRegistration.prototype.showNotification = async function(t, o){ await s.call(this, t, o); self.noted.push(o.tag); }; }\n`;
 let noting = false;      // REQUEST_UPDATES_ENABLED: μόνο στο updates. Τα αρχεία του service worker έρχονται από τον server, που δεν ξέρει ποιο κινητό ρωτά.
 /** Αρχείο της εφαρμογής, με την ομάδα και τους διακόπτες του test. */
-let safety = false;      // REQUEST_SAFETY_ENABLED: μόνο στο safe, όσο η 20261228000000_job_safety δεν έχει μπει στο prod
+let safety = true;       // REQUEST_SAFETY_ENABLED: ανοιχτό για την ομάδα από τις 28/12, άρα και σε όλα τα tests. Κλειστό μόνο στην αρχή του safe
 function file(name, photos = true, push = true){
   const f = path.join(out, name.endsWith('/') ? name + 'index.html' : name);
   if(!f.startsWith(out + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return null;
@@ -1350,6 +1350,7 @@ async function safe(w){
   db.reset();
   const C = USERS.client.id, T = USERS.tech.id, O = USERS.other.id, S = '#s-ads', W = '#s-wait', B = '[data-safe]', D = '.play-safe', near = (who, id) => db.call(who, 'job_sync', {}).near.find(r => r.id === id), reply = (who, id, name) => db.call(who, 'job_reply', {p_request: id, p_name: name, p_available: 'Αύριο', p_price: '', p_note: ''});
   const fits = async (p, n) => { const b = await p.locator(D).boundingBox(); assert.ok(b.x >= 0 && b.x + b.width <= p.w, n); for(const x of await p.locator(D + ' :is(button,.safe-row)').all()) assert.ok((await x.boundingBox()).height >= 47.5, await x.innerText()); };
+  safety = false;
   const a = ask('Παγκράτι'), off = await tech('tech', w, 'Τεχνικός Ένα'); await role(off, '#playTech'); await wake(off); await off.click('#adsOpen'); await off.click(`[data-open="${a}"]`); await off.waitForSelector('#pjWhen'); assert.equal(await off.locator(B).count(), 0, 'κουμπί με κλειστό διακόπτη'); await off.context().close();
   safety = true;
   try {
@@ -1370,7 +1371,7 @@ async function safe(w){
     await t.goto(PLAY); await t.waitForSelector('#s-start.on'); await says(t, '#adsOpen', /αποδέχτηκε/); await t.click('#adsOpen'); await t.click(`[data-open="${b}"]`); await t.click(S + ' ' + B); assert.doesNotMatch(await t.innerText(D), /σταματά/); await t.check('[value=fraud]'); await t.check('#safeBlock'); await t.click(D + ' .primary'); await says(t, D, /Το λάβαμε[^]*Δεν θα βλέπετε πια/); await t.goBack(); await t.waitForSelector(D, {state: 'detached'});
     assert.deepEqual([db.reports().at(-1).slice(0, 3), near(T, b).quote.status, near(T, a)], [[T, C, 'fraud'], 'won', undefined]); assert.equal(await t.isVisible(S + '.on'), true);
     for(const p of [t, c]){ assert.deepEqual(p.errors, []); await p.context().close(); }
-  } finally { safety = false; }
+  } finally { safety = true; }
   console.log('safe', w, 'OK');
 }
 

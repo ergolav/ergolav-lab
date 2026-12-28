@@ -108,7 +108,7 @@ test('build: το site στη ρίζα, η εφαρμογή στο app/, τίπ�
   const out = build({out: fs.mkdtempSync(path.join(os.tmpdir(), 'ergolav-pages-')), version: 'abcdef1'});
   try {
     const ls = d => fs.readdirSync(path.join(out, d)).sort();
-    assert.deepEqual(ls('.'), ['.nojekyll', 'CNAME', '_headers', 'app', 'fonts', 'go.js', 'index.html', 'landing.js', 'max',
+    assert.deepEqual(ls('.'), ['.nojekyll', 'CNAME', '_headers', 'app', 'delete-account', 'fonts', 'go.js', 'index.html', 'landing.js', 'max',
       'og-image.png', 'robots.txt', 'sitemap.xml', 'sw.js']);
     assert.deepEqual(ls('app'), [...APP_FILES].sort());
     assert.equal(fs.readFileSync(path.join(out, 'CNAME'), 'utf8').trim(), 'ergolav.app');
@@ -118,9 +118,10 @@ test('build: το site στη ρίζα, η εφαρμογή στο app/, τίπ�
     const sitemap = fs.readFileSync(path.join(out, 'sitemap.xml'), 'utf8');
     assert.match(sitemap, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
     const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
-    assert.deepEqual(urls, ['https://ergolav.app/', 'https://ergolav.app/app/legal/privacy.html', 'https://ergolav.app/app/legal/terms.html']);
+    assert.deepEqual(urls, ['https://ergolav.app/', 'https://ergolav.app/app/legal/privacy.html', 'https://ergolav.app/app/legal/terms.html',
+      'https://ergolav.app/delete-account/']);
     for(const url of urls.slice(1)){
-      const legal = fs.readFileSync(path.join(out, new URL(url).pathname.slice(1)), 'utf8');
+      const legal = fs.readFileSync(path.join(out, new URL(url).pathname.slice(1).replace(/\/$/, '/index.html')), 'utf8');
       assert.doesNotMatch(legal, /<meta name="robots"[^>]*noindex/i);
     }
     const card = fs.readFileSync(path.join(out, 'og-image.png'));
@@ -199,4 +200,24 @@ test('ergolav.app δεκτό από τη delete-account και τον Worker (χ
   for(const o of ['https://evil.ergolav.app', 'http://ergolav.app', 'https://ergolav.app.evil.com']) assert.equal(corsHeaders(o)['Access-Control-Allow-Origin'], undefined, o);
   for(const o of ['https://ergolav.github.io', 'https://aggelosemiris.github.io']) assert.ok(ALLOWED_ORIGINS.includes(o), o);
   assert.match(read('worker/wrangler.toml'), /ALLOWED_ORIGIN = "[^"]*\bhttps:\/\/ergolav\.app(,|")/);
+});
+
+// Google Play → Data safety → «Delete account URL»: ανοίγει χωρίς σύνδεση, λέει το όνομα της εφαρμογής, πώς, τι σβήνεται, τι μένει.
+test('delete-account: τρόπος χωρίς την εφαρμογή, όλα όσα σβήνονται, τι μένει και για πόσο, κανένα script', async () => {
+  const html = read('landing/delete-account/index.html'), text = html.replace(/<style>[^]*?<\/style>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.match(html, /<h1>Διαγραφή λογαριασμού ergolav<\/h1>/);
+  assert.match(html, /script-src 'none'/); assert.doesNotMatch(html, /<script|noindex/i);
+  assert.match(landing, /<a href="delete-account\/">Διαγραφή λογαριασμού<\/a>/);
+  assert.match(text, /Δεν χρειάζεται να έχεις την εφαρμογή/);
+  const mail = html.match(/href="mailto:myergolav@gmail\.com\?subject=([^&"]+)&amp;body=([^"]+)"/);
+  assert.equal(decodeURIComponent(mail[1]), 'Διαγραφή λογαριασμού'); assert.match(decodeURIComponent(mail[2]), /σβηστεί ο λογαριασμός μου στο ergolav/);
+  for(const href of [...html.matchAll(/href="(\.\.\/[^"?]*)/g)].map(m => m[1])) assert.ok(['../', '../app/', '../app/icons/icon-192.png', '../app/legal/privacy.html'].includes(href), href);
+  // Τα κουμπιά της εφαρμογής λέγονται όπως τα γράφει η σελίδα.
+  const app = read('index.html');
+  assert.match(app, /id="acctDelete" type="button">Διαγραφή λογαριασμού</); assert.ok(app.includes('Σβήσε και όλα τα δεδομένα αυτής της συσκευής'));
+  for(const what of ['email', 'κωδικός πρόσβασης', 'στοιχεία της επιχείρησ', 'λογότυπο', 'δικές σου τιμές', 'κανόνες', 'αναλύσεις', 'ρυθμίσεις', 'προσφορές', 'πελατών'])
+    assert.ok(text.match(/Τι σβήνεται(.*?)Τι μένει/)[1].includes(what), what);
+  assert.match(text, /αντίγραφα ασφαλείας[^]*Έως 30 ημέρες/); assert.match(read('docs/backup.md'), /σβήνεται το αργότερο σε 30 ημέρες/);
+  // Αιτήματα πελατών: μόνο για την ομάδα ακόμα. Αν ανοίξουν σε όλους, η σελίδα πρέπει να τα γράφει.
+  if(CONFIG.REQUESTS_ENABLED === true) assert.match(text, /αιτήματα/);
 });

@@ -155,12 +155,13 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
   const micRow = start.querySelector('.mic-wrap');
   more.append($('clientMore'), $('when'));
   type.textContent = '⌨️ Γράψ’ την αντί να μιλήσεις';
-  // Κάτω από το μικρόφωνο: όταν ανοιγοκλείνει, τίποτα από πάνω δεν μετακινείται κάτω από το δάχτυλο.
-  micRow.after(type, note, more);
+  // Ακριβώς κάτω από τον «Πελάτη» (και τις προτάσεις του), ξεχωριστό κουμπί: απόφαση Άγγελου, 28/12.
+  $('clientSug').after(more);
+  micRow.after(type, note);
   const nav = document.createElement('h2');
   nav.className = 'play-h2';
   nav.textContent = 'Η δουλειά μου';
-  more.after(nav, $('startGrid'));
+  note.after(nav, $('startGrid'));
   // Η ανάγνωση φωτογραφίας ζητά προσωπικό κλειδί AI: δεν ταιριάζει σε νέο χρήστη.
   $('photo').parentElement.hidden = true;
   const find = document.createElement('button');

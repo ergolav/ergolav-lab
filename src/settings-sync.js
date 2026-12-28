@@ -64,14 +64,26 @@ export function saveVat(v, now = Date.now()){ if(!isVat(v)) return false; return
 export const deviceOwner = () => get(DEVICE_OWNER);
 /**
  * Ο uid συγχρονίζει σε αυτή τη συσκευή. 'same' | 'claimed' (δεν ανήκαν σε κανέναν· τώρα του uid) |
- * 'reset' (ανήκαν σε άλλον: σβήστηκαν από τη συσκευή, κατεβαίνουν του uid). Η οθόνη ξαναδιαβάζει μετά το 'reset'.
+ * 'reset' (ανήκαν σε άλλον: φεύγουν από τη μέση, κατεβαίνουν του uid). Η οθόνη ξαναδιαβάζει μετά το 'reset'.
+ * Του προηγούμενου μπαίνουν στην άκρη με το δικό του κλειδί (KEPT) και γυρίζουν όταν ξανασυνδεθεί: μπορεί να μην είχαν προλάβει να ανέβουν.
+ * Κανένας άλλος δεν τα διαβάζει, και το σβήσιμο στην αποσύνδεση (src/device-data.js) παίρνει κάθε κλειδί που γράφει τον λογαριασμό.
  */
+export const KEPT = 'ergolav.kept.';
+function putAside(uid){
+  const v = {}; for(const k of ACCOUNT_KEYS){ const x = get(k); if(x !== null) v[k] = x; }
+  if(Object.keys(v).length) set(KEPT + uid, JSON.stringify(v));
+}
+function bringBack(uid){
+  const v = readJson(KEPT + uid); for(const k of ACCOUNT_KEYS) if(typeof v[k] === 'string' && get(k) === null) set(k, v[k]);
+  del(KEPT + uid);
+}
 export function claimDevice(uid){
   if(!uid) return 'none';
   const o = deviceOwner();
   if(o === uid) return 'same';
-  if(o) wipeSettings();
+  if(o){ putAside(o); wipeSettings(); }
   set(DEVICE_OWNER, uid);
+  bringBack(uid);
   return o ? 'reset' : 'claimed';
 }
 

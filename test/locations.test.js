@@ -304,7 +304,7 @@ test('συγχρονισμός: τοποθεσία στον δικό της πί
   assert.ok(dead.deleted_at);
   const sync = read('src/sync.js');
   assert.match(sync, /locationColumn \? ',location_id' : ''/);
-  assert.match(read('src/app.js'), /locationColumn: MAP_ENABLED,/);
+  assert.match(read('src/app.js'), /locationColumn: LOCATIONS_SYNC,/);
 });
 
 test('απόδοση παρόχου: «© OpenStreetMap contributors · Powered by Geoapify» κάτω από κάθε λίστα αποτελεσμάτων', () => {

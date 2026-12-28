@@ -31,6 +31,8 @@ export const ALLAXE_BOT_ENABLED = true;
 // supabase/migrations/20261123000000_quotes.sql (και ενημερωθεί το Απόρρητο: οι προσφορές ανεβαίνουν στον λογαριασμό).
 // 27/11: ξανά false — ο πίνακας quotes δεν υπάρχει ακόμα στο prod (PGRST205). Ανοίγει μόλις τρέξει η migration
 // 20261123000000_quotes.sql με «QUOTES RLS OK» και περάσει η δοκιμή του docs/sync-phone-test.md.
+// 28/12: ανοιχτός για την ομάδα (MAX_FLAGS). Οι migrations 7, 12, 13, 14 και η delete-account είναι στο prod. Για όλους μένει false μέχρι να
+// περάσει η δοκιμή με δύο αληθινά κινητά και να γράφει το Απόρρητο πελάτες, διευθύνσεις και υπογραφές (docs/privacy-sync-draft.md).
 export const QUOTES_SYNC_ENABLED = false;
 
 // Νέες λίστες υλικών ανά ειδικότητα (data/materials/*.txt) στην εβδομαδιαία ενημέρωση τιμών — βλ. docs/PRICE_MONITORING.md.
@@ -78,6 +80,9 @@ export const MARKET_PRICES_ENABLED = false;
 // τον χάρτη (ούτε η βιβλιοθήκη, ούτε στοιχεία χάρτη) και δεν γίνεται καμία αναζήτηση. Ανοιχτό μόνο στο /max/ (MAX_FLAGS).
 // Στοιχεία χάρτη: tiles.openfreemap.org (δωρεάν, χωρίς εγγύηση): ΠΡΙΝ ανοίξει σε όλους, απόφαση για πάροχο (TILES στο src/map-ui.js).
 export const MAP_ENABLED = false;
+// Θέσεις στον χάρτη και σημειώσεις πρόσβασης στον λογαριασμό (πίνακας client_locations). Κλειστό σε όλους, και στην ομάδα: «οι θέσεις μένουν
+// στη συσκευή» (απόφαση Άγγελου). Ανοίγει μόνο με νέα απόφασή του, μαζί με QUOTES_SYNC_ENABLED και MAP_ENABLED.
+export const LOCATIONS_SYNC_ENABLED = false;
 // Υπογραφή πελάτη (src/signature.js): «Υπογραφή πελάτη» στην προσφορά, υπογραφή με το δάχτυλο, ενότητα «Αποδοχή» στο PDF,
 // «άκυρη – η προσφορά άλλαξε» αν αλλάξει μετά. Μόνο Pro/Max: στο demo (DEMO_MODE) δεν φαίνεται. false: τίποτα δεν φαίνεται.
 // Η υπογραφή μένει στη συσκευή· ανεβαίνει στον λογαριασμό ΜΟΝΟ με QUOTES_SYNC_ENABLED ΚΑΙ αφού τρέξει η migration
@@ -96,10 +101,10 @@ export const TEAM_EMAIL_HASHES = [
   '2bc32197f73b21e8fdaee2126d816202c6136a09ed4bf5d7eb9282243ac3a379',
 ];
 // Οι διακόπτες που αλλάζουν ΜΟΝΟ για την ομάδα στο /max/. Νέο feature: κλειστό (false) πιο πάνω, ανοιχτό (true) εδώ.
-// ΠΟΤΕ εδώ διακόπτης που θέλει migration στη Supabase (QUOTES_SYNC_ENABLED, TECH_PRICES_ENABLED) ή άδειες καταστημάτων
+// ΠΟΤΕ εδώ διακόπτης που η migration του δεν έχει ✓ στο prod (docs/migrations.md), π.χ. TECH_PRICES_ENABLED, ή που θέλει άδειες καταστημάτων
 // (PRODUCT_CATALOG_ENABLED): το /max/ μιλά με την ΙΔΙΑ Supabase. Το test/max.test.js το ελέγχει.
-// Καρτέλα πελάτη και υπογραφή (απόφαση Άγγελου, 18/12): χωρίς QUOTES_SYNC_ENABLED μένουν ΜΟΝΟ στη συσκευή, δεν μιλούν με
-// τη Supabase, άρα δεν θέλουν migration. Το MARKET_PRICES_ENABLED ΟΧΙ: θέλει migration (και νομικό έλεγχο).
+// Καρτέλα πελάτη και υπογραφή (απόφαση Άγγελου, 18/12): με το QUOTES_SYNC_ENABLED ανεβαίνουν στον λογαριασμό (από 28/12 για την ομάδα).
+// Το MARKET_PRICES_ENABLED ΟΧΙ: θέλει migration (και νομικό έλεγχο).
 // Χάρτης (απόφαση Άγγελου, 19/12): οι τοποθεσίες μένουν στη συσκευή (χωρίς QUOTES_SYNC_ENABLED)· η αναζήτηση διεύθυνσης
 // θέλει τη migration 20261219000000 και την Edge Function «geocode» — χωρίς αυτές απλώς δεν βρίσκει (ο χάρτης δουλεύει).
 export const ROLES_ENABLED = false;
@@ -127,7 +132,7 @@ export const REQUEST_UPDATES_ENABLED = false;
 // 20261228000000_job_safety: μπήκε στο prod 28/12, γι' αυτό είναι ανοιχτό για την ομάδα στο MAX_FLAGS. Κλειστό: κανένα κουμπί, καμία κλήση.
 // Πρέπει να είναι ανοιχτό πριν ανοίξει το REQUESTS_ENABLED σε όλους (Google Play: αναφορά και αποκλεισμός όπου γράφουν χρήστες).
 export const REQUEST_SAFETY_ENABLED = false;
-export const MAX_FLAGS = {CONTACT_ENABLED: true, WORKBENCH_ENABLED: true, ROLES_ENABLED: true, NETWORK_ENABLED: true, CLUB_ENABLED: true, DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true, REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: true, REQUEST_PUSH_ENABLED: true, REQUEST_UPDATES_ENABLED: true, REQUEST_SAFETY_ENABLED: true};
+export const MAX_FLAGS = {CONTACT_ENABLED: true, WORKBENCH_ENABLED: true, ROLES_ENABLED: true, NETWORK_ENABLED: true, CLUB_ENABLED: true, DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true, REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: true, REQUEST_PUSH_ENABLED: true, REQUEST_UPDATES_ENABLED: true, REQUEST_SAFETY_ENABLED: true, QUOTES_SYNC_ENABLED: true};
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.
 export const SENTRY_DSN = '';

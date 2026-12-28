@@ -49,7 +49,7 @@ node tools/team-hash.mjs
 2. Στο `MAX_FLAGS` του `src/config.js`: `ΝΕΟ_FEATURE: true` → το βλέπει μόνο η ομάδα στο `/max/`.
 3. Έτοιμο: `true` πάνω στο `src/config.js` και βγαίνει από το `MAX_FLAGS` → το βλέπουν όλοι.
 
-**Ποτέ** στο `MAX_FLAGS` διακόπτης που θέλει migration στη Supabase (`QUOTES_SYNC_ENABLED`, `TECH_PRICES_ENABLED`) ή
+**Ποτέ** στο `MAX_FLAGS` διακόπτης που η migration του δεν έχει ✓ στο prod (π.χ. `TECH_PRICES_ENABLED`) ή
 άδειες καταστημάτων (`PRODUCT_CATALOG_ENABLED`). Το `test/max.test.js` το ελέγχει.
 
 ## Αιτήματα ανάμεσα σε συσκευές (`REQUESTS_ENABLED`)

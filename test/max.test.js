@@ -23,7 +23,7 @@ test('repo: INTERNAL_BUILD false, TEAM_EMAIL_HASHES μόνο αποτυπώμα�
 });
 
 test('MAX_FLAGS: μόνο υπαρκτοί διακόπτες, ποτέ όσοι θέλουν Supabase ή άδειες', () => {
-  for(const name of ['QUOTES_SYNC_ENABLED', 'TECH_PRICES_ENABLED', 'PRODUCT_CATALOG_ENABLED', 'AUTH_ENABLED', 'SUPABASE_URL',
+  for(const name of ['LOCATIONS_SYNC_ENABLED', 'TECH_PRICES_ENABLED', 'PRODUCT_CATALOG_ENABLED', 'AUTH_ENABLED', 'SUPABASE_URL',
     'SUPABASE_ANON_KEY', 'INTERNAL_BUILD', 'TEAM_EMAIL_HASHES', 'MARKET_PRICES_ENABLED']) assert.ok(!(name in CONFIG.MAX_FLAGS), name);
   for(const name of Object.keys(CONFIG.MAX_FLAGS)) assert.ok(name in CONFIG, name);
   // Αιτήματα ανάμεσα σε συσκευές: ανοιχτά για την ομάδα ΜΟΝΟ αφού η migration τους έχει ✓ και στο prod (docs/migrations.md).
@@ -33,8 +33,11 @@ test('MAX_FLAGS: μόνο υπαρκτοί διακόπτες, ποτέ όσοι
   // Χωρίς την 20 η συσκευή δεν γράφεται πουθενά (job_note_on), άρα θα έκλειναν και οι ειδοποιήσεις που ήδη δουλεύουν.
   if(CONFIG.MAX_FLAGS.REQUEST_UPDATES_ENABLED) assert.match(read('docs/migrations.md'), /^\| \d+ \| `20261226000000_job_notes` \|.*\| ✓ \| ✓ \|/m);
   assert.deepEqual([CONFIG.REQUESTS_ENABLED, CONFIG.REQUEST_PHOTOS_ENABLED, CONFIG.REQUEST_PUSH_ENABLED, CONFIG.REQUEST_UPDATES_ENABLED], [false, false, false, false], 'όχι ακόμα σε όλους');
-  // Καρτέλα πελάτη/υπογραφή στο /max/ ΜΟΝΟ όσο ο συγχρονισμός είναι κλειστός (αλλιώς θα ζητούσαν στήλες/πίνακες στη βάση).
-  if(CONFIG.MAX_FLAGS.CLIENTS_ENABLED || CONFIG.MAX_FLAGS.SIGNATURE_ENABLED || CONFIG.MAX_FLAGS.MAP_ENABLED) assert.equal(CONFIG.QUOTES_SYNC_ENABLED, false);
+  // Συγχρονισμός: για την ομάδα ΜΟΝΟ αφού κάθε πίνακας και στήλη που ζητά έχει ✓ στο prod. Σε όλους, όχι ακόμα.
+  assert.equal(CONFIG.QUOTES_SYNC_ENABLED, false, 'όχι ακόμα σε όλους');
+  assert.equal(CONFIG.LOCATIONS_SYNC_ENABLED, false, 'οι θέσεις μένουν στη συσκευή');
+  if(CONFIG.MAX_FLAGS.QUOTES_SYNC_ENABLED) for(const m of ['20261123000000_quotes', '20261203000000_user_settings', '20261218000000_clients', '20261218000001_quote_signatures'])
+    assert.match(read('docs/migrations.md'), new RegExp(`^\\| \\d+ \\| \`${m}\` \\|.*\\| ✓ \\| ✓ \\|`, 'm'), m);
   // Ο χάρτης θέλει την καρτέλα πελάτη (οι τοποθεσίες ανήκουν σε πελάτη).
   if(CONFIG.MAX_FLAGS.MAP_ENABLED) assert.equal(CONFIG.MAX_FLAGS.CLIENTS_ENABLED, true);
 });

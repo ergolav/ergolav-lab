@@ -25,7 +25,8 @@ try {
     p.on('pageerror', e => errors.push(e.message));
     await p.route('**/*', route => {
       const url = new URL(route.request().url());
-      if(url.origin !== 'http://localhost:8710') return route.abort();
+      // Εξωτερικά: 503 αντί για κομμένη σύνδεση, αλλιώς ο συγχρονισμός λέει στην εφαρμογή ότι δεν υπάρχει σήμα, και κλείνει η φωνή.
+      if(url.origin !== 'http://localhost:8710') return route.fulfill({status:503,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},contentType:'application/json',body:'{}'});
       const f = path.join(out,url.pathname.endsWith('/') ? url.pathname+'index.html' : url.pathname);
       if(!f.startsWith(out+path.sep) || !fs.existsSync(f)) return route.abort();
       if(f.endsWith('config.js')) return route.fulfill({contentType:'text/javascript',

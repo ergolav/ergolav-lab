@@ -67,7 +67,8 @@ async function open(query, {seeds = seed(), width = 390, height = 800, colorSche
     const f = path.join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname);
     if(!f.startsWith(out + path.sep) || !fs.existsSync(f)) return route.fulfill({status: 404, body: ''});
     if(hold && f.endsWith('maplibre-gl-csp.js')) await new Promise(ok => setTimeout(ok, hold));
-    if(f.endsWith('config.js')) return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', `TEAM_EMAIL_HASHES = ['${hash}',`).replace('REQUESTS_ENABLED: true', 'REQUESTS_ENABLED: false')});
+    if(f.endsWith('config.js')) return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', `TEAM_EMAIL_HASHES = ['${hash}',`).replace('REQUESTS_ENABLED: true', 'REQUESTS_ENABLED: false')
+      .replace(', QUOTES_SYNC_ENABLED: true', '')});      // χωρίς συγχρονισμό, όπως το /app/: η αποσύνδεση του leave. Με συγχρονισμό: tests/play-sync.mjs
     return route.fulfill({contentType: TYPES[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(f)});
   });
   if(noGl) await p.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function(k, ...a){ return /webgl/.test(k) ? null : g.call(this, k, ...a); }; });

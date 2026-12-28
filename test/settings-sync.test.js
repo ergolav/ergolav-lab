@@ -326,3 +326,11 @@ test('monitoring: αποτυχία με σύνδεση → onError (για το 
   await S.createSettingsSync({getDb: async () => db(srv, A), onError: e => errs.push(e)}).run();
   assert.equal(errs.length, 1);
 });
+
+test('κοινή συσκευή: όσα του Α δεν πρόλαβαν να ανέβουν μπαίνουν στην άκρη, ο Β δεν τα παίρνει, και γυρίζουν στον Α', async () => {
+  use(phone); prices.remember('lekani|K1', 12000, T0); prof.saveProfile({name: 'Επιχείρηση Α', trade: '', phone: ''}); S.claimDevice(A); prices.remember('niptiras|K2', 7700, T0 + 5);      // χωρίς σήμα: δεν ανέβηκε τίποτα
+  assert.equal(S.claimDevice(B), 'reset'); assert.equal(prof.loadProfile(), null); assert.deepEqual(prices.history('niptiras|K2'), []); prices.remember('vrisi|K3', 900, T0 + 9);
+  await S.syncSettings(db(srv, B)); assert.deepEqual(srv.mine(B).map(r => r.key), ['price:vrisi|K3'], 'μόνο του Β');
+  assert.equal(S.claimDevice(A), 'reset'); assert.equal(prof.loadProfile().name, 'Επιχείρηση Α'); assert.equal(prices.history('niptiras|K2')[0].c, 7700); assert.deepEqual(prices.history('vrisi|K3'), [], 'ούτε ο Α του Β');
+  await S.syncSettings(db(srv, A)); assert.deepEqual(srv.mine(A).map(r => r.key).sort(), ['price:lekani|K1', 'price:niptiras|K2']); assert.equal(localStorage.getItem(S.KEPT + A), null);
+});

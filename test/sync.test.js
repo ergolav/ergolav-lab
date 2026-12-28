@@ -236,3 +236,14 @@ test('αλλαγή ή σβήσιμο στο ΙΔΙΟ χιλιοστό με τη�
   h.saveQuote({...quote(8)}, 9000); h.updateQuote(h.getQuote(8).id, {status: 'lost'}, 8000);
   assert.equal(h.getQuote(8).updated, 8000, 'παλιότερος χρόνος (π.χ. από άλλη συσκευή) μένει ως έχει');
 });
+
+test('μία προσφορά που η βάση δεν δέχεται (πάνω από 60 KB) δεν κρατά πίσω τις άλλες, και μένει να περιμένει', async () => {
+  env({[h.STORE]: JSON.stringify([quote(1), quote(2, {client: 'Τεράστια'}), quote(3)])}); h.ensureIds();
+  const srv = server(), real = srv.client(A), big = list => list.some(r => r.data?.client === 'Τεράστια');
+  const client = {from: t => { const q = real.from(t); return {...q, upsert: async (list, o) => big(list) ? {error: {code: '23514', message: 'quotes_data_shape'}} : q.upsert(list, o)}; }};
+  await assert.rejects(s.syncQuotes({client, userId: A}), e => e.code === '23514', 'το μαθαίνει το monitoring');
+  assert.deepEqual([...srv.rows.values()].map(r => r.data.client).sort(), ['Πελάτης 1', 'Πελάτης 3']); assert.equal(s.pendingCount(A), 1);
+  await s.syncQuotes({client: real, userId: A}); assert.equal(srv.rows.size, 3); assert.equal(s.pendingCount(A), 0);
+  // Σφάλμα δικτύου: καμία δοκιμή μία μία.
+  const calls = srv.calls; srv.down = true; env({[h.STORE]: JSON.stringify([quote(7), quote(8)])}); h.ensureIds(); await assert.rejects(s.syncQuotes({client: real, userId: A})); assert.ok(srv.calls - calls <= 2);
+});

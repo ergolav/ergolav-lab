@@ -83,7 +83,7 @@ export async function syncQuotes({client, userId}, {signatureColumns = false, cl
     const rows = Array.isArray(data) ? data : [];
     const remote = rows.map(r => ({id: r?.id, updated: Date.parse(r?.updated_at),
       data: r?.data && typeof r.data === 'object' && (clientColumn || signatureColumns || locationColumn)
-        ? {...r.data, ...(clientColumn && {client_id: r.client_id ?? undefined}), ...(locationColumn && {location_id: r.location_id ?? undefined}),
+        ? {...r.data, ...(clientColumn && {client_id: r.client_id ?? undefined}), ...(locationColumn && {location_id: r.location_id ?? r.data.location_id}),
           ...(signatureColumns && {signature: sigOf(r)})} : r?.data,
       deleted: r?.deleted_at ? Date.parse(r.deleted_at) || 1 : null}));
     const r = applyRemote(remote);
@@ -114,10 +114,17 @@ export async function syncQuotes({client, userId}, {signatureColumns = false, cl
     ...deleted.map(d => ({id: d.id, user_id: userId, data: null, updated_at: iso(d.at), deleted_at: iso(d.at),
       ...(clientColumn && {client_id: null}), ...(locationColumn && {location_id: null}), ...(signatureColumns && sigRow(null)), _at: d.at, _del: true})),
   ];
+  let refused = null;
   for(let i = 0; i < rows.length; i += CHUNK){
-    const part = rows.slice(i, i + CHUNK);
-    const {error} = await client.from('quotes').upsert(part.map(({_at, _del, ...r}) => r), {onConflict: 'id'});
-    if(error) throw error;
+    let part = rows.slice(i, i + CHUNK);
+    const send = list => client.from('quotes').upsert(list.map(({_at, _del, ...r}) => r), {onConflict: 'id'}), {error} = await send(part);
+    // Μία προσφορά που δεν δέχεται η βάση (π.χ. πάνω από 60 KB) δεν κρατά πίσω τις άλλες: μία μία, και μένει να περιμένει μόνο αυτή.
+    if(error){
+      if(part.length === 1 || !/^2[23]/.test(String(error.code || ''))) throw error;
+      const good = [];
+      for(const r of part){ const {error: e} = await send([r]); if(!e) good.push(r); else if(/^2[23]/.test(String(e.code || ''))) refused = e; else throw e; }
+      part = good;
+    }
     const s = userState(userId);
     for(const r of part) s.pushed[r.id] = Math.max(s.pushed[r.id] || 0, r._at);
     saveUserState(userId, s);
@@ -130,6 +137,7 @@ export async function syncQuotes({client, userId}, {signatureColumns = false, cl
   // Σβησμένες που δεν ανήκουν σε κανέναν (δεν ανέβηκαν ποτέ από αυτή τη συσκευή): τίποτα να πει στον server.
   const o = owners(), orphans = listDeleted().filter(d => !o[d.id]);
   if(orphans.length) clearDeleted(orphans);
+  if(refused) throw refused;      // το μαθαίνει το monitoring, και η ένδειξη μένει «θα συγχρονιστεί»
   return out;
 }
 

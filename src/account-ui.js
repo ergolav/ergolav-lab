@@ -41,6 +41,7 @@ export const NOTICES = {
   deleted: 'Ο λογαριασμός διαγράφηκε και τα δεδομένα αυτής της συσκευής σβήστηκαν.',
   gone: 'Ο λογαριασμός διαγράφηκε. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
   maybe: MSG.delMaybe,
+  erasedSynced: 'Αποσυνδέθηκες. Τα δεδομένα του λογαριασμού σβήστηκαν από αυτή τη συσκευή· είναι στον λογαριασμό σου.',
   erased: 'Αποσυνδέθηκες. Τα δεδομένα σου σβήστηκαν από αυτή τη συσκευή.',
   erasedShared: 'Αποσυνδέθηκες. Τα δεδομένα σου σβήστηκαν από αυτή τη συσκευή. Έμειναν όσα είναι κοινά με τον άλλον λογαριασμό εδώ: τιμές, υλικά, ρυθμίσεις, παλιά λογότυπα και στοιχεία επιχείρησης.',
   eraseFailed: 'Αποσυνδέθηκες, αλλά κάποια δεδομένα δεν σβήστηκαν από αυτή τη συσκευή. Για να φύγουν όλα, σβήσε τα δεδομένα του ergolav από τις ρυθμίσεις του browser.',
@@ -536,9 +537,8 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     done();
     if(other){ keepNotice('other'); return signedOut(NOTICES.other); }
     if(wipe && !quotes){ const shared = local.shared(uid), ok = local.erase(uid); keepNotice(!ok ? 'eraseFailed' : shared ? 'erasedShared' : 'erased'); return reload(); }      // από την αρχή: τίποτα δικό του δεν μένει ούτε στη μνήμη
-    if(wipe) quotes?.wipe(uid);
-    signedOut(wipe ? 'Αποσυνδέθηκες. Τα δεδομένα του λογαριασμού σβήστηκαν από αυτή τη συσκευή· είναι στον λογαριασμό σου.'
-      : 'Αποσυνδέθηκες. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
+    if(wipe){ keepNotice(quotes.wipe(uid) ? 'erasedSynced' : 'eraseFailed'); return reload(); }      // όπως πιο πάνω: τίποτα δικό του δεν μένει ούτε στη μνήμη της σελίδας
+    signedOut('Αποσυνδέθηκες. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
   }
   $('acctSignOut').onclick = async () => {
     if(pending) return;
@@ -546,6 +546,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     // Συγχρονισμός κλειστός: προσφορές και πελάτες υπάρχουν μόνο εδώ. Μένουν, εκτός αν το τσεκάρει ο ίδιος.
     const me = account.user()?.id ?? null, mine = quotes ? '' : local?.data(me);
     if(!quotes && !mine) return signOutHere();
+    if(quotes && local && !local.data(me) && !quotes.pending()) return signOutHere();      // πελάτης που μόνο ψάχνει τεχνικό: τίποτα να ρωτήσουμε
     if(!quotes){
       $('acctOutNote').textContent = `Σε αυτή τη συσκευή έχεις: ${mine}. Υπάρχουν μόνο εδώ, όχι στον λογαριασμό σου. Θα τα ξαναβρείς όταν συνδεθείς πάλι από εδώ.`;
       $('acctOutWipeText').textContent = `Σβήσε τα τώρα από τη συσκευή, μαζί με ${local.shared(me) ? 'τα στοιχεία μου. Μένουν οι τιμές, τα υλικά και οι ρυθμίσεις, γιατί εδώ δουλεύει και άλλος λογαριασμός' : 'τις τιμές και τα στοιχεία μου'}. Δεν γυρίζουν πίσω.`;
@@ -555,10 +556,10 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     }
     flushed = false;
     if(online()){ const done = working($('acctSignOut'), 'Συγχρονισμός…'); try { flushed = (await quotes.flush()) === true; } catch {} done(); }
-    const left = quotes.pending(), safe = flushed && !left, here = safe && !!quotes.localOnly?.();      // here: τα έξοδα δεν ανεβαίνουν στον λογαριασμό
+    const left = quotes.pending(), safe = flushed && !left, here = safe && (quotes.localOnly?.() || '');      // here: όσα δεν ανεβαίνουν στον λογαριασμό
     $('acctOutNote').textContent = left
       ? `${left === 1 ? '1 αλλαγή δεν έχει' : `${left} αλλαγές δεν έχουν`} ανέβει ακόμα στον λογαριασμό. Μένουν σε αυτή τη συσκευή και ανεβαίνουν όταν ξανασυνδεθείς με σήμα.`
-      : here ? 'Τα δεδομένα σου είναι και στον λογαριασμό, εκτός από τα έξοδα που έγραψες στα Κέρδη. Αυτά υπάρχουν μόνο εδώ, και αν σβήσεις τη συσκευή χάνονται.'
+      : here ? `Τα δεδομένα σου είναι και στον λογαριασμό, εκτός από: ${here}. Αυτά υπάρχουν μόνο εδώ, και αν σβήσεις τη συσκευή χάνονται.`
       : safe ? 'Όλα τα δεδομένα σου είναι και στον λογαριασμό.'
       : 'Δεν μπόρεσα να ελέγξω ότι όλα είναι στον λογαριασμό (χωρίς σήμα). Τα δεδομένα μένουν σε αυτή τη συσκευή.';
     $('acctOutWipe').checked = safe && !here;

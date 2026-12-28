@@ -1419,7 +1419,7 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
       <div class="notice" id="acctError" role="alert" hidden></div>
       <div class="field"><span class="flabel">Συνδεδεμένος ως</span><b class="acct-email" id="acctEmail"></b>
         <small class="hint" id="acctVia"></small></div>
-      <p class="privacy">Οι προσφορές, το ημερολόγιο και οι τιμές μένουν σε αυτή τη συσκευή και δεν σβήνονται με την αποσύνδεση, εκτός αν το ζητήσεις.</p>
+      <p class="privacy" id="acctWhere">Οι προσφορές, το ημερολόγιο και οι τιμές μένουν σε αυτή τη συσκευή και δεν σβήνονται με την αποσύνδεση, εκτός αν το ζητήσεις.</p>
       <!-- Τιμές από τεχνικούς (TECH_PRICES_ENABLED): συγκατάθεση, περιφέρεια, ανάκληση. Λογική: src/app.js + src/tech-prices.js -->
       <div class="card acct-box" id="techBox" hidden>
         <b id="techTitle"></b>
@@ -1480,7 +1480,7 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
       <!-- Τι γίνεται με τα δεδομένα της συσκευής, με συγχρονισμό (QUOTES_SYNC_ENABLED) ή χωρίς (src/device-data.js). Λογική: src/account-ui.js -->
       <div class="card acct-box" id="acctOutBox" hidden>
         <p id="acctOutNote" role="status"></p>
-        <label class="acct-wipe" id="acctOutWipeRow"><input type="checkbox" id="acctOutWipe"> <span id="acctOutWipeText">Σβήσε από αυτή τη συσκευή τα δεδομένα του λογαριασμού: προσφορές, στοιχεία επιχείρησης, λογότυπο, τιμές, κανόνες, αναλύσεις, ρυθμίσεις (μένουν στον λογαριασμό σου)</span></label>
+        <label class="acct-wipe" id="acctOutWipeRow"><input type="checkbox" id="acctOutWipe"> <span id="acctOutWipeText">Σβήσε από αυτή τη συσκευή τα δεδομένα του λογαριασμού: προσφορές, πελάτες, στοιχεία επιχείρησης, λογότυπο, τιμές, κανόνες, αναλύσεις, ρυθμίσεις (μένουν στον λογαριασμό σου)</span></label>
         <button class="primary" id="acctOutYes" type="button">Αποσύνδεση</button>
         <button class="ghost wide" id="acctOutNo" type="button">Άκυρο</button>
       </div>

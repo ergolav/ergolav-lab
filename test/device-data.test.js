@@ -56,3 +56,14 @@ test('κοινή συσκευή: το λογότυπό του φεύγει κα�
   ready(); assert.equal(eraseLocal(A), true); const b = localStorage.getItem('ergolav.profile.backup.2'); assert.ok(b.includes('bbbbbbbb') && !b.includes('aaaaaaaa')); assert.equal(localStorage.getItem('ergolav.apiKey'), null);
   const set = Mem.prototype.setItem; for(const bad of ['ergolav.logos', 'ergolav.profile.backup.2']){ ready(); Mem.prototype.setItem = function(k, v){ if(k === bad) throw new Error('quota'); set.call(this, k, v); }; try { assert.equal(eraseLocal(A), false, bad); } finally { Mem.prototype.setItem = set; } }
 });
+
+test('με συγχρονισμό: λέει τι ΔΕΝ ανεβαίνει στον λογαριασμό, και μόνο του ίδιου', async () => {
+  const { deviceOnly } = await import('../src/device-data.js'); globalThis.localStorage = new Mem();
+  assert.equal(deviceOnly(A), ''); assert.equal(deviceOnly(null), '');
+  localStorage.setItem('ergolav.expenses', JSON.stringify({[A]: [{id: 1, sum: 500, month: '2026-12'}], [B]: []})); localStorage.setItem('ergolav.stamp', JSON.stringify({[A]: 'x'})); localStorage.setItem('ergolav.work.' + A, '{}');
+  assert.equal(deviceOnly(A), 'τα έξοδα, η σφραγίδα, η προσφορά που έχεις στη μέση'); assert.equal(deviceOnly(B), '');
+  // Θέσεις: μόνο ό,τι δεν ξαναβγαίνει από την καρτέλα του πελάτη.
+  const loc = x => { localStorage.setItem('ergolav.locations', JSON.stringify([{id: id('d', 1), uid: B, client_id: id('c', 1), address_text: 'Οδός Δοκιμής 5', ...x}])); return deviceOnly(B); };
+  localStorage.setItem('ergolav.clients', JSON.stringify([{id: id('c', 1), uid: B, name: 'Δοκιμή', address: 'Οδός Δοκιμής 5'}]));
+  assert.equal(loc({}), ''); assert.equal(loc({lat: 37.9, lng: 23.7}), 'οι θέσεις στον χάρτη'); assert.equal(loc({access_notes: 'δοκιμή'}), 'οι θέσεις στον χάρτη'); assert.equal(loc({address_text: 'Άλλη 7'}), 'οι θέσεις στον χάρτη'); assert.equal(loc({uid: A}), '');
+});

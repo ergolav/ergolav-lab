@@ -41,7 +41,7 @@ import { dayPlan } from './day-map.js';
 import { setViewer as setExpenseViewer, listExpenses, wipeExpenses } from './expenses.js';
 import { localData, eraseLocal, sharedWith } from './device-data.js';
 import { getWorkArea, reference, setCity, setShop, setViewer as setAreaViewer, wipeWorkArea } from './work-area.js';
-import { findCities, cityById } from './cities.js';
+import { findCities, exactCity, cityById, CITIES } from './cities.js';
 import { mountMapSection } from './map-section.js';
 import { messageFor, CREDIT_HTML } from './geocode.js';
 import { syncClients, pendingCount as clientsPending, forgetClientSync } from './clients-sync.js';
@@ -287,7 +287,8 @@ if(SIGNATURE_ENABLED){
 $('pfName').addEventListener('input', () => { if(!pfLogo) syncLogoPreview(); });
 $('pfSave').onclick = () => {
   // Πόλη (MAP_ENABLED): υποχρεωτική, πριν αποθηκευτεί οτιδήποτε.
-  if(MAP_ENABLED && !pfCity){ $('pfError').hidden = false; $('pfError').textContent = 'Διάλεξε την πόλη όπου δουλεύεις.'; $('pfCity').focus(); return; }
+  if(MAP_ENABLED && !pfCity) pfCity = exactCity($('pfCity').value)?.id ?? null;
+  if(MAP_ENABLED && !pfCity){ $('pfError').hidden = false; $('pfError').textContent = $('pfCity').value.trim() ? 'Πάτα την πόλη σου στη λίστα, ή την πιο κοντινή.' : 'Γράψε την πόλη όπου δουλεύεις.'; $('pfCity').focus(); return; }
   const r = saveProfile({name: $('pfName').value, trade: $('pfTrade').value, phone: $('pfPhone').value, logo: pfLogo});
   if(r.error){
     $('pfError').hidden = false; $('pfError').textContent = r.error;
@@ -1408,11 +1409,17 @@ if(MAP_ENABLED){
 }
 var mapSection;      // ΧΩΡΙΣ αρχική τιμή: το ορίζει το if(MAP_ENABLED) πιο πάνω (ένα «= null» εδώ θα το μηδένιζε)
 
+// Προτάσεις πόλης. Δεν βρέθηκε: το λέει και δίνει όλες, ώστε να διαλέξει την πιο κοντινή. Ποτέ άδεια λίστα.
+function cityList(q){
+  const found = findCities(q), none = !found.length;
+  return (none ? '<p class="hint">Δεν τη βρήκα. Διάλεξε την πιο κοντινή σου πόλη.</p>' : '') + (none ? [...CITIES].sort((a, b) => a.name.localeCompare(b.name, 'el')) : found)
+    .map(c => `<button type="button" class="sug" data-city="${esc(c.id)}">${esc(c.via ? `${c.via}, ${c.name}` : c.name)}</button>`).join('');
+}
 // «Σε ποια πόλη δουλεύεις;» — μία φορά στο άνοιγμα του Χάρτη (χωρίς πόλη), ή από το «Αλλαγή πόλης».
 function askCity(onDone){
   const box = $('cityAsk');
   const list = () => {
-    $('caList').innerHTML = findCities($('caInput').value).map(c => `<button type="button" class="sug" data-city="${esc(c.id)}">${esc(c.name)}</button>`).join('');
+    $('caList').innerHTML = cityList($('caInput').value);
   };
   box.hidden = false; $('caInput').value = ''; list();
   $('caInput').oninput = list;
@@ -1446,9 +1453,8 @@ if(MAP_ENABLED){
     syncBaseHint();
   }});
   const citySug = () => {
-    const list = findCities($('pfCity').value);
-    $('pfCitySug').hidden = !list.length;
-    $('pfCitySug').innerHTML = list.map(c => `<button type="button" class="sug" data-city="${esc(c.id)}">${esc(c.name)}</button>`).join('');
+    $('pfCitySug').hidden = false;
+    $('pfCitySug').innerHTML = cityList($('pfCity').value);
   };
   $('pfCity').addEventListener('input', () => { pfCity = null; citySug(); });
   $('pfCity').addEventListener('focus', citySug);

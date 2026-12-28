@@ -21,7 +21,7 @@ export function mountSafety(live){
     box.setAttribute('aria-labelledby', 'safeTitle');
     box.innerHTML = `<form novalidate><h2 id="safeTitle" tabindex="-1">${reply ? 'Τι πρόβλημα έχει αυτός ο τεχνικός;' : 'Τι πρόβλημα έχει αυτό το αίτημα;'}</h2>${name ? `<p>${esc(name)}</p>` : ''}
       <div role="radiogroup" aria-labelledby="safeTitle">${REASONS.map(([k, t]) => `<label class="safe-row"><input type="radio" name="safeWhy" value="${k}"><span>${t}</span></label>`).join('')}</div>
-      <div class="field"><label for="safeNote">Θες να πεις κάτι; <small>(προαιρετικό)</small></label><textarea id="safeNote" rows="2" maxlength="300"></textarea></div>
+      <div class="field"><label for="safeNote">Θες να πεις κάτι; (προαιρετικό)</label><textarea id="safeNote" rows="2" maxlength="300"></textarea></div>
       <label class="safe-row"><input type="checkbox" id="safeBlock"><span><b>Αποκλεισμός</b><small>Δεν θα βλέπετε πια ο ένας τα αιτήματα του άλλου.${busy !== undefined ? ` Η δουλειά σας σταματά${reply ? ' και το αίτημα ξανανοίγει για άλλους τεχνικούς' : ''}.` : ''}</small></span></label>
       <p role="alert"></p><button class="primary">Στείλε την αναφορά</button><button type="button" class="ghost wide" data-close>Άκυρο</button>
       <small>Δεν στέλνουμε ειδοποίηση στον άλλον.</small></form>`;

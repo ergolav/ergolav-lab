@@ -7,7 +7,8 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const BASE = process.env.APP_URL || 'http://127.0.0.1:8087/';
 const ATTACKS = ['<img src=x onerror=alert(1)>', '"><svg onload=alert(1)>', "' onmouseover='alert(1)"];
 const CONFIG = fs.readFileSync(new URL('../../src/config.js', import.meta.url), 'utf8')
-  .replace('export const AUTH_ENABLED = true;', 'export const AUTH_ENABLED = false;');
+  .replace('export const AUTH_ENABLED = true;', 'export const AUTH_ENABLED = false;')
+  .replace('export const DEMO_MODE = true;', 'export const DEMO_MODE = false;');      // ημερολόγιο και στατιστικά: κρυμμένα στο demo
 const results = [];
 const ok = (name, cond, detail = '') => { results.push({name, pass: !!cond}); console.log(`${cond ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`); };
 

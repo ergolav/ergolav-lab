@@ -92,11 +92,12 @@ try {
     assert.equal(await p.locator('#s-account details button:text-is("Διαγραφή μετρήσεων")').count(), 1);
     await p.locator('#roleChange').scrollIntoViewIfNeeded();
     await step('home-more');
-    // Άνοιγμα και κλείσιμο των στοιχείων πελάτη: το μικρόφωνο δεν μετακινείται και δεν ξεκινά.
+    // «Τηλέφωνο, διεύθυνση και μέρα»: ανάμεσα στον πελάτη και το μικρόφωνο. Δεν μετακινείται κάτω από το δάχτυλο, και το μικρόφωνο δεν ξεκινά.
     await p.evaluate(() => scrollTo(0, 0));
-    const micAt = () => p.evaluate(() => document.querySelector('#mic').getBoundingClientRect().top + scrollY);
-    const top = await micAt();
-    for(let i = 0; i < 4; i++){ await p.click('#playClient summary'); assert.equal(await micAt(), top); }
+    const at = q => p.evaluate(q => document.querySelector(q).getBoundingClientRect().top + scrollY, q), more = await at('#playClient'), mic = await at('#mic');
+    assert.ok(await at('#client') < more && more < mic, 'σειρά: πελάτης, στοιχεία, μικρόφωνο'); assert.ok((await p.locator('#playClient').boundingBox()).y >= await p.evaluate(() => { const r = document.querySelector('#client').closest('.field').getBoundingClientRect(); return r.bottom + 6; }), 'κολλημένα');
+    for(let i = 0; i < 4; i++){ await p.click('#playClient summary'); assert.equal(await at('#playClient'), more); if(!i) await step('home-client'); }
+    assert.equal(await at('#mic'), mic);
     assert.equal(await p.locator('#s-start.on').count(), 1);
     const before = await p.evaluate(() => JSON.stringify(localStorage));
     await p.click('#roleChange');

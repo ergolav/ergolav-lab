@@ -31,14 +31,36 @@ export const chromium = {...pw.chromium, launch: async (...a) => {
 export default {...pw, chromium};
 `);
 const root = atApp ? build({out: path.join(tmp, 'site')}) : path.resolve(here, '../..');
-const server = createService({root, authOff: true, stateFile: null});
-await new Promise((ok, fail) => server.listen(8087, '127.0.0.1', ok).on('error', fail));
+// Η δημόσια εφαρμογή είναι demo (DEMO_MODE): χωρίς «Πότε πας;», ιστορικό, ημερολόγιο και στατιστικά. Οι οθόνες όμως υπάρχουν, και τις έχει το
+// /max/. Αυτά τα tests τρέχουν σε προσωρινό αντίγραφο με DEMO_MODE = false. Το src/config.js του repo δεν αλλάζει ΠΟΤΕ από εδώ.
+const FULL = new Set(['allaxe-bot', 'allaxe-library', 'allaxe-pick', 'analysis', 'calendar', 'history', 'installation', 'logo-photos', 'parse-fixes', 'product-catalog-flag', 'service', 'statistics', 'sync', 'xss'].map(n => n + '.e2e.mjs'));
+let fullRoot = '';
+function full(){
+  if(fullRoot) return fullRoot;
+  fullRoot = path.join(tmp, 'full');
+  fs.cpSync(root, fullRoot, {recursive: true, filter: f => !['.git', 'node_modules'].includes(path.basename(f))});
+  const cfg = path.join(fullRoot, atApp ? 'app' : '', 'src/config.js'), was = fs.readFileSync(cfg, 'utf8'), now = was.replace('export const DEMO_MODE = true;', 'export const DEMO_MODE = false;');
+  if(now === was) throw new Error('src/config.js: δεν βρέθηκε το DEMO_MODE = true');
+  fs.writeFileSync(cfg, now);
+  return fullRoot;
+}
+let server = null, serving = '';
+/** Μία θύρα, ένας φάκελος τη φορά. */
+async function serve(dir){
+  if(serving === dir) return;
+  await stop();
+  server = createService({root: dir, authOff: true, stateFile: null}); serving = dir;
+  await new Promise((ok, fail) => server.listen(8087, '127.0.0.1', ok).on('error', fail));
+}
+const stop = () => new Promise(ok => { if(!server) return ok(); server.close(() => ok()); server.closeAllConnections?.(); server = null; serving = ''; });
 const BASE = 'http://127.0.0.1:8087/' + (atApp ? 'app/' : '');
 const files = fs.readdirSync(here).filter(f => f.endsWith('.e2e.mjs') && f !== 'demo-launch.e2e.mjs')
   .filter(f => !only.length || only.some(o => f.includes(o))).sort();
 const summary = [];
 for(const f of files){
-  let file = path.join(here, f);
+  await serve(FULL.has(f) ? full() : root);
+  // Μέσα από το αντίγραφο: όσα σηκώνουν δικό τους server ή διαβάζουν το src/config.js παίρνουν κι εκείνα το πλήρες.
+  let file = path.join(FULL.has(f) && !atApp ? path.join(full(), 'tests/browser') : here, f);
   if(atApp){
     file = path.join(here, `.at-app-${f}`);
     fs.writeFileSync(file, fs.readFileSync(path.join(here, f), 'utf8').replaceAll("'http://127.0.0.1:8087/'", JSON.stringify(BASE)));
@@ -54,9 +76,9 @@ for(const f of files){
   if(atApp) fs.rmSync(file, {force: true});
   const out = (r.stdout || '') + (r.stderr || ''), line = out.match(/(\d+)\/(\d+) passed[^\n]*/g)?.pop() || '';
   summary.push({f, code: r.status, line});
-  console.log(`${r.status === 0 ? '✓' : '✗'} ${f} ${line || out.trim().split('\n').slice(-3).join(' | ')}`);
+  console.log(`${r.status === 0 ? '✓' : '✗'} ${f} ${line || (r.status ? out.trim().split('\n').filter(l => /Error|Timeout|waiting for|e2e\.mjs:\d/.test(l)).slice(0, 4).join(' | ') : '') || out.trim().split('\n').slice(-3).join(' | ')}`);
 }
-server.close();
+await stop();
 fs.rmSync(tmp, {recursive: true, force: true});
 const bad = summary.filter(s => s.code !== 0);
 console.log(`\n${atApp ? '/app/' : 'ρίζα'}: ${summary.length - bad.length}/${summary.length} αρχεία πέρασαν${bad.length ? ' — απέτυχαν: ' + bad.map(s => s.f).join(', ') : ''}`);

@@ -39,6 +39,7 @@ import { getStamp, setStamp, setViewer as setStampViewer, wipeStamp } from './st
 import { suggest as suggestClients } from './clients.js';
 import { dayPlan } from './day-map.js';
 import { setViewer as setExpenseViewer, listExpenses, wipeExpenses } from './expenses.js';
+import { localData, eraseLocal, sharedWith } from './device-data.js';
 import { getWorkArea, reference, setCity, setShop, setViewer as setAreaViewer, wipeWorkArea } from './work-area.js';
 import { findCities, cityById } from './cities.js';
 import { mountMapSection } from './map-section.js';
@@ -114,7 +115,7 @@ if(push){
   push.arrive();
   navigator.serviceWorker?.addEventListener('message', e => { if(typeof e.data?.job === 'string') void openJob(e.data.job); else if(typeof e.data?.mine === 'string') void openMine(e.data.mine); });
 }
-const live = LIVE ? playModule?.createLive({photos: PHOTOS, current: () => storedSession()?.user?.id, getDb, announce: push && ((...what) => push.announce(...what))}) ?? null : null;
+const live = LIVE ? playModule?.createLive({photos: PHOTOS, safety: CONFIG.REQUEST_SAFETY_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_SAFETY_ENABLED === true, current: () => storedSession()?.user?.id, getDb, announce: push && ((...what) => push.announce(...what))}) ?? null : null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
   PLAY ? null : import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),      // «Εργασίες και εισπράξεις»: όχι στη νέα έκδοση
@@ -192,7 +193,7 @@ function show(id, step){
   $('step').textContent = step;
   window.scrollTo({top:0});
   syncBack(id);
-  playHome?.at?.(id);
+  playHome?.at?.(id); play?.at?.(id);
   // Πάτησε ειδοποίηση και έπρεπε πρώτα να συνδεθεί: το αίτημα ανοίγει στην πρώτη οθόνη μετά.
   if(playHome && !authLocked && PROFILE && push?.waits() && !['s-login', 's-account', 's-pchoice', 's-profile'].includes(id)) queueMicrotask(() => push.waits() && openJob(push.take()));
   // Δικό του αίτημα: ο πελάτης δεν έχει στοιχεία επιχείρησης, άρα δεν τα περιμένουμε.
@@ -1746,6 +1747,7 @@ const account = authUi = mountAccount({show, cta, reload, here: returnHere, home
     flush: () => syncAccount({full: true}),
     wipe: uid => { wipeAccountData(uid); if(CLIENTS_ENABLED){ wipeClients(uid); forgetClientSync(uid); } if(MAP_ENABLED || PILOT){ wipeLocations(uid); forgetLocationSync(uid); wipeWorkArea(uid); } wipeExpenses(uid); if(SIGNATURE_ENABLED) wipeStamp(uid); refreshAccountData(); },
   } : null,
+  local: {data: localData, erase: eraseLocal, shared: uid => sharedWith(uid).length > 0},
   onLockChange: v => { authLocked = v; renderBrand(); viewerChanged(); if(v) teamRecheck().then(other => other && reload()); },
   onProfileChange: () => {
     PROFILE = loadProfile();

@@ -54,7 +54,7 @@ const clean = p => p.errs.length === 0 && p.csp.length === 0 && p.external.every
     if(!await r.count()) break; await r.click();
   }
   await p.click('#ctaBtn'); await p.waitForSelector('#s-pdf.on'); await pdfReady(p);
-  const injected = await p.evaluate(() => document.querySelectorAll('#app img:not(#shot), #app svg[onload], #app script, #pdf img, #app [onerror], #app [onmouseover], #app [onload]').length);
+  const injected = await p.evaluate(() => document.querySelectorAll('#app img:not(#shot):not(#brandLogo > img[src="icons/holiday-mark.png"]), #app svg[onload], #app script, #pdf img, #app [onerror], #app [onmouseover], #app [onload]').length);
   ok('XSS: κανένα script δεν έτρεξε (όνομα, ειδικότητα, πελάτης, υλικό, περιγραφή)', await p.evaluate(() => window.__pwn === undefined) && injected === 0, `pwn=${await p.evaluate(() => window.__pwn)} injected=${injected}`);
   ok('XSS: το κείμενο φαίνεται αυτούσιο (escaped) στο PDF', (await p.textContent('#pdf')).includes('<img src=x') && (await p.textContent('#pdf .who')).includes('<svg'));
   ok('XSS: χωρίς σφάλματα/CSP', clean(p), [...p.errs, ...p.csp].join(' | '));

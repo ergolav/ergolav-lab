@@ -6,6 +6,7 @@ import { TRADES, icon, repaint, quoteLines } from './play-find.js';
 import { photoStrip, loadPhotos, tapPhoto } from './play-photos.js';
 import { readRequest, setReply, contactIfPicked, onRequest, jobError, JOB_MSG, ago, priceText } from './play-request.js';
 import { telOf } from './places.js';
+import { safetyLink } from './play-safety.js';
 export { ago } from './play-request.js';
 
 const S = (trade, jobs, text, area, place, when, hours, want, budget, ago, photos = 0) => ({trade, jobs, text, area, place, when, hours, want, budget, ago, photos, sample: true});
@@ -116,7 +117,7 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
       <div class="fd-chips pj-when" role="group" aria-label="Έτοιμες απαντήσεις">${WHEN.map(w => `<button type="button" class="fd-chip" data-when="${w}">${w}</button>`).join('')}</div>
       <div class="field"><label for="pjPrice">Τιμή περίπου, € <small>(προαιρετικό)</small></label><input id="pjPrice" autocomplete="off" maxlength="12" placeholder="π.χ. 60–80"></div>
       <div class="field"><label for="pjNote">Μήνυμα <small>(προαιρετικό)</small></label><input id="pjNote" autocomplete="off" maxlength="200" placeholder="π.χ. Έχω το ανταλλακτικό μαζί μου"></div>
-      <div class="fd-next"><p role="alert"></p><button class="primary" type="submit">Είμαι διαθέσιμος</button></div></form>`}`;
+      <div class="fd-next"><p role="alert"></p><button class="primary" type="submit">Είμαι διαθέσιμος</button></div></form>`}${live && !a.self ? safetyLink(live, a.id, '', [a.jobs[0] || a.trade, a.area].join(', '), !won && !lost(a.id) && !!s) : ''}`;
   };
   const cur = () => all().find(a => a.id === open);
   function render(focus = true){

@@ -4,6 +4,7 @@
 import { mountFind } from './play-find.js';
 import { mountJobsNear } from './play-jobs.js';
 import { mountPush } from './play-push.js';
+import { mountSafety } from './play-safety.js';
 import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, sameQuote, leaveForGoogle, leftForGoogle, dropUnclaimed, readDraft, ago } from './play-request.js';
 export { ownTab, dropUnowned, dropUnclaimed, createLive, readDraft as claimDraft } from './play-request.js';
 export { quotesHub } from './play-calendar.js';
@@ -76,7 +77,7 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
     if(a){ e.preventDefault(); void readLegal(a); }
   });
 
-  const wait = screen('s-wait', '');
+  const safety = mountSafety(live), wait = screen('s-wait', '');
   // Μετά τη σύνδεση με Google γυρίζει εδώ, με το αίτημα συμπληρωμένο.
   if(live) $('lgGoogle').addEventListener('click', () => leaveForGoogle(), true);
   const find = mountFind(wait, {eur, live, login, bell, seen: viewed, seeTech: () => roles.querySelector('#playTech').click()});
@@ -90,6 +91,8 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
   }
 
   return {
+    /** Κάθε φορά που ανοίγει οθόνη. */
+    at: id => safety?.at(id),
     pending: () => !seen(),
     choose,
     /** Αίτημα που περίμενε τη σύνδεση: ανοίγει συμπληρωμένο. */
@@ -152,12 +155,13 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
   const micRow = start.querySelector('.mic-wrap');
   more.append($('clientMore'), $('when'));
   type.textContent = '⌨️ Γράψ’ την αντί να μιλήσεις';
-  // Κάτω από το μικρόφωνο: όταν ανοιγοκλείνει, τίποτα από πάνω δεν μετακινείται κάτω από το δάχτυλο.
-  micRow.after(type, note, more);
+  // Ακριβώς κάτω από τον «Πελάτη» (και τις προτάσεις του), ξεχωριστό κουμπί: απόφαση Άγγελου, 28/12.
+  $('clientSug').after(more);
+  micRow.after(type, note);
   const nav = document.createElement('h2');
   nav.className = 'play-h2';
   nav.textContent = 'Η δουλειά μου';
-  more.after(nav, $('startGrid'));
+  note.after(nav, $('startGrid'));
   // Η ανάγνωση φωτογραφίας ζητά προσωπικό κλειδί AI: δεν ταιριάζει σε νέο χρήστη.
   $('photo').parentElement.hidden = true;
   const find = document.createElement('button');

@@ -24,6 +24,8 @@ const TEXT = 'Δύο μέτρα σωλήνα πολυστρωματικό και
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ergolav-offline-'));
 for(const f of ['index.html', 'src', 'vendor', 'media', 'legal', 'icons', 'manifest.webmanifest', 'sw.js', '.nojekyll', '_headers', '.github'])
   fs.cpSync(path.join(REPO, f), path.join(TMP, f), {recursive: true});
+// Ποια αρχεία είναι η εφαρμογή το λέει το build-pages.mjs (tools/sw-manifest.mjs · deployed), και στο προσωρινό αντίγραφο.
+fs.mkdirSync(path.join(TMP, 'tools'), {recursive: true}); fs.copyFileSync(path.join(REPO, 'tools/build-pages.mjs'), path.join(TMP, 'tools/build-pages.mjs'));
 const srv = spawn(process.execPath, [path.join(REPO, 'server/app.mjs'), '--port', String(PORT), '--root', TMP], {stdio: 'ignore'});
 for(let i = 0; i < 50; i++){ try { await fetch(BASE); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
 

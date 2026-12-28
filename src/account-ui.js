@@ -41,6 +41,9 @@ export const NOTICES = {
   deleted: 'Ο λογαριασμός διαγράφηκε και τα δεδομένα αυτής της συσκευής σβήστηκαν.',
   gone: 'Ο λογαριασμός διαγράφηκε. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
   maybe: MSG.delMaybe,
+  erased: 'Αποσυνδέθηκες. Τα δεδομένα σου σβήστηκαν από αυτή τη συσκευή.',
+  erasedShared: 'Αποσυνδέθηκες. Τα δεδομένα σου σβήστηκαν από αυτή τη συσκευή. Έμειναν όσα είναι κοινά με τον άλλον λογαριασμό εδώ: τιμές, υλικά, ρυθμίσεις, παλιά λογότυπα και στοιχεία επιχείρησης.',
+  eraseFailed: 'Αποσυνδέθηκες, αλλά κάποια δεδομένα δεν σβήστηκαν από αυτή τη συσκευή. Για να φύγουν όλα, σβήσε τα δεδομένα του ergolav από τις ρυθμίσεις του browser.',
   all: 'Αποσυνδέθηκες από όλες τις συσκευές. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
   onlyHere: MSG.onlyHere,
   other: 'Αποσυνδέθηκες. Μπες με τον άλλον λογαριασμό σου.',
@@ -66,7 +69,7 @@ const NET_ACCOUNT = ['acctPwOpen', 'acctPwSave', 'acctEmOpen', 'acctEmSend', 'ac
  * 'all'), μετά τη διαγραφή ('gone'), και 'stay' αν η αποσύνδεση απέτυχε. Το περιμένουμε, άρα ποτέ σφάλμα και ποτέ πολλή ώρα.
  */
 export function mountAccount({show, cta, here, home = () => {}, busy = () => false, onProfileChange = () => {},
-  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => {}, leaving = async () => {}, reload = () => location.reload(), quotes = null, account = createAccount()}){
+  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => {}, leaving = async () => {}, reload = () => location.reload(), quotes = null, local = null, account = createAccount()}){
   if(!account.enabled) return {enabled: false, locked: () => false, canBack: () => true, back: () => false, profileSaved: async () => ({error: ''}),
     db: async () => null, userId: () => null, refreshProfile: async () => ({action: 'none'})};
 
@@ -532,14 +535,24 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     await account.signOut();       // μόνο αυτή η συσκευή
     done();
     if(other){ keepNotice('other'); return signedOut(NOTICES.other); }
+    if(wipe && !quotes){ const shared = local.shared(uid), ok = local.erase(uid); keepNotice(!ok ? 'eraseFailed' : shared ? 'erasedShared' : 'erased'); return reload(); }      // από την αρχή: τίποτα δικό του δεν μένει ούτε στη μνήμη
     if(wipe) quotes?.wipe(uid);
     signedOut(wipe ? 'Αποσυνδέθηκες. Τα δεδομένα του λογαριασμού σβήστηκαν από αυτή τη συσκευή· είναι στον λογαριασμό σου.'
       : 'Αποσυνδέθηκες. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.');
   }
   $('acctSignOut').onclick = async () => {
     if(pending) return;
-    if(!quotes) return signOutHere();
     if(!$('acctOutBox').hidden) return;
+    // Συγχρονισμός κλειστός: προσφορές και πελάτες υπάρχουν μόνο εδώ. Μένουν, εκτός αν το τσεκάρει ο ίδιος.
+    const me = account.user()?.id ?? null, mine = quotes ? '' : local?.data(me);
+    if(!quotes && !mine) return signOutHere();
+    if(!quotes){
+      $('acctOutNote').textContent = `Σε αυτή τη συσκευή έχεις: ${mine}. Υπάρχουν μόνο εδώ, όχι στον λογαριασμό σου. Θα τα ξαναβρείς όταν συνδεθείς πάλι από εδώ.`;
+      $('acctOutWipeText').textContent = `Σβήσε τα τώρα από τη συσκευή, μαζί με ${local.shared(me) ? 'τα στοιχεία μου. Μένουν οι τιμές, τα υλικά και οι ρυθμίσεις, γιατί εδώ δουλεύει και άλλος λογαριασμός' : 'τις τιμές και τα στοιχεία μου'}. Δεν γυρίζουν πίσω.`;
+      $('acctOutWipe').checked = $('acctOutWipe').disabled = false; $('acctOutWipeRow').classList.remove('off'); $('acctOutYes').textContent = 'Αποσύνδεση';
+      $('acctOutBox').hidden = false;
+      return $('acctOutYes').focus();
+    }
     flushed = false;
     if(online()){ const done = working($('acctSignOut'), 'Συγχρονισμός…'); try { flushed = (await quotes.flush()) === true; } catch {} done(); }
     const left = quotes.pending(), safe = flushed && !left, here = safe && !!quotes.localOnly?.();      // here: τα έξοδα δεν ανεβαίνουν στον λογαριασμό
@@ -554,10 +567,11 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     $('acctOutBox').hidden = false;
     $('acctOutYes').focus();
   };
+  $('acctOutWipe').onchange = () => { if(!quotes) $('acctOutYes').textContent = $('acctOutWipe').checked ? 'Σβήσε τα και αποσύνδεση' : 'Αποσύνδεση'; };
   $('acctOutNo').onclick = () => { $('acctOutBox').hidden = true; };
   $('acctOutYes').onclick = async () => {
     if(pending) return;
-    const wipe = $('acctOutWipe').checked && !$('acctOutWipe').disabled && flushed && !quotes.pending();
+    const wipe = $('acctOutWipe').checked && !$('acctOutWipe').disabled && (quotes ? flushed && !quotes.pending() : true);
     $('acctOutBox').hidden = true;
     await signOutHere(wipe);
   };

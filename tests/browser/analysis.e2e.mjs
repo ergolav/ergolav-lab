@@ -7,6 +7,9 @@ const BASE = process.env.APP_URL || 'http://127.0.0.1:8087/';
 // θα έρχονταν από την cache του και το route δεν θα έπιανε. Ο service worker ελέγχεται στα υπόλοιπα tests.
 const b = await chromium.launch({...(process.env.CHROMIUM_PATH && {executablePath: process.env.CHROMIUM_PATH}),
   args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']});
+import fs from 'node:fs';
+const CONFIG = fs.readFileSync(new URL('../../src/config.js', import.meta.url), 'utf8');
+const config = url => CONFIG.replace(/export const REWRITE_URL = .*;/, `export const REWRITE_URL = '${url}';`).replace('export const AUTH_ENABLED = true;', 'export const AUTH_ENABLED = false;').replace('export const ALLAXE_BOT_ENABLED = true;', 'export const ALLAXE_BOT_ENABLED = false;');   // εδώ ελέγχεται το «Άλλαξέ το» με AI
 const results = [];
 const ok = (name, cond, detail = '') => { results.push({name, pass: !!cond}); console.log(`${cond ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`); };
 const PROFILE = JSON.stringify({name: 'Νίκος Παπαδάκης', trade: 'Υδραυλικός', phone: '6912345678'});
@@ -20,7 +23,7 @@ async function page(ctx){
   p.on('pageerror', e => p.errs.push(e.message));
   p.on('request', r => p.hosts.add(new URL(r.url()).host));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-  await p.route('**/src/config.js', r => r.fulfill({contentType: 'text/javascript', body: `export const REWRITE_URL = '${MOCK}';`}));
+  await p.route('**/src/config.js', r => r.fulfill({contentType: 'text/javascript', body: config(MOCK)}));
   await p.route(`**${MOCK}`, async r => {
     const body = JSON.parse(r.request().postData());
     p.requests.push({body, device: r.request().headers()['x-device-id']});
@@ -223,7 +226,7 @@ const SAY = 'λεκάνη κρεμαστή, καζανάκι εντοιχισμ�
   await p.waitForSelector('#s-pdf.on'); await waitCta(p, /^Στείλε ξανά/);
   ok('ιστορικό: χωρίς κουμπί ανάλυσης', !(await p.isVisible('#anEntry')));
   await p.unroute('**/src/config.js');
-  await p.route('**/src/config.js', r => r.fulfill({contentType: 'text/javascript', body: "export const REWRITE_URL = '';"}));
+  await p.route('**/src/config.js', r => r.fulfill({contentType: 'text/javascript', body: config('')}));
   await makeQuote(p, 'μια μπαταρία νιπτήρα', '');
   await p.click('#anOpen'); await waitCta(p, /^Στείλε και τα δύο PDF$/);
   await p.click('#s-analysis #apdf li[data-sel="steps"]'); await p.click('.sel-go');

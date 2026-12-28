@@ -120,6 +120,10 @@ export const REQUEST_PUSH_ENABLED = false;
 // Μόνο μαζί με το REQUEST_PUSH_ENABLED. Η 20261226000000_job_notes και η νέα «job-push» μπήκαν στο prod 25/12, γι' αυτό είναι ανοιχτό
 // για την ομάδα στο MAX_FLAGS. Κλειστό: καμία ερώτηση στον πελάτη, κανένας νέος διακόπτης, και οι ειδοποιήσεις για νέα αιτήματα όπως ήταν.
 export const REQUEST_UPDATES_ENABLED = false;
+// Αναφορά και αποκλεισμός χρήστη στα αιτήματα (src/play-safety.js, docs/moderation.md). Μόνο μαζί με το REQUESTS_ENABLED. Θέλει τη migration
+// 20261228000000_job_safety: μέχρι να τρέξει στο prod μένει κλειστό και ΔΕΝ μπαίνει στο MAX_FLAGS. Κλειστό: κανένα κουμπί, καμία κλήση.
+// Πρέπει να είναι ανοιχτό πριν ανοίξει το REQUESTS_ENABLED σε όλους (Google Play: αναφορά και αποκλεισμός όπου γράφουν χρήστες).
+export const REQUEST_SAFETY_ENABLED = false;
 export const MAX_FLAGS = {CONTACT_ENABLED: true, WORKBENCH_ENABLED: true, ROLES_ENABLED: true, NETWORK_ENABLED: true, CLUB_ENABLED: true, DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true, REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: true, REQUEST_PUSH_ENABLED: true, REQUEST_UPDATES_ENABLED: true};
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.

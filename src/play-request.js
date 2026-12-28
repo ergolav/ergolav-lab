@@ -110,7 +110,7 @@ const RPC_TIMEOUT_MS = 15000, PHOTO_TIMEOUT_MS = 60000;
  * announce(id, kind, part): ειδοποίησε όποιον αφορά (src/push.js): νέο αίτημα, απάντηση, επιλογή, προσφορά, αποδοχή. Μόλις καταχωρηθεί,
  * και στο άνοιγμα για τα πρόσφατα, αν τότε κόπηκε η σύνδεση (news). Το «μία φορά» το κρατά η βάση.
  */
-export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, photos = false, announce = null}){
+export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, photos = false, safety = false, announce = null}){
   const shots = new Map();      // φωτογραφίες που ήρθαν: μόνο στη μνήμη, σβήνουν με τον λογαριασμό
   let uid = null, data = null, failed = '', turn = 0, flying = null;
   const stale = () => !!current && (current() || null) !== uid;
@@ -184,6 +184,7 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     },
     refresh,
     photos,
+    safety,
     watch: onRequest,
     photoSrc: (id, n) => shots.get(id + '/' + n)?.src || '',
     /** Μία φωτογραφία, μία φορά. null = δεν υπάρχει πια ή δεν επιτρέπεται. */
@@ -205,6 +206,10 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     member: () => data?.member !== false,
     mine: () => data?.mine || [],
     near: () => data?.near || [],
+    report: (id, reply, reason, note) => rpc('job_report', {p_request: id, p_reply: reply || null, p_reason: reason, p_note: note}),
+    block: (id, reply) => act('job_block', {p_request: id, p_reply: reply || null}, () => {}),
+    blocked: async () => { const l = await rpc('job_blocked'); return Array.isArray(l) ? l.filter(x => typeof x?.id === 'string' && typeof x.label === 'string') : []; },
+    unblock: id => act('job_unblock', {p_id: id}, () => {}),
     create: (id, d) => act('job_create', {p_id: id, p_request: publicPart(d), p_name: d.name.trim(), p_phone: d.phone.trim(), p_contact: d.contact},
       x => { void announce?.(id); if(!x.mine.some(r => r.id === id)) x.mine.unshift({...publicPart(d), id, status: 'open', expired: false, picked: null, at: new Date().toISOString(), replies: [], quote: null, contact: null}); }),
     reply: (id, r) => act('job_reply', {p_request: id, p_name: r.name, p_available: r.when, p_price: r.price, p_note: r.note},

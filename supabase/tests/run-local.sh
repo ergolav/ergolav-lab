@@ -95,6 +95,14 @@ schema > "$dir/before.sql"
 "${psql[@]}" -t -A -f "$here/job-push-rls.sql" | grep -v '^$' | tail -1   # οι παλιοί κανόνες ισχύουν και με τις ειδοποιήσεις
 "${psql[@]}" -t -A -f "$here/job-photos-rls.sql" | grep -v '^$' | tail -1
 "${psql[@]}" -t -A -f "$here/job-requests-rls.sql" | grep -v '^$' | tail -1
+schema > "$dir/before22.sql"
+"${psql[@]}" -f "$here/../migrations/20261228000000_job_safety.sql"
+"${psql[@]}" -f "$here/../migrations/20261228000000_job_safety.sql"   # ξανατρέξιμο
+for t in job-safety-rls job-note-won-rls job-notes-rls job-push-rls job-photos-rls job-requests-rls; do "${psql[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done   # και όλοι οι παλιοί κανόνες
+"$here/job-safety-race.sh" "${psql[@]}"
+for again in 1 2; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t -A -f "$here/../rollback/20261228000000_job_safety.sql" | tail -1; done
+schema > "$dir/after22.sql"
+diff "$dir/before22.sql" "$dir/after22.sql" || { echo "FAIL: η αναίρεση της 22 άφησε κάτι"; exit 1; }
 for again in 1 2; do "${psql[@]}" -t -A -f "$here/../rollback/20261227000000_job_note_won.sql" | tail -1; done
 schema > "$dir/after.sql"
 diff "$dir/before.sql" "$dir/after.sql" || { echo "FAIL: η αναίρεση της 21 άφησε κάτι"; exit 1; }
@@ -112,6 +120,7 @@ for again in 1 2; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t 
 "${psql[@]}" < "$here"/../migrations/20261225*_job_push.sql
 "${psql[@]}" < "$here"/../migrations/20261226*_job_notes.sql
 "${psql[@]}" < "$here"/../migrations/20261227*_job_note_won.sql
+"${psql[@]}" < "$here"/../migrations/20261228*_job_safety.sql
 "${psql[@]}" -t -A -f "$here/definer-grants.sql" | tail -1   # και για τις νέες SECURITY DEFINER
 # Όλες οι migrations εφαρμοσμένες: το migration-status.sql (που τρέχει και σε dev/prod) πρέπει να δώσει μόνο true.
 status="$("${psql[@]}" -t -A -F '|' -f "$here/migration-status.sql")"
@@ -122,5 +131,5 @@ open=("${psql[@]}" -d open_defaults)
 "${open[@]}" -f "$here/local-stub.sql"
 for what in tables functions sequences; do "${open[@]}" -c "alter default privileges in schema public grant all on $what to anon, authenticated, service_role"; done
 for m in "$here"/../migrations/*.sql; do PGOPTIONS='-c client_min_messages=warning' "${open[@]}" -f "$m"; done
-for t in job-push-rls job-notes-rls job-note-won-rls definer-grants; do "${open[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
+for t in job-push-rls job-notes-rls job-note-won-rls job-safety-rls definer-grants; do "${open[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
 echo "MIGRATIONS OK"

@@ -37,8 +37,11 @@ $test$;
 set local role authenticated;
 do $test$
 begin
-  if (select count(*) from public.product_catalog_prices where supplier_id = 'test') <> 1 then
-    raise exception 'Η εφαρμογή δεν διαβάζει τα δεδομένα ή υπάρχει διπλό';
+  -- Μετά την 20261228000001 κλειστό για τους χρήστες (private-price-sources-rls.sql).
+  if has_table_privilege('public.product_catalog_prices', 'SELECT') then
+    if (select count(*) from public.product_catalog_prices where supplier_id = 'test') <> 1 then
+      raise exception 'Η εφαρμογή δεν διαβάζει τα δεδομένα ή υπάρχει διπλό';
+    end if;
   end if;
   begin
     perform public.publish_product_catalog_prices('[]');

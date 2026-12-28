@@ -55,10 +55,13 @@ do $$ declare n int; begin
     perform public.price_run_start();
     raise exception 'FAIL: ο χρήστης ξεκίνησε εκτέλεση';
   exception when insufficient_privilege then null; end;
-  select count(*) into n from public.price_products where catalog_ref is not null;
-  if n <> 1 then raise exception 'FAIL: ο Α δεν βλέπει τις τιμές του καταλόγου (%)', n; end if;
-  select count(*) into n from public.supplier_offers;
-  if n <> 1 then raise exception 'FAIL: ο Α δεν βλέπει τις τιμές προμηθευτών του καταλόγου (%)', n; end if;
+  -- Μετά την 20261228000001 τα καταστήματα είναι κλειστά για τους χρήστες: το ελέγχει το private-price-sources-rls.sql.
+  if has_table_privilege('public.supplier_offers', 'SELECT') then
+    select count(*) into n from public.price_products where catalog_ref is not null;
+    if n <> 1 then raise exception 'FAIL: ο Α δεν βλέπει τις τιμές του καταλόγου (%)', n; end if;
+    select count(*) into n from public.supplier_offers;
+    if n <> 1 then raise exception 'FAIL: ο Α δεν βλέπει τις τιμές προμηθευτών του καταλόγου (%)', n; end if;
+  end if;
 end $$;
 reset role;
 
@@ -106,10 +109,12 @@ set local role authenticated;
 do $$ declare n int; p bigint; begin
   select count(*) into n from public.user_products;
   if n <> 1 then raise exception 'FAIL: ο Α βλέπει % προϊόντα χρηστών αντί για 1', n; end if;
-  select count(*) into n from public.price_products where source = 'user';
-  if n <> 1 then raise exception 'FAIL: ο Α βλέπει % ιδιωτικά προϊόντα τιμών αντί για 1 (το δικό του)', n; end if;
-  select count(*) into n from public.price_products where name like 'Μόνο του Β%';
-  if n <> 0 then raise exception 'FAIL: ο Α βλέπει προϊόν του Β'; end if;
+  if has_table_privilege('public.supplier_offers', 'SELECT') then
+    select count(*) into n from public.price_products where source = 'user';
+    if n <> 1 then raise exception 'FAIL: ο Α βλέπει % ιδιωτικά προϊόντα τιμών αντί για 1 (το δικό του)', n; end if;
+    select count(*) into n from public.price_products where name like 'Μόνο του Β%';
+    if n <> 0 then raise exception 'FAIL: ο Α βλέπει προϊόν του Β'; end if;
+  end if;
   select price_product_id into p from public.user_products;
   update public.user_products set price_product_id = p + 1000, user_price_cents = 46000, updated_at = now();
   select count(*) into n from public.user_products where price_product_id = p and user_price_cents = 46000;

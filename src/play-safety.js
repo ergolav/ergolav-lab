@@ -43,7 +43,7 @@ export function mountSafety(live){
       sending = false;
       if(me !== live.user()) return box.close();
       if(bad){ go.disabled = false; label(); if(sent) go.textContent = 'Απόκλεισε'; q('[role=alert]').textContent = sent ? 'Η αναφορά στάλθηκε. Ο αποκλεισμός όχι: ' + bad : bad; return; }
-      box.innerHTML = `<h2 id="safeTitle" tabindex="-1">${reason ? 'Το λάβαμε' : 'Έγινε'}</h2>${reason ? '<p>Θα το κοιτάξει η ομάδα του ergolav.</p>' : ''}${block ? '<p>Δεν θα βλέπετε πια ο ένας τον άλλον. Το αλλάζεις από το «Ο λογαριασμός μου».</p>' : ''}<button type="button" class="primary" data-close>Εντάξει</button>`;
+      box.innerHTML = `<h2 id="safeTitle" tabindex="-1">${reason ? 'Το λάβαμε' : 'Έγινε'}</h2>${reason ? '<p>Θα το κοιτάξει η ομάδα του ergolav.</p>' : ''}${block ? '<p>Δεν θα βλέπετε πια ο ένας τα αιτήματα του άλλου. Δουλειές που έχετε κλείσει μένουν. Το αλλάζεις από το «Ο λογαριασμός μου».</p>' : ''}<button type="button" class="primary" data-close>Εντάξει</button>`;
       q('h2').focus({preventScroll: true});
       if(block) void paint();
     };
@@ -70,7 +70,7 @@ export function mountSafety(live){
     const b = e.target.closest('[data-unblock]');
     if(!b || b.disabled) return;
     b.disabled = true;
-    try { await live.unblock(b.dataset.unblock); await paint('Έγινε. Θα βλέπετε ξανά ο ένας τα νέα αιτήματα του άλλου.'); }
+    try { await live.unblock(b.dataset.unblock); await paint('Ο αποκλεισμός σου έφυγε.'); }
     catch(err) { b.disabled = false; list.querySelector('[role=status]').textContent = jobError(err); }
   });
   return {/** Κάθε φορά που ανοίγει οθόνη. */ at: id => { if(id === 's-account') void paint(); }};

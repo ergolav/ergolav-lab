@@ -147,7 +147,7 @@ begin
   select * into o from public.job_other(p_request, p_reply);
   if o.other is null then raise exception 'job_not_open' using errcode = 'P0001'; end if;
   insert into public.job_blocks (user_id, blocked, label) values (me, o.other, o.label) on conflict (user_id, blocked) do nothing;
-  perform 1 from public.job_requests r where r.user_id in (me, o.other) and r.status in ('open', 'picked') order by r.id for update;
+  perform 1 from public.job_requests r where r.user_id in (me, o.other) and r.status <> 'won' order by r.id for update;
   with gone as (
     delete from public.job_replies y using public.job_requests r where r.id = y.request_id and r.status <> 'won'
       and ((r.user_id = me and y.user_id = o.other) or (r.user_id = o.other and y.user_id = me)) returning y.*)

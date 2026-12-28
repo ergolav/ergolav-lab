@@ -51,7 +51,8 @@ export function clearUsage(uid, store = () => globalThis.localStorage){
   } catch { return false; }
 }
 
-export function mountSends({viewer, current, mark, play = false}){
+/** play: η νέα έκδοση. trial: λογαριασμός με πρόσκληση· ο αριθμός 5–18/1 διαβάζεται μαζί του στη συνέντευξη (docs/pilot.md). */
+export function mountSends({viewer, current, mark, play = false, trial = false}){
   const summary = document.createElement('details');
   summary.className = 'card';
   summary.innerHTML = '<summary>Οι αποστολές μου και το απόρρητο</summary><p role="status"></p><p>Μετράμε μόνο όσα επιβεβαιώνεις μετά την αποστολή, μία φορά ανά προσφορά. Για τη μέτρηση κρατάμε εδώ τους κωδικούς λογαριασμού και προσφοράς και την ημέρα επιβεβαίωσης στην Ελλάδα. Χωρίς στοιχεία πελάτη. Δεν στέλνουμε τη μέτρηση στην ομάδα. Παραμένει στη συσκευή και μετά την αποσύνδεση μέχρι να τη διαγράψεις.</p><button class="ghost" type="button">Διαγραφή μετρήσεων</button>';
@@ -60,7 +61,8 @@ export function mountSends({viewer, current, mark, play = false}){
   const output = summary.querySelector('[role=status]');
   summary.ontoggle = () => {
     const u = summary.open && usage(viewer());
-    output.textContent = u ? 'Αυτόν τον μήνα (' + u.month + ') · ' + u.count + (play ? '' : ' — Δοκιμή 5–18/1/2027 · ' + u.trial) : 'Δεν υπάρχουν διαθέσιμες μετρήσεις.';
+    output.textContent = !u ? 'Δεν υπάρχουν διαθέσιμες μετρήσεις.' : play ? (trial ? 'Στη δοκιμή, 5–18 Ιανουαρίου: ' + u.trial + ' · ' : '') + 'Αυτόν τον μήνα: ' + u.count
+      : 'Αυτόν τον μήνα (' + u.month + ') · ' + u.count + ' — Δοκιμή 5–18/1/2027 · ' + u.trial;
   };
   summary.querySelector('button').onclick = () => {
     const uid = viewer();
@@ -72,7 +74,7 @@ export function mountSends({viewer, current, mark, play = false}){
   box.className = 'card';
   box.innerHTML = '<p>Έφυγε το PDF για πραγματικό πελάτη; Η κοινοποίηση ή η λήψη μόνη της δεν μετράει. Με την επιβεβαίωση κρατάμε για τη μέτρηση μόνο σε αυτή τη συσκευή τους κωδικούς λογαριασμού και προσφοράς και την ημέρα. Διαγραφή από «Οι αποστολές μου και το απόρρητο».</p><button id="pilotConfirm" type="button" class="primary">Ναι, το έστειλα σε πελάτη</button><p role="status"></p>';
   if(play){
-    summary.querySelector('summary').textContent = 'Μέτρηση αποστολών: απόρρητο και διαγραφή';
+    summary.querySelector('summary').textContent = 'Πόσες προσφορές έστειλα';
     box.querySelector('p').textContent = 'Το έλαβε ο πελάτης; Πάτα το κουμπί για να μπει στις σταλμένες. Κρατάμε την ημέρα μόνο σε αυτή τη συσκευή.';
     box.querySelector('button').textContent = 'Ναι, το έστειλα';
   }

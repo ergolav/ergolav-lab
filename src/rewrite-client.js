@@ -38,7 +38,8 @@ const COMMON = new Set(['εργασίες', 'εργασιών', 'τεχνική'
 // Λέξεις διεύθυνσης στο πεδίο του πελάτη.
 const ADDRESS = new Set(['οδός', 'οδού', 'λεωφόρος', 'λεωφ', 'πλατεία', 'αριθμός', 'όροφος', 'κ', 'κα', 'κος'].map(plain));
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-const PHONE = /(?:(?:\+|00)\s?30[\s.-]?)?(?<!\d)(?:69|2\d)(?:[\s.-]?\d){8}(?!\d)|\+\d{1,3}(?:[\s.-]?\d){6,12}(?!\d)/g;
+// Χωρίς lookbehind (src/price-match.js): το σύμβολο πριν από το τηλέφωνο πιάνεται και ξαναγράφεται όπως ήταν.
+const PHONE = /(?:\+|00)\s?30[\s.-](?:69|2\d)(?:[\s.-]?\d){8}(?!\d)|\+\d{1,3}(?:[\s.-]?\d){6,12}(?!\d)|(^|\D)(?:69|2\d)(?:[\s.-]?\d){8}(?!\d)/g;
 const HONORIFIC = /(^|[^\p{L}])([κΚ]\.|[κΚ]α\.?|[κΚ][υύ]ρ[ιί](?:ος|ου|ο|ε|α|ας))\s+(\p{Lu}[\p{L}\p{M}]*(?:\s+\p{Lu}[\p{L}\p{M}]*)?)/gu;
 
 function nameTest(word){
@@ -61,7 +62,7 @@ export function stripPersonal(text, {names = [], phones = []} = {}){
     const d = String(p).replace(/\D/g, '').slice(-10);
     if(d.length >= 7) t = t.replace(new RegExp(d.split('').join('[\\s.\\-/]?'), 'g'), '[τηλέφωνο]');
   }
-  t = t.replace(PHONE, '[τηλέφωνο]').replace(HONORIFIC, (m, pre, title) => `${pre}${title} [όνομα]`);
+  t = t.replace(PHONE, (m, pre = '') => `${pre}[τηλέφωνο]`).replace(HONORIFIC, (m, pre, title) => `${pre}${title} [όνομα]`);
   const tests = names.map(nameTest).filter(Boolean);
   if(tests.length) t = t.replace(WORD, w => tests.some(f => f(plain(w))) ? '[όνομα]' : w);
   return t.replace(/\[όνομα\](?:\s+\[όνομα\])+/g, '[όνομα]');

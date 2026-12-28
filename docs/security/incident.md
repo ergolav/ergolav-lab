@@ -25,7 +25,7 @@
 
 ## 1. Επιστροφή στην προηγούμενη έκδοση (στόχος: < 10′)
 
-Χαλασμένη έκδοση στο `https://ergolav.github.io/ergolav-lab/`. Το deploy από το `lab` στο GitHub Pages παίρνει
+Χαλασμένη έκδοση στο `https://ergolav.app/app/`. Το deploy από το `lab` στο GitHub Pages παίρνει
 **~35″** (μέτρηση 27–29/11, 12 deploys: 26″–43″). Η έκδοση που τρέχει φαίνεται κάτω-κάτω στην εφαρμογή («Έκδοση: abc1234»).
 
 **Γρήγορος δρόμος, χωρίς PR (~3′):**
@@ -33,7 +33,7 @@
 2. Μπαίνεις στο run → **Re-run all jobs**. Το re-run χτίζει **ξανά το παλιό commit**, όχι το τελευταίο.
 3. Σε ~1′:
    ```sh
-   curl -s https://ergolav.github.io/ergolav-lab/ | grep -o 'id="build">[^<]*'
+   curl -s https://ergolav.app/app/ | grep -o 'id="build">[^<]*'
    ```
    Πρέπει να δείξει το παλιό commit.
 4. Στο κινητό: κλείσιμο και άνοιγμα της εφαρμογής. Ο service worker φέρνει την παλιά έκδοση, και ο αριθμός κάτω-κάτω αλλάζει.
@@ -117,7 +117,7 @@
 | Τι βλέπουμε | Πρώτο βήμα |
 |---|---|
 | Η σύνδεση δεν δουλεύει για κανέναν | status.supabase.com. Μήπως πάγωσε το project (Free, 1 εβδομάδα αδράνεια) → Restore. Μήπως άλλαξε κλειδί → βήμα 3. |
-| «Ανεπιτυχής επαλήθευση» (Turnstile) για πολλούς | Cloudflare → Turnstile → widget → Hostnames: υπάρχει το `ergolav.github.io`; Αν αφορά έναν χρήστη, συνήθως φταίει browser, VPN ή ad blocker. |
+| «Ανεπιτυχής επαλήθευση» (Turnstile) για πολλούς | Cloudflare → Turnstile → widget → Hostnames: υπάρχει το `ergolav.app`; Αν αφορά έναν χρήστη, συνήθως φταίει browser, VPN ή ad blocker. |
 | Δεν φτάνουν τα email με τους κωδικούς | Supabase → Authentication → Rate Limits (όριο email/ώρα) και SMTP Settings. Η σύνδεση με Google λειτουργεί στο μεταξύ. |
 | Κόκκινο το workflow τιμών | Actions → run → log. Οι τιμές της προηγούμενης εβδομάδας μένουν, άρα δεν είναι επείγον για τους χρήστες. |
 | Η διαγραφή λογαριασμού αποτυγχάνει | Supabase → Edge Functions → `delete-account` → Logs. Συνήθως `"key"` λάθος ή λείπει deploy. |

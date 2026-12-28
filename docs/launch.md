@@ -68,7 +68,7 @@
 
 1. **Απόφαση για το H3**, γραμμένη πάνω.
 2. ~~Άσκηση επιστροφής έκδοσης~~: έγινε 29/11, < 2′.
-3. **Uptime έλεγχος** κάθε 5′ (π.χ. δωρεάν UptimeRobot ή Better Stack) στο `https://ergolav.github.io/ergolav-lab/`, με ειδοποίηση στα κινητά και των δύο. ~10′.
+3. **Uptime έλεγχος** κάθε 5′ (π.χ. δωρεάν UptimeRobot ή Better Stack) στο `https://ergolav.app/app/`, με ειδοποίηση στα κινητά και των δύο. ~10′.
 4. **Ειδοποίηση αποτυχίας workflow:** GitHub → Settings → Notifications → Actions → «Only notify for failed workflows», και για τους δύο. ~2′.
 5. ~~Security Advisor~~: 1/12, 3 προειδοποιήσεις καταγραμμένες στα «Νούμερα». «Leaked password protection»: αποδεκτός κίνδυνος (2/12).
 6. Τα «?» αυτής της σελίδας → ✓ ή ✗.

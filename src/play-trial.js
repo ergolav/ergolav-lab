@@ -1,0 +1,82 @@
+// Η νέα έκδοση για όσους έχουν πρόσκληση (src/trial.js, docs/pilot.md): καλωσόρισμα που λέει τι κρατάμε και πού, χωρίς επιλογή ρόλου και
+// χωρίς αιτήματα πελατών. Μετά την τελευταία μέρα, αρχική χωρίς νέα προσφορά. Μόνο εμφάνιση: στη συσκευή γράφει μόνο το «το είδα».
+import { screen, steps, legalHere } from './play-preview.js';
+import { isIos, iosBrowser, inApp } from './offline-ui.js';
+import { HELP_EMAIL } from './help.js';
+
+// Στη συσκευή και όχι στην καρτέλα, όπως στην προεπισκόπηση: το διαβάζει μία φορά, και ξανά μόνο σε άλλο κινητό, όπου ισχύει από την αρχή.
+export const SEEN = 'ergolav.trial.seen';
+const seen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch { return false; } };
+const remember = () => { try { localStorage.setItem(SEEN, '1'); } catch { /* ξαναφαίνεται στο επόμενο άνοιγμα */ } };
+const $ = id => document.getElementById(id);
+const mail = `<a href="mailto:${HELP_EMAIL}">${HELP_EMAIL}</a>`;
+
+/** Αντιγραφή χωρίς άδεια, και όπου λείπει το navigator.clipboard (browser μέσα σε άλλη εφαρμογή). false: δεν έγινε. */
+export async function copy(text){
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* παλιός τρόπος */ }
+  const box = document.createElement('textarea');
+  box.value = text; box.readOnly = true; box.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.append(box); box.select();
+  try { return document.execCommand('copy'); } catch { return false; } finally { box.remove(); }
+}
+
+/** Μέσα σε άλλη εφαρμογή (Viber, Facebook…) φωνή, PDF και Google μπορεί να μη δουλέψουν. Στο Safari του iPhone, το εικονίδιο έχει δική του μνήμη. */
+function where(url){
+  const p = document.createElement('div');
+  p.className = 'card play-where';
+  if(inApp()){
+    const name = isIos() ? 'Safari' : 'Chrome';
+    p.innerHTML = `<b>Άνοιξέ το στο ${name}</b><p>Τώρα είσαι μέσα σε άλλη εφαρμογή. Εδώ μπορεί να μη δουλέψουν η φωνή, το PDF και το Google. Αντίγραψε τον σύνδεσμο και επικόλλησέ τον στο ${name}.</p>
+      <button class="ghost wide" type="button">Αντιγραφή συνδέσμου</button><p role="status"></p>`;
+    p.querySelector('button').onclick = async () => {
+      const ok = await copy(url), say = p.querySelector('[role=status]');
+      say.textContent = ok ? `Αντιγράφηκε. Άνοιξε το ${name} και κάνε επικόλληση εκεί που γράφεις διευθύνσεις.` : 'Δεν αντιγράφηκε. Κράτα πατημένο αυτόν τον σύνδεσμο: ' + url;
+    };
+    return p;
+  }
+  if(!iosBrowser()) return null;
+  p.innerHTML = '<b>Πρώτα στην αρχική οθόνη</b><p>Πάτα «Κοινοποίηση», το τετράγωνο με το βέλος (αν δεν φαίνεται, πρώτα τις τρεις τελείες), και μετά «Προσθήκη στην οθόνη Αφετηρίας». Συνέχισε από το εικονίδιο: ό,τι φτιάξεις εδώ, στο Safari, δεν φαίνεται εκεί.</p>';
+  return p;
+}
+
+/** Οι οθόνες πριν από την αρχική. Ίδια χειριστήρια με το mountIntro του src/play-preview.js. over: πέρασε η τελευταία μέρα (until: «31 Ιανουαρίου»). */
+export function mountInvite({show, cta, begin, over = false, until, url}){
+  document.documentElement.classList.add('play');
+  document.documentElement.classList.toggle('trial-over', over);
+  $('demoBar').textContent = over ? 'Η δοκιμή τελείωσε' : 'Δοκιμή ως ' + until;
+  $('demoBar').hidden = false;
+  const welcome = screen('s-welcome', over ? `
+    <div class="lg-logo" role="img" aria-label="ergolav"></div>
+    <h1 tabindex="-1">Η δοκιμή τελείωσε</h1>
+    <p class="lede">Τελευταία μέρα ήταν η ${until}. Ό,τι έφτιαξες δεν σβήστηκε: μπες στον λογαριασμό σου, στο ίδιο κινητό, και θα το βρεις.</p>
+    <button class="primary" id="playBegin" type="button">Μπες</button>
+    <p class="play-free">Θες να συνεχίσεις; Γράψε μας: ${mail}</p>` : `
+    <div class="lg-logo" role="img" aria-label="ergolav"></div>
+    <h1 tabindex="-1">Πες τη δουλειά.<br>Πάρε την προσφορά.</h1>
+    <p class="lede">Το ergolav γράφει την προσφορά σου όσο είσαι ακόμα στον πελάτη.</p>
+    <ol class="play-steps">${steps.map(([t, d]) => `<li><div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol>
+    <div class="card play-know"><b>Πριν ξεκινήσεις</b>
+      <ul>
+        <li>Είναι δοκιμή, δωρεάν, ως τις ${until}. Αργότερα θα έχει συνδρομή.</li>
+        <li>Οι προσφορές, οι πελάτες και οι υπογραφές τους μένουν <strong>μόνο σε αυτό το κινητό</strong>. Αν αλλάξεις κινητό ή σβήσεις τα δεδομένα του browser, χάνονται. Κράτα τα PDF.</li>
+        <li>Στον λογαριασμό σου κρατάμε το email, τα στοιχεία της επιχείρησής σου και ότι είσαι στη δοκιμή. Τον σβήνεις όποτε θέλεις.</li>
+        <li>Κάτι δεν δουλεύει; Γράψε μας: ${mail}</li>
+      </ul>
+      <p class="privacy legal"><a href="legal/terms.html">Όροι</a> · <a href="legal/privacy.html">Απόρρητο</a></p>
+    </div>
+    <button class="primary" id="playBegin" type="button">Ξεκίνα</button>`);
+  const note = !over && where(url);
+  if(note) welcome.querySelector('.play-steps').before(note);
+  const choose = () => { show('s-welcome', over ? 'Δοκιμή' : 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus({preventScroll: true}); };
+  welcome.querySelector('#playBegin').onclick = () => { if(!over) remember(); begin(); };
+  legalHere(welcome, $('s-login'), $('s-account'));
+  return {pending: () => !over && !seen(), choose, back: choose, resume: () => false, polling: () => false, see(){}};
+}
+
+/** Η αρχική μετά την τελευταία μέρα: προσφορές και πελάτες όπως πριν, χωρίς τίποτα για νέα προσφορά. */
+export function closeHome(until){
+  const start = $('s-start');
+  start.querySelector('h1').textContent = 'Η δοκιμή τελείωσε';
+  start.querySelector('.lede').innerHTML = `Τελευταία μέρα ήταν η ${until}. Οι προσφορές και οι πελάτες σου είναι ακόμα εδώ, σε αυτό το κινητό. Στέλνεις ξανά ό,τι έχεις φτιάξει, αλλά νέα προσφορά δεν φτιάχνεται.<br>Θες να συνεχίσεις; Γράψε μας: ${mail}`;
+  for(const el of [$('client').closest('.field'), $('clientSug'), $('playClient'), start.querySelector('.mic-wrap'), $('pilotType'), start.querySelector('.play-voice')]) el.classList.add('trial-off');
+}

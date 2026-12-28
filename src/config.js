@@ -100,6 +100,16 @@ export const TEAM_EMAIL_HASHES = [
   'ca7e6787abbf75c7469f4480dc373a0fc89d0534a1195639dc17b7c35888dac9',
   '2bc32197f73b21e8fdaee2126d816202c6136a09ed4bf5d7eb9282243ac3a379',
 ];
+// Δοκιμή με υδραυλικούς (docs/pilot.md, src/trial.js): όποιος έχει τον σύνδεσμο της πρόσκλησης μπαίνει στη νέα έκδοση του /max/, χωρίς να είναι
+// της ομάδας. Εδώ μόνο το SHA-256 του κωδικού (tools/trial-invite.mjs), ΠΟΤΕ ο σύνδεσμος. Κενή λίστα = καμία δοκιμή.
+export const TRIAL_HASHES = [
+  'cb91763f4f19d1bf643bcc018d37948881f672eeadb95cc2be4cf49005bfc990',
+];
+// Από τότε δεν φτιάχνονται νέες προσφορές. Όσες έχει ο καθένας, και οι πελάτες του, φαίνονται και στέλνονται όπως πριν.
+export const TRIAL_UNTIL = '2027-02-01T00:00:00+02:00';
+// Τι βλέπουν: προσφορές, ημερολόγιο, πελάτες, υπογραφή. Όλα αυτά μένουν μόνο στο κινητό τους. ΠΟΤΕ εδώ ό,τι θέλει migration, άδειες
+// καταστημάτων ή το νέο Απόρρητο: χάρτης και αιτήματα (REQUEST…) στέλνουν στοιχεία πελατών (docs/privacy-requests-draft.md). Το test/trial.test.js το ελέγχει.
+export const TRIAL_FLAGS = {DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true};
 // Οι διακόπτες που αλλάζουν ΜΟΝΟ για την ομάδα στο /max/. Νέο feature: κλειστό (false) πιο πάνω, ανοιχτό (true) εδώ.
 // ΠΟΤΕ εδώ διακόπτης που η migration του δεν έχει ✓ στο prod (docs/migrations.md), π.χ. TECH_PRICES_ENABLED, ή που θέλει άδειες καταστημάτων
 // (PRODUCT_CATALOG_ENABLED): το /max/ μιλά με την ΙΔΙΑ Supabase. Το test/max.test.js το ελέγχει.

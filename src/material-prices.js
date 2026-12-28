@@ -5,7 +5,7 @@
 // Ανά παραλλαγή: λέξεις του είδους (ή ΟΛΕΣ οι λέξεις ενός συνωνύμου της λίστας με ≥ 2 λέξεις), λέξεις της παραλλαγής που
 // δεν είναι μέγεθος (πρέπει να υπάρχουν) και μεγέθη της παραλλαγής (ίδια ακριβώς τιμή). Παραλλαγή με εύρος («2 έως 12»,
 // «6A–40A») δεν τιμολογείται: δεν λέει ένα προϊόν. Τιμή ανά μονάδα της λίστας, χωρίς ΦΠΑ, μόνο όταν η συσκευασία είναι ρητή.
-import { stemsOf, withoutAttributes, attributes, unitPrice, median, ACCESSORY, root, clean } from './price-match.js';
+import { stemsOf, withoutAttributes, attributes, unitPrice, median, ACCESSORY, root, clean, hasNumber } from './price-match.js';
 
 /** Μονάδα της λίστας → τρόπος τιμολόγησης. null = δεν τιμολογείται από λιανική (κ.μ., τόνος). */
 export const UNIT_KIND = {'τεμ.': 'piece', 'σετ': 'piece', 'ζεύγος': 'piece', 'συσκευασία': 'piece', 'ρολό': 'piece',
@@ -61,7 +61,7 @@ export function variantProducts(materials){
       const kind = UNIT_KIND[it.unit] ?? null, vt = strip(vfull);
       const attrs = single(attributes(vt, true)), must = words(vt).filter(w => !head.includes(w));
       // αριθμοί της παραλλαγής που δεν έγιναν μέγεθος («UW 75», «σειρά 41»): πρέπει να γράφονται αυτούσιοι στο προϊόν
-      const nums = [...new Set((clean(withoutAttributes(vt, true)).match(/(?<![\d.,a-zα-ω])\d+(?:[.,]\d+)?(?![\d.,a-zα-ω])/g) || []).map(n => n.replace(',', '.')))];
+      const nums = [...new Set([...clean(withoutAttributes(vt, true)).matchAll(/(?:^|[^\d.,a-zα-ω])(\d+(?:[.,]\d+)?)(?![\d.,a-zα-ω])/g)].map(m => m[1].replace(',', '.')))];
       const spec = {unit: kind === 'piece' ? 'piece' : kind === 'm' ? 'm' : kind === 'm2' ? 'm2' : kind === 'bag' ? 'bag' : 'other',
         all: head, any: [], order: [], none: [...none, ...(ITEM_NONE[it.id] || []).map(root)].filter(r => !head.includes(r)), attrs, gtin: null, mpn: null, brand: null, strict: false,
         v2: true, alt: {}, first: [], allAlt, must, nums, materials: true};
@@ -134,7 +134,7 @@ export function materialRefFor(prices, text){
     if(!(all.every(has) || allAlt.some(a => a.every(has)))) continue;
     if(!must.every(has)) continue;
     if(!Object.entries(attrs).every(([k, v]) => at[k]?.length === 1 && at[k][0] === v)) continue;
-    if(!(nums || []).every(x => new RegExp(`(?<![\\d.a-zα-ω])${x.replace('.', '\\.')}(?![\\d]|\\.\\d)`).test(t))) continue;
+    if(!(nums || []).every(x => hasNumber(t, x))) continue;
     hits.push({item, label, unit, cents, n, products, score: Object.keys(attrs).length * 10 + must.length + (nums || []).length});
   }
   if(!hits.length) return null;

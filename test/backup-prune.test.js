@@ -15,12 +15,12 @@ function folder(t, files){
   for(const f of files) fs.writeFileSync(path.join(out, f), 'x');
   return {dir, out, left: () => fs.readdirSync(out).sort()};
 }
-/** dump: τι κάνει το ψεύτικο pg_dump. mac: η εντολή date δέχεται μόνο τη μορφή του macOS. */
+/** dump: τι κάνει το ψεύτικο pg_dump. mac: η εντολή date δέχεται μόνο τη μορφή του macOS (σε αληθινό Mac, η δική του). */
 function run({dir, out}, {dump = 'echo "data"; echo "-- PostgreSQL database dump complete"', users = 3, mac = false} = {}){
   const bin = path.join(dir, 'bin'), put = (n, body) => fs.writeFileSync(path.join(bin, n), '#!/bin/bash\n' + body + '\n', {mode: 0o755}); fs.mkdirSync(bin, {recursive: true});
   put('pg_dump', dump); put('psql', `case "$*" in *pg_stat_user_tables*) printf 'public.profiles 1\\nauth.users ${users}\\nstorage.objects 0\\n';; *) echo 7;; esac`);
   const real = spawnSync('bash', ['-c', 'command -v date']).stdout.toString().trim();
-  if(mac) put('date', `case "$*" in *-d*) exit 1;; "-u -v-"*) d="\${2#-v-}"; exec ${real} -u -d "\${d%d} days ago" "$3";; esac; exec ${real} "$@"`);
+  if(mac && process.platform !== 'darwin') put('date', `case "$*" in *-d*) exit 1;; "-u -v-"*) d="\${2#-v-}"; exec ${real} -u -d "\${d%d} days ago" "$3";; esac; exec ${real} "$@"`);
   const r = spawnSync('bash', [SH, out], {env: {...process.env, PATH: bin + ':' + process.env.PATH}, input: `postgresql://postgres.${REF}:x@localhost/postgres\nkodikos-dokimis\n`, encoding: 'utf8'});
   return {code: r.status, text: r.stdout + r.stderr};
 }

@@ -369,7 +369,10 @@ h1{font-size:30px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:
 
 .pdf{background:#fff;color:#1A1D21;border-radius:6px;padding:22px 20px;box-shadow:0 1px 0 var(--line),0 10px 30px rgba(20,24,30,.12);font-size:13px;margin-top:10px}
 .pdf-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #1A1D21;padding-bottom:12px}
-.pdf-head .logo{background:#1A1D21;color:#fff}
+.pdf-head .logo{flex:none;background:#1A1D21;color:#fff}
+/* Εικόνα: το κουτί παίρνει το σχήμα της. Το εργαλείο του PDF δεν ξέρει object-fit, και σε τετράγωνο κουτί την τέντωνε. */
+.pdf-head .logo.pic{width:auto;height:auto;border-radius:0;background:none}
+.pdf-head .logo.pic img{display:block;width:auto;height:auto;max-width:120px;max-height:52px;border-radius:0}
 .pdf h2{font-size:18px;font-weight:800;margin-top:14px}
 .pdf .who{color:#5E646B;margin-top:2px}
 .pdf table{width:100%;border-collapse:collapse;margin-top:14px}
@@ -597,6 +600,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .go-ask p{margin:6px 0 14px;color:var(--dim)}.go-ask strong{color:var(--ink);overflow-wrap:anywhere}
 .go-ask>div{max-height:100%;overflow:auto}.go-ask ol{margin:-6px 0 14px;padding-left:24px;line-height:1.45;overflow-wrap:anywhere}
 .go-ask .ghost{width:100%;min-height:48px;margin-top:8px}
+.same-ask .ghost{padding:10px 14px;text-align:left;overflow-wrap:anywhere}.same-ask .ghost b{display:block;font-size:17px}.same-ask .ghost small{display:block;margin-top:2px;font-size:14px;line-height:1.4;font-weight:400;color:var(--dim)}
 .loc{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px;background:var(--paper)}
 .loc-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .loc-st{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--line);white-space:nowrap}
@@ -788,7 +792,7 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .pdf .accept{margin-top:16px;border-top:1px solid #D8DADD;padding-top:10px;break-inside:avoid;page-break-inside:avoid}
 .pdf .accept h3{font-size:14px;font-weight:800}
 .pdf .accept p{margin-top:4px}
-.pdf .accept .sig{display:block;max-width:220px;max-height:90px;margin-top:8px}
+.pdf .accept .sig{display:block;max-width:min(220px,100%);max-height:90px;margin-top:8px}
 .pdf .accept .sig-who,.pdf .pdf-sign-tech .sig-who{display:flex;gap:14px;justify-content:space-between;border-top:1px solid #1A1D21;max-width:260px;padding-top:4px;margin-top:2px;font-size:12px}
 /* «Πότε πας;»: η μέρα της δουλειάς, κάτω από τον πελάτη */
 .when{margin-top:10px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 16px 4px}
@@ -1831,6 +1835,11 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
   <dialog class="go-ask" id="goAsk" role="alertdialog" aria-labelledby="goAskText" aria-describedby="goAskWhere">
     <div><b id="goAskText">Σίγουρα θες να πας στο Google Maps;</b><p><span id="goAskLead">Θα σταλεί μόνο:</span> <strong id="goAskWhere"></strong></p><ol id="goAskStops" hidden></ol><p id="goAskNote" hidden></p><p id="goAskApprox" hidden>Η θέση είναι κατά προσέγγιση. <button type="button" class="linkbtn" id="goAskFix">Διόρθωσέ τη πρώτα</button></p>
       <button type="button" class="primary" id="goAskYes">Ναι, πάμε</button><button type="button" class="ghost" id="goAskNo">Όχι, μένω εδώ</button></div>
+  </dialog>
+  <!-- Ίδιο όνομα με πελάτη που υπάρχει (src/clients-ui.js) -->
+  <dialog class="go-ask same-ask" id="sameAsk" aria-labelledby="sameTitle">
+    <div><b id="sameTitle"></b><p>Για να μπει η προσφορά στη σωστή καρτέλα.</p><div id="sameList"></div>
+      <button type="button" class="ghost" id="sameNo"><b>Όχι, είναι άλλος</b><small>Φτιάχνεται νέα καρτέλα</small></button></div>
   </dialog>
   <div class="sign-pad" id="signPad" role="dialog" aria-modal="true" aria-labelledby="signText" hidden>
     <p class="sign-text" id="signText"></p>

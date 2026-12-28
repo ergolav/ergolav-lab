@@ -29,6 +29,15 @@ export function cleanSignature(s){
   return {png: s.png, name, at: s.at, hash: s.hash};
 }
 
+/** Αρκεί για υπογραφή; strokes: [[{x, y}…]…] σε px οθόνης. Τελείες, πατήματα και μια μικρή γραμμή δεν είναι υπογραφή· μια μονογραφή είναι. */
+export function looksSigned(strokes){
+  const pts = (strokes || []).flat();
+  if(pts.length < 2) return false;
+  const ink = strokes.reduce((sum, s) => sum + s.reduce((n, p, i) => n + (i ? Math.hypot(p.x - s[i - 1].x, p.y - s[i - 1].y) : 0), 0), 0);
+  const span = k => { const v = pts.map(p => p[k]); return Math.max(...v) - Math.min(...v); };
+  return ink >= 80 && span('x') >= 20 && span('y') >= 8;
+}
+
 /** Νέα υπογραφή για αυτή την προσφορά, ή {error}. */
 export function makeSignature(q, {png, name}, now = Date.now()){
   const n = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';

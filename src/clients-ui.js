@@ -2,7 +2,7 @@
 // καρτέλα (στοιχεία που διορθώνονται + οι προσφορές του). Οι δουλειές της ημέρας φαίνονται μόνο στο Ημερολόγιο.
 // Με το flag κλειστό το mountClients ΔΕΝ καλείται: τίποτα δεν φαίνεται, τίποτα δεν αποθηκεύεται.
 import { telOf } from './places.js';
-import { listClients, getClient, saveClient, deleteClient, suggest, clientField, commitClient, quotesOf, placeOf, matches, LIMITS } from './clients.js';
+import { listClients, getClient, saveClient, deleteClient, suggest, suggestionText, lastJob, sameName, clientField, commitClient, quotesOf, placeOf, matches, LIMITS } from './clients.js';
 import { navUrlText } from './nav.js';
 import { splitClient } from './calendar.js';
 import { STATUS } from './calendar-ui.js';
@@ -26,7 +26,7 @@ const navHtml = place => {
 export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote, onChange = () => {}, home, now = Date.now,
   onCard = () => {}, locationFor = null, addressBox = null, onDeleted = () => {}}){
   const input = $('client');
-  let picked = null, samePhone = false, pickedText = '', cardId = null, cardBack = null;
+  let picked = null, samePhone = false, pickedText = '', other = '', cardId = null, cardBack = null;
   $('clientMore').hidden = false;
 
   // ── Προτάσεις κάτω από το «Πελάτης»: ό,τι γράφει (ή λέει με το μικρόφωνο του πληκτρολογίου) ──
@@ -62,12 +62,34 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
     $('clientAddress').value = c.address;
   }
 
+  // ── Ίδιο όνομα με πελάτη που υπάρχει, και τίποτα δεν δείχνει αν είναι ο ίδιος: ρωτά πριν από το PDF ──
+  /** true: άνοιξε η ερώτηση, και μόλις απαντήσει τρέχει το next. */
+  function ask(next){
+    const list = other && other === input.value ? [] : sameName({client: input.value, phone: $('clientPhone').value, address: $('clientAddress').value, picked, samePhone});
+    if(!list.length) return false;
+    const box = $('sameAsk'), all = quotes();
+    $('sameTitle').textContent = `Έχεις ήδη πελάτη «${list[0].name}». Είναι ο ίδιος;`;
+    $('sameList').innerHTML = list.map(c => `<button type="button" class="ghost" data-same="${esc(c.id)}"><b>Ναι, ο ίδιος</b><small>${esc([suggestionText(c, lastJob(c.id, all)).slice(c.name.length).replace(/^ · /, ''), c.phone].filter(Boolean).join(' · ') || 'Χωρίς άλλα στοιχεία')}</small></button>`).join('');
+    box.onclick = e => {
+      const b = e.target.closest('button');
+      if(!b) return;
+      const id = b.dataset.same;
+      box.close();
+      if(id && getClient(id)){ picked = id; pickedText = input.value; }      // ό,τι έγραψε τώρα μένει, και συμπληρώνει την καρτέλα
+      else if(b.id === 'sameNo') other = input.value;
+      else return;
+      next();
+    };
+    box.showModal();
+    return true;
+  }
+
   // ── Αποθήκευση της προσφοράς: ο πελάτης της (νέος, αν δεν υπάρχει) ──
   /** Τα πεδία της προσφοράς για τον πελάτη: {client_id?, client_phone?, client_address?}. */
   function commit(){
-    const c = commitClient({client: input.value, phone: $('clientPhone').value, address: $('clientAddress').value, picked, samePhone});
+    const c = commitClient({fresh: other === input.value && !!other, client: input.value, phone: $('clientPhone').value, address: $('clientAddress').value, picked, samePhone});
     if(!c) return {};
-    samePhone = false;
+    samePhone = false; other = '';
     picked = c.id; pickedText = input.value;
     onChange();
     syncButton();
@@ -142,7 +164,7 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
 
   syncButton();
   return {
-    commit, syncButton, openCard, open,
+    ask, commit, syncButton, openCard, open,
     /** Ο πελάτης id μπαίνει στη νέα προσφορά (όπως το πάτημα σε πρόταση). */
     choose(id){ const c = getClient(id); if(c) pick(c); },
     /** Ο επόμενος πελάτης έρχεται από αίτημα: δεν ενώνεται με υπάρχοντα επειδή έχει το ίδιο μικρό όνομα. */

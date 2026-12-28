@@ -191,3 +191,14 @@ test('συγχρονισμός: καρτέλα πελάτη + υπογραφή �
   assert.equal(one.log.upsert[0][0].data.signature.png, PNG);
   assert.ok(!('signature_png' in one.log.upsert[0][0]));
 });
+
+test('τελεία, πατήματα ή μικρή γραμμή δεν είναι υπογραφή· μονογραφή και κανονική υπογραφή είναι', async () => {
+  const {looksSigned} = await import('../src/signature.js'), P = (...a) => a.map(([x, y]) => ({x, y}));
+  assert.equal(looksSigned([]), false); assert.equal(looksSigned(undefined), false);
+  assert.equal(looksSigned([P([50, 50])]), false, 'τελεία');
+  assert.equal(looksSigned([P([50, 50], [51, 50], [51, 51])]), false, 'τελεία που κουνήθηκε');
+  assert.equal(looksSigned([P([10, 10]), P([90, 40]), P([150, 80])]), false, 'πατήματα σε διάφορα σημεία');
+  assert.equal(looksSigned([P([10, 50], [200, 50])]), false, 'ίσια γραμμή');
+  assert.equal(looksSigned([P([10, 60], [10, 10], [45, 12])]), true, 'μονογραφή «Γ»');
+  assert.equal(looksSigned([Array.from({length: 40}, (_, i) => ({x: 50 + i * 4.5, y: 90 + Math.sin(i / 2.2) * 26}))]), true);
+});

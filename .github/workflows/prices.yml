@@ -25,6 +25,13 @@ jobs:
     env:
       HAS_SUPABASE: ${{ secrets.SUPABASE_URL != '' && secrets.SUPABASE_SECRET_KEY != '' }}
     steps:
+      # Πρώτο βήμα: αν το «Run workflow» πατηθεί κατά λάθος, σταματά εδώ, πριν διαβάσει οτιδήποτε. Ανοίγει μόνο με τη μεταβλητή PRICES_ALLOWED = yes
+      # (Settings → Secrets and variables → Actions → Variables), που δεν υπάρχει.
+      - name: Κλειδωμένο μέχρι να υπάρξουν άδειες
+        if: vars.PRICES_ALLOWED != 'yes'
+        run: |
+          echo "Η ανάγνωση των καταστημάτων είναι σταματημένη: docs/PRICE_MONITORING.md, «Όρια»."
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

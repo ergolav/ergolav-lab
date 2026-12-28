@@ -281,7 +281,7 @@ const wordTok = w => norm(w).replace(/[«»"'().,;:!?]/g, '');
 // πρόσωπο («στις 10 το πρωί», «σε 3 μέρες», «οδός Ερμού 25», «κύριος Νικολάου»).
 const STOP = new Set(['για','τον','την','τη','το','τα','του','τησ','των','στο','στη','στην','στον','στα','στουσ','στισ','σε','με','απο',
   'ο','η','οι','ενα','ενασ','μια','θα','να','πιο','ακομα','ακομη','ολα','ολο','αλλο','αλλα','που','πωσ','οτι','κι']);
-const NOISE = /^(ωρα|ωρεσ|ωρων|πρωι|απογευμ|βραδ|μεσημερ|λεπτ|μερα|μερεσ|ημερ|εβδομαδ|μηνα|μηνεσ|τηλ|κινητ|οδοσ|οδο$|λεωφ|οροφ|κυρ|ευρω|eur|φπα|ποσοστ|εργασ|αυριο|σημερα|μεθαυριο|χθεσ|δευτερ|τριτη|τεταρτη|πεμπτ|παρασκευ|σαββατ|κυριακ|ιανουαρ|φεβρουαρ|μαρτ|απριλ|μαιου|μαιοσ|ιουν|ιουλ|αυγουστ|σεπτεμβρ|οκτωβρ|νοεμβρ|δεκεμβρ)/;
+const NOISE = /^(ωρα|ωρεσ|ωρων|πρωι|απογευμ|βραδ|μεσημερ|λεπτ|μερα|μερεσ|ημερ|εβδομαδ|μηνα|μηνεσ|τηλ$|τηλεφων|κινητ(?:ο|ου|α|ων)$|οδοσ|οδο$|λεωφ|οροφο|οροφων$|κυρ|ευρω|eur|φπα|ποσοστ|εργασ|αυριο|σημερα|μεθαυριο|χθεσ|δευτερ|τριτη|τεταρτη|πεμπτ|παρασκευ|σαββατ|κυριακ|ιανουαρ|φεβρουαρ|μαρτ|απριλ|μαιου|μαιοσ|ιουν|ιουλ|αυγουστ|σεπτεμβρ|οκτωβρ|νοεμβρ|δεκεμβρ)/;
 // Λέξεις που δεν είναι μέρος του ονόματος υλικού («θέλω ροπ» → «Ροπ», «επίσης σιφόνι»).
 const ASK_WORDS = new Set(['θελω','θελουμε','θελει','βαλε','βαλτε','βαζουμε','βαλουμε','βαζω','χρειαζεται','χρειαζονται','χρειαζομαι',
   'χρειαζομαστε','επισησ','ακομα','ακομη','λοιπον','ε','εε','εμ','παρε','παρτε','φερε','φερτε','και','μου','μασ']);
@@ -402,6 +402,86 @@ function splitLabor(seg, i, segs){
   return [raw.slice(0, at).join(' '), raw.slice(at).join(' ')];
 }
 
+// ── Εργασία πάνω σε κάτι που υπάρχει ήδη: «ξεβούλωμα λεκάνης», «επισκευή θερμοσίφωνα», «ξήλωμα νιπτήρα» ──
+// Δεν χρεώνει ΚΑΙΝΟΥΡΓΙΟ είδος: γίνεται γραμμή εργασίας με το όνομα που ειπώθηκε, και την τιμή την γράφει ο τεχνικός.
+// Όχι η «αλλαγή» και η «αντικατάσταση»: εκεί μπαίνει καινούργιο.
+const SERVICE = /^(ξεβουλω|ξεβουλον|βουλωμεν|βουλωσ|αποφραξ|αποφρασ|ξεφραξ|επισκευ|επιδιορθω|μερεμετ|καθαρισ|καθαριζ|συντηρησ|σερβισ$|ελεγχο|ελεγχω|ελεγξ|ρυθμιση$|μετακιν|σταζει$|σταζουν$)/;
+const TEAR = /^(ξηλω|αποξηλω|καθαιρεσ|απεγκαταστασ|ξεμοντ)/, TEAR_OFF = new Set(['tile', 'screed', 'plaster', 'drywall', 'waterproof']);
+const GEN_END = /(ου|ησ|ων)$/;                  // «διακόπτης ελέγχου», «υλικά καθαρισμού»: προσδιορίζει, δεν είναι η εργασία
+const FITS = /^(με|μαζι|συν|βαλ|βαζ|τοποθετ|εγκαταστ|αλλαγ|αλλαζ|αλλαξ|αντικατ|νεο|νεα|νεασ|νεου|καινουρ)/;      // από εδώ και πέρα μπαίνει κάτι
+const cleanTokens = seg => norm(seg).split(/\s+/).map(t => t.replace(/[«»'()"]/g, '').replace(/[.,;:!?]+$/, ''));
+/** {at, item}: η λέξη της εργασίας και το είδος που αφορά (-1: κανένα). null αν η φράση δεν λέει τέτοια εργασία. */
+function workAt(t){
+  const at = t.findIndex(w => (SERVICE.test(w) || TEAR.test(w)) && !GEN_END.test(w));
+  if(at < 0) return null;
+  let item = -1;
+  for(let i = at + 1; i < t.length; i++){
+    if(FITS.test(t[i])) break;
+    // Αριθμός μόνο κολλητά στην εργασία («ξεβούλωμα δύο λεκανών»)· αλλιώς αρχίζει άλλο υλικό («επισκευή μπάνιου 10 μέτρα σωλήνα»).
+    if(toNumber(t[i], t[i + 1]) != null && !t.slice(at + 1, i).every(w => STOP.has(w) || toNumber(w) != null)) break;
+    const it = findItem(t, i);
+    if(it && it.id !== 'demolition'){ item = i; break; }
+  }
+  return {at, item};
+}
+/** Κόβει τη φράση ώστε η εργασία να μείνει μόνη της: «μπαταρία νιπτήρα | ξεβούλωμα λεκάνης | με σιφόνι». */
+function splitWork(seg){
+  const raw = seg.split(/\s+/).filter(Boolean), t = cleanTokens(seg), w = workAt(t), isItem = i => { const it = findItem(t, i); return it && it.id !== 'demolition'; };
+  if(!w) return [seg];
+  const before = t.slice(0, w.at).findIndex((_, i) => isItem(i));
+  if(w.item < 0) return before < 0 || w.at === t.length - 1 ? [seg] : [raw.slice(0, w.at).join(' '), raw.slice(w.at).join(' ')];
+  let end = t.length;
+  for(let k = w.item + 1; k < t.length; k++) if((FITS.test(t[k]) || toNumber(t[k], t[k + 1]) != null) && t.slice(k).some((_, i) => isItem(k + i))){ end = k; break; }
+  const from = before < 0 ? 0 : w.at;
+  return [raw.slice(0, from), raw.slice(from, end), raw.slice(/^(με|μαζι|συν)$/.test(t[end] || '') ? end + 1 : end)].map(x => x.join(' ')).filter(Boolean);
+}
+/** «Ξεβούλωμα λεκάνης και νιπτήρα» → «ξεβούλωμα λεκάνης και ξεβούλωμα νιπτήρα». Μόνο σε γενική πτώση: το «…και μπαταρία» είναι καινούργιο. */
+const MASC = /(ηρασ|ωνασ|ακασ|ηνασ|υτησ|πτησ|ητησ|ατησ)$/, MASC_GEN = /(ηρα|ωνα|ακα|ηνα|υτη|πτη)$/;
+function spreadWork(text){
+  return text.split('\n').map(line => {
+    const part = line.split(/(\s(?:και|κι)\s)/iu);
+    let word = '';
+    for(let i = 0; i < part.length; i += 2){
+      const pieces = part[i].split(/[.,;!?·](?=\s|$)/), head = cleanTokens(pieces[0].trim()).filter(w => w && !STOP.has(w));
+      const same = word && head.length && (findItem(head, 0) ? head.length <= 3 : head.length === 1 && /(ησ|ασ|ου)$/.test(head[0]) && !NOISE.test(head[0])) && head.every(w => toNumber(w) == null && !FITS.test(w) && !SERVICE.test(w)) && !MASC.test(head[0]) && (/(ου|ησ|ασ|ων)$/.test(head[0]) || MASC_GEN.test(head[0]));
+      if(same) part[i] = part[i].replace(/^\s*/, m => m + word + ' ');
+      const last = pieces.at(-1).trim(), w = workAt(cleanTokens(last));
+      word = same && pieces.length === 1 ? word : w && w.item >= 0 ? last.split(/\s+/)[w.at] : '';
+    }
+    return part.join('');
+  }).join('\n');
+}
+/** Η γραμμή της εργασίας. Το ποσό που ειπώθηκε («ξεβούλωμα λεκάνης 80 ευρώ») βγαίνει από το όνομα και προτείνεται στην εργασία. */
+function workLine(seg){
+  const raw = seg.split(/\s+/).filter(Boolean), t = cleanTokens(seg), e = t.findIndex((w, i) => MONEY.test(w) || (EURO.test(w) && i > 0));
+  let price = null, words = raw;
+  if(e >= 0){
+    const last = MONEY.test(t[e]) ? e : e - 1, from = numStart(t, last), a = laborAmount(t.slice(from, e + 1));
+    if(a?.cents && !t.some(w => /^φπα/.test(w))) price = a.cents;
+    if(a) words = raw.filter((_, i) => (i < from || i > e) && !(i === from - 1 && /^(για|με|στα|προσ)$/.test(t[i])) && !/^(φπα|εργασια)$/.test(t[i]) && !(/^(με|χωρισ|συν|και|το|τον)$/.test(t[i]) && /^φπα/.test(t[i + 1] || '')));
+  }
+  // Διάρκεια («δύο ώρες»): μένει στο όνομα, δεν γίνεται πλήθος. Με πλήθος δεν ξέρουμε αν το ποσό είναι για όλα ή για το ένα: το γράφει ο ίδιος.
+  const time = laborTime(cleanTokens(words.join(' '))), line = unknownLine(words.join(' '));
+  if(time) Object.assign(line, {name: words.join(' ').replace(/^./, c => c.toUpperCase()), qty: 1, unit: 'τεμ.', qtyCheck: false});
+  return {...line, unit: line.unit || 'τεμ.', keep: true, work: true, ...(price && line.qty === 1 && {price})};
+}
+// Αλλάζει το ένα με το άλλο: το πρώτο φεύγει, δεν χρεώνεται («αλλάζω τη μπανιέρα με ντουζιέρα»).
+const SWAPS = new Set(['bathtub>shower', 'bathtub>cabin', 'shower>bathtub', 'tap>mixer']);
+function swapped(tokens, items){
+  const c = tokens.findIndex(t => /^(αλλαγ|αλλαζ|αλλαξ|αντικατ|μετατροπ)/.test(t)); if(c < 0) return -1;
+  const a = items.findIndex((it, i) => it && i > c), w = tokens.findIndex((t, i) => i > a && /^(με|σε)$/.test(t)), b = items.findIndex((it, i) => it && i > w);
+  return a >= 0 && w > a && b > w && SWAPS.has(items[a].id + '>' + items[b].id) ? a : -1;
+}
+/** Σκέτος αριθμός αμέσως μετά το είδος που είναι μέγεθος και όχι πλήθος: «πίνακας 24», «θερμοσίφωνας 80», «ασφάλεια 16». Μέγεθος που δεν
+ *  έχουμε («πίνακας 30») θα ρωτηθεί. Πληθυντικός («ασφάλειες 16»), μικρός αριθμός ή μονάδα μετά: μένει ποσότητα. */
+function sizeAfter(item, token, n, alone){
+  if(item.unit !== 'τεμ.' || !item.options || /(εσ|οι|ουσ|ων)$/.test(token)) return null;
+  const known = item.options.flatMap(optSizes).find(s => s.v.length === 1 && ['slot', 'vol', 'len', 'amp', 'out'].includes(s.kind) && s.v[0] === n);
+  if(known) return known;
+  const s = item.options.flatMap(optSizes).find(s => s.v.length === 1 && ['slot', 'vol', 'len'].includes(s.kind));
+  return alone && s && n >= 5 ? {kind: s.kind, v: [n], label: `${fmtNum(n)} ${{slot: 'θέσεων', vol: 'λ.', len: 'εκ.'}[s.kind]}`} : null;
+}
+
 /** Ποσό εργασίας από φράση με «εργασία»: {cents} ή {ask} όταν ο αριθμός είναι ασαφής· null αν δεν ειπώθηκε ποσό.
  *  ΜΟΝΟ εδώ (φωνή + «ευρώ/€»): τελεία και ακριβώς 3 ψηφία = χιλιάδες («1.200 ευρώ» → 1200). Αλλού αυστηρά όπως number.js. */
 const DURATION = /^(ωρ(α|εσ|ων|ιτσα|ουλεσ)|(η)?μερ(α|εσ|ων)|μεροκαματ|(ε)?βδομαδ|λεπτ(α|ων)$)/;
@@ -494,10 +574,10 @@ export function calcParts(line, lines){
 }
 
 export function parse(text){
-  text = cleanText(text);
-  const lines = [], unknown = [];
+  text = spreadWork(cleanText(text));
+  const lines = [], unknown = [], works = [];
   let title = '', correcting = false, lastLine = null, prevCorr = false, labor = null;
-  for(const rawSeg of text.split(SPLIT).flatMap(s => s ? splitCorrection(s.trim()) : []).flatMap(splitLabor)){
+  for(const rawSeg of text.split(SPLIT).flatMap(s => s ? splitCorrection(s.trim()) : []).flatMap(splitLabor).flatMap(splitWork)){
     const seg = rawSeg.trim();
     if(!seg) continue;
     // Η κάθετος χωρίζει λέξεις, εκτός από ίντσες («3/4»).
@@ -505,7 +585,7 @@ export function parse(text){
       .map(t => t.replace(/[«»'()]/g, '').replace(/"(?!$)/g, '')).filter(Boolean);
     // «Εργασία 1.200 ευρώ»: ποσό για την εργασία της δουλειάς — όχι γραμμή υλικού.
     const candidates = tokens.map((_, k) => findItem(tokens, k));
-    if(tokens.some(t => t.startsWith('εργασ')) && !candidates.some(Boolean)){
+    if(tokens.some(t => t.startsWith('εργασ')) && !candidates.some(Boolean) && !workAt(cleanTokens(seg))){
       const a = laborAmount(tokens);
       if(a){
         // Διάρκεια: στην ερώτηση δείχνουμε τις λέξεις όπως γράφτηκαν, με τους τόνους τους.
@@ -514,6 +594,23 @@ export function parse(text){
         continue;
       }
     }
+    const job = workAt(cleanTokens(seg));
+    if(job){
+      const on = job.item >= 0 ? findItem(cleanTokens(seg), job.item) : null, paid = tokens.some(t => EURO.test(t) || MONEY.test(t));
+      const alone = !on && job.at === tokens.length - 1 && candidates.some(c => c && c.id !== 'demolition');      // «θερμοσίφωνας επισκευή»
+      // Πλακάκια, σοβάδες: το «ξήλωμα» του καταλόγου. Με τετραγωνικά δικό τους, δική του τιμή.
+      const catalog = on && TEAR.test(cleanTokens(seg)[job.at]) && TEAR_OFF.has(on.id) && !tokens.some((t, k) => toNumber(t, tokens[k + 1]) != null);
+      // «Επισκευή λεκάνης», «επισκευή διαρροής»: γραμμή, όχι τίτλος. Τίτλος μένει μόνο για χώρο («επισκευή κουζίνας»).
+      const thing = !candidates.some(Boolean) && !hasAny(tokens, ROOM_WORDS) && scrub(seg).split(/\s+/).map(wordTok).some((w, k, all) => k > all.findIndex(x => SERVICE.test(x)) && isContent(w));
+      if((on || alone || thing || (paid && !candidates.some(Boolean))) && !catalog){
+        if(!tokens.slice(0, job.at).some(t => NEG.has(t))) works.push({seg, at: lines.length});
+        prevCorr = false; lastLine = null;
+        continue;
+      }
+      if(catalog) for(let k = 0; k < candidates.length; k++) if(candidates[k] && candidates[k].id !== 'demolition') candidates[k] = undefined;
+    }
+    const gone = swapped(tokens, candidates);
+    if(gone >= 0){ const id = candidates[gone].id; candidates.forEach((c, k) => { if(c?.id === id) candidates[k] = undefined; }); }
     let pending = null, pendingAt = -1, found = 0, lastNum = -2;
     // Η σκέτη «μισή» αφορά διάσταση σε εξάρτημα με σπείρωμα, εκτός αν ακολουθεί μονάδα ποσότητας.
     const attr = attributes(tokens, k => (candidates.slice(0, k).findLast(Boolean) ?? candidates.slice(k + 1).find(Boolean))?.inch);
@@ -574,6 +671,10 @@ export function parse(text){
       if(bn != null && !unitOf(tokens[i + 2] || '') && item.options?.some(o => o.sec === bn)){
         bare = {kind: 'sec', v: [bn], label: fmtNum(bn)};
         used.add(i + 1);
+      } else if(bn != null && !unitOf(tokens[i + 2] || '') && !SIZE_UNIT[tokens[i + 2]]){
+        const more = items.some((it, k) => k > i + 1 && it && it !== item);
+        bare = sizeAfter(item, tokens[i], bn, !more) ?? undefined;
+        if(bare) used.add(i + 1);
       }
       // Ειπώθηκε μονάδα αμέσως μετά τον αριθμό («δέκα μέτρα», «σωλήνας 12 μ.»);
       let unitSaid = pending != null && !!unitOf(tokens[lastNum + 1] || '');
@@ -692,6 +793,7 @@ export function parse(text){
     l.dupAsk = {times: l.mentions.length, opts: [...new Set([...said, sum])].sort((a, b) => a - b)};
     l.qty = sum;
   }
+  for(const w of works.reverse()) lines.splice(Math.min(w.at, lines.length), 0, workLine(w.seg));      // στη σειρά που ειπώθηκαν
   for(const u of unknown) lines.push(unknownLine(u));
 
   return {title: title ? title[0].toLowerCase() + title.slice(1) : '', lines, labor};

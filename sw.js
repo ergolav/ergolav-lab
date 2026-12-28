@@ -10,7 +10,7 @@
 // - Ειδοποιήσεις (docs/push.md): τις δείχνει, και στο πάτημα ανοίγει το αίτημα που αφορούν. Τίποτα δεν αποθηκεύεται εδώ.
 
 // <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.
-const VERSION = '2710a8f34fa0';
+const VERSION = '510e8c88d9aa';
 const FILES = [
   'icons/apple-touch-icon.png',
   'icons/badge-96.png',
@@ -54,6 +54,7 @@ const FILES = [
   'src/day-guide.js',
   'src/day-jobs.js',
   'src/day-map.js',
+  'src/device-data.js',
   'src/expenses.js',
   'src/free-days.js',
   'src/geocode.js',

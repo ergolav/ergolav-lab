@@ -75,6 +75,7 @@ async function open(query, {seeds = seed(), width = 390, height = 800, colorSche
     window.SpeechRecognition = class { start(){ setTimeout(() => this.onresult?.({results: [Object.assign([{transcript: 'Μία μπαταρία νιπτήρα εργασία 80 ευρώ'}], {isFinal: true})]}), 50); } stop(){ setTimeout(() => this.onend?.(), 10); } abort(){ this.stop(); } };
     window.__opened = []; window.open = u => { window.__opened.push(u); return null; };
     if(!localStorage['test.seeded']) for(const [k, v] of Object.entries({...seeds, 'test.seeded': '1', ...(!noProfile && {'ergolav.profile': JSON.stringify(profile)})})) localStorage.setItem(k, v);
+    if(localStorage['test.out']) return;      // αποσυνδέθηκε: η επόμενη φόρτωση δεν τον ξανασυνδέει
     uid = localStorage['test.uid'] || uid;
     localStorage.setItem('sb-' + ref + '-auth-token', JSON.stringify({refresh_token: 'fixture', access_token: 'fixture', expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: uid, email: team}}));
   }, {ref, uid, team, seeds, profile, noProfile});
@@ -100,6 +101,19 @@ const openMap = async p => { await p.click('#mapOpen'); await p.waitForSelector(
 const at = hm => { const base = Date.parse(day + 'T' + hm + ':00Z'); for(const h of [2, 3]) if(new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(base - h * 36e5) === hm) return base - h * 36e5; return base; };
 
 const cases = {
+  async leave(){
+    // Αποσύνδεση: λέει τι υπάρχει μόνο εδώ. Μένει όπως είναι, εκτός αν τσεκάρει να σβηστεί. Και στο /app/, που έχει την ίδια μνήμη.
+    for(const [width, colorScheme] of [[360, 'light'], [320, 'dark']]){
+      const s = seed({shop: {address: 'Οδός Βάσης 1', area: '', lat: 37.99, lng: 23.77}}); s['ergolav.expenses'] = JSON.stringify({[uid]: [{id: 1, what: 'Βενζίνη', sum: 100, month: day.slice(0, 7)}]});
+      const p = await open('?preview=play', {width, height: 780, colorScheme, clock: at('08:10'), seeds: s, mobile: true}), box = () => p.isVisible('#acctOutBox'), kept = () => p.evaluate(() => /Δοκιμή|Βάσης|Βενζίνη|Πρατίνου/.test(JSON.stringify(localStorage)));
+      await start(p); await p.click('#acctBtn'); await p.click('#acctSignOut'); assert.match(await p.innerText('#acctOutNote'), /5 προσφορές, 5 πελάτες, έξοδα, διεύθυνση βάσης\. Υπάρχουν μόνο εδώ/); assert.deepEqual([await p.isChecked('#acctOutWipe'), await p.innerText('#acctOutYes')], [false, 'Αποσύνδεση']);
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); await p.locator('#acctOutBox').scrollIntoViewIfNeeded(); await shot(p, 'leave-' + width, false);
+      await p.check('#acctOutWipe'); assert.equal(await p.innerText('#acctOutYes'), 'Σβήσε τα και αποσύνδεση'); await p.click('#acctOutNo'); assert.equal(await box(), false); assert.equal(await kept(), true, 'σβήστηκαν με «Άκυρο»');
+      await p.click('#acctSignOut'); assert.equal(await p.isChecked('#acctOutWipe'), false, 'έμεινε τσεκαρισμένο'); await p.check('#acctOutWipe'); await p.evaluate(() => { window.before = 1; localStorage['test.out'] = '1'; }); await p.click('#acctOutYes');
+      await p.waitForFunction(() => !window.before && document.querySelector('#s-roles.on, #s-login.on')); assert.equal(await kept(), false, 'κάτι έμεινε στη συσκευή'); assert.match(await p.locator('#lgStatus').textContent(), /σβήστηκαν από αυτή τη συσκευή/); assert.ok(!(await p.evaluate(() => JSON.stringify(localStorage))).includes(uid)); assert.deepEqual(p.errors, []);
+    }
+    const p = await open('?preview=play', {width: 360, clock: at('08:10')}); await start(p); await p.evaluate(() => { localStorage['test.out'] = '1'; }); await p.click('#acctBtn'); await p.click('#acctSignOut'); await p.click('#acctOutYes'); await p.waitForSelector('#s-roles.on, #s-login.on'); assert.equal(await p.evaluate(() => JSON.parse(localStorage['ergolav.quotes']).length), 5, 'σβήστηκαν χωρίς να το ζητήσει'); assert.deepEqual(p.errors, []);
+  },
   async month(){
     // Οι Προσφορές: ανοίγουν στον Μήνα, οι μέρες γεμίζουν, οι χαμένες μένουν στη Λίστα, και κάθε αλλαγή αναιρείται.
     const s = seed(), J = [[0, '10:00', 'won', 1], [2, '09:00', 'won', 2], [2, '12:30', 'sent', 3], [2, '17:00', 'won', 4], [3, '10:00', 'lost', 1], [null, null, 'won', 2]].map(([d, scheduled_time, status, c], i) => ({...quote(c, 'Δουλειά ' + i, {scheduled_time, status, scheduled_date: d === null ? null : addDays(day, d)}), id: id('b', 40 + i), no: 40 + i})); s['ergolav.quotes'] = JSON.stringify(J);

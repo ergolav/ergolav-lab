@@ -41,6 +41,10 @@ const CORR_EXPLICIT = new Set(['οχι','τελικα','συγγνωμη','συ�
 // Λέξεις γεμίσματος — μια φράση μόνο από αυτές δεν είναι υλικό.
 const FILLER = new Set(['λοιπον','εεε','εε','εμ','οκ','οκει','ναι','καλα','και','ρε','που','λεμε','ας','πουμε','τελοσ','παντων','αυτα','αυτο','ετσι']);
 
+// Λόγια της κουβέντας: μόνα τους δεν είναι είδος («Και μετά.», «εντάξει», «αυτό ήταν», «τίποτα άλλο»). Με κάτι δίπλα δεν μετράνε.
+const TALK = new Set(['μετα','υστερα','επειτα','επισησ','τωρα','ενταξει','ωραια','τιποτα','αλλο','αλλα','ηταν','ειναι','τελειωσα','τελειωσαμε','ετοιμο','ετοιμοσ','πεσ','γραψε','βαλε','σημειωσε','ακου','οριστε',
+  'ευχαριστω','εντωμεταξυ','αρα','οποτε','μαλιστα','σωστα','για','να','δω','δουμε','περιμενε','μισο','λεπτο','κι','το','τα','τι','αυτη','αυτοσ','εδω','εκει','ακομα','ακομη','επιπλεον']);
+
 function numberWord(t){
   if(UNITS[t] ?? TEENS[t] ?? TENS[t] ?? HUNDREDS[t] ?? FRAC[t] ?? EN_NUM[t]) return UNITS[t] ?? TEENS[t] ?? TENS[t] ?? HUNDREDS[t] ?? FRAC[t] ?? EN_NUM[t];
   // Μία λέξη 21–99: «εικοσιπέντε», «σαρανταεφτά», «ενενηνταεννιά» (ήταν σιωπηλά 1 / «δεν είπες ποσότητα»).
@@ -463,7 +467,7 @@ function joinPauses(segs){
     const a = number(t, 0), rest = a ? t.slice(a.end + 1) : [], join = () => { out[out.length - 1] = prev.replace(/[.,;:!?]+$/, '') + ' ' + list[i]; };
     if(t.length && plain(t) && plain(p)){
       const money = MONEY.test(t[0]) ? t.slice(1) : a && EURO.test(rest[0] || '') ? rest.slice(1) : null;
-      if(money && money.every(w => /^(με|χωρισ|συν|φπα)$/.test(w)) && (workAt(p) || (p.length === 1 && /^εργασια$/.test(p[0]))) && !p.some(w => EURO.test(w) || MONEY.test(w))){ join(); continue; }
+      if(money && money.every(w => /^(με|χωρισ|συν|φπα|το|η|την|ο|ενα|μια|ενασ|καθε|μετρο|κομματι|τεμαχιο|ολα|ολεσ|μαζι)$/.test(w)) && (workAt(p) || (p.length === 1 && /^εργασια$/.test(p[0])) || p.some((_, k) => findItem(p, k)) || p.some(isContent)) && !p.some(w => EURO.test(w) || MONEY.test(w))){ join(); continue; }
       if(a && (!rest.length || (rest.length === 1 && SIZE_UNIT[rest[0]]))){
         const items = itemsOf(p), k = items.findLastIndex(Boolean), said = k >= 0 && p.some((_, j) => number(p, j)), sized = attributes(p).sizes.length > 0;
         if(k >= 0 && !sized && (rest.length || sizeAfter(items[k], p[k], a.n, true, said))){ join(); continue; }
@@ -480,6 +484,26 @@ function joinPauses(segs){
   return out;
 }
 
+// ── Τιμή που ειπώθηκε: «μπαταρία νιπτήρα 60 ευρώ», «λεκάνη 200€» ──
+const NOT_PRICE = /^(εκπτωσ|προκαταβολ|καπαρο|εναντι|εργασ|εργατικ|τοποθετ|εγκαταστ|μεταφορ|εωσ|μεχρι|πανω|κατω|αντι|δωρο|συνολ|υλικα$|υλικων$|κοστοσ|κοστιζ|κερδοσ|φορο)/;
+/** Τα ποσά σε ευρώ μιας φράσης: [{from, to, cents}] (θέσεις λέξεων). Ποσό που δεν διαβάζεται: cents null. */
+function moneyIn(t){
+  const out = [];
+  for(let i = 0; i < t.length; i++){
+    const last = MONEY.test(t[i]) ? i : EURO.test(t[i]) && i > 0 && (/^\d[\d.,]*$/.test(t[i - 1]) || isWordNumber(t[i - 1])) ? i - 1 : -1;
+    if(last < 0) continue;
+    const from = numStart(t, last), a = laborAmount(t.slice(from, i + 1));
+    out.push({from, to: i, cents: a?.cents ?? null});
+  }
+  return out;
+}
+/** Για το ένα ή για όλα; 'unit' («η μία», «το μέτρο»), 'total' («όλα μαζί»), '' αν δεν ειπώθηκε. after: οι λέξεις μετά το ποσό. */
+function perWhat(after){
+  const w = after.slice(0, 3).join(' ');
+  return /^((το|τη|την|η|ο|ανα|καθε) )?(ενα|μια|ενασ|καθε|καθενα|κομματι|τεμαχιο|μετρο|τετραγωνικο|σακι|κιλο|εκαστ)/.test(w) ? 'unit' : /^((και )?(ολα|ολεσ|ολοι|μαζι|συνολο|συνολικα)|και (τα|οι|τισ|τουσ) )/.test(w) ? 'total' : '';
+}
+const VAT = /^φπα/;
+
 /** Η γραμμή της εργασίας. Το ποσό που ειπώθηκε («ξεβούλωμα λεκάνης 80 ευρώ») βγαίνει από το όνομα και προτείνεται στην εργασία. */
 function workLine(seg){
   const raw = seg.split(/\s+/).filter(Boolean), t = cleanTokens(seg), e = t.findIndex((w, i) => MONEY.test(w) || (EURO.test(w) && i > 0));
@@ -493,6 +517,14 @@ function workLine(seg){
   const time = laborTime(cleanTokens(words.join(' '))), line = unknownLine(words.join(' '));
   if(time) Object.assign(line, {name: words.join(' ').replace(/^./, c => c.toUpperCase()), qty: 1, unit: 'τεμ.', qtyCheck: false});
   return {...line, unit: line.unit || 'τεμ.', keep: true, work: true, ...(price && line.qty === 1 && {price})};
+}
+/** Είδος εκτός καταλόγου με τιμή («ανεμιστήρας οροφής 45 ευρώ»): ήταν να χαθεί χωρίς μήνυμα. Η τιμή βγαίνει από το όνομα και μπαίνει στο πεδίο. */
+function pricedUnknown(seg){
+  const raw = seg.split(/\s+/).filter(Boolean), t = cleanTokens(seg), m = moneyIn(t);
+  if(m.length !== 1 || m[0].cents == null || t.some(w => NOT_PRICE.test(w))) return unknownLine(seg);
+  const per = perWhat(t.slice(m[0].to + 1)), line = unknownLine(raw.slice(0, m[0].from).join(' '));
+  if(!line.keep || !line.name) return unknownLine(seg);
+  return {...line, ...((line.qty === 1 || per === 'unit') && !t.some(w => VAT.test(w)) && {price: m[0].cents})};
 }
 // Αλλάζει το ένα με το άλλο: το πρώτο φεύγει, δεν χρεώνεται («αλλάζω τη μπανιέρα με ντουζιέρα»).
 const SWAPS = new Set(['bathtub>shower', 'bathtub>cabin', 'shower>bathtub', 'tap>mixer']);
@@ -644,6 +676,9 @@ export function parse(text){
     let pending = null, pendingAt = -1, found = 0, lastNum = -2;
     // Η σκέτη «μισή» αφορά διάσταση σε εξάρτημα με σπείρωμα, εκτός αν ακολουθεί μονάδα ποσότητας.
     const attr = attributes(tokens, k => (candidates.slice(0, k).findLast(Boolean) ?? candidates.slice(k + 1).find(Boolean))?.inch);
+    // Τα ποσά δεν είναι ποτέ ποσότητα: το «εξήντα πέντε ευρώ» γινόταν 65 τεμάχια.
+    const money = moneyIn(tokens), notPrice = tokens.some(t => NOT_PRICE.test(t));
+    for(const m of money) for(let k = m.from; k <= m.to; k++) attr.at.add(k);
     const used = new Set(attr.at), seen = new Set(), saidQty = new Map(), inclQty = new Set();
     const items = candidates.map((item, k) => used.has(k) ? null : item);
     // Υλικό που το περιέχει ήδη άλλο υλικό της ίδιας φράσης («νιπτήρας με έπιπλο») δεν χρεώνεται χωριστά.
@@ -728,6 +763,10 @@ export function parse(text){
           ? {dim: sizesFor(i, attr.sizes.filter(d => ['inch', 'diameter'].includes(d.kind))).map(d => d.label).join(' → ')}
           : {said: bare ?? sizesFor(i, attr.sizes)[0]});
       line.mentions = [mention];
+      // Η τιμή του: το ποσό ανάμεσα σε αυτό και στο επόμενο είδος. Ένα και καθαρό, αλλιώς μόνο το λέμε (heard) και δεν αλλάζουμε τίποτα.
+      const until = items.findIndex((it, k) => k > i && it && it !== item), own = money.filter(m => m.from > i && (until < 0 || m.from < until));
+      if(own.length === 1 && own[0].cents > 0 && !notPrice) line.quoted = {cents: own[0].cents, per: perWhat(tokens.slice(own[0].to + 1)), vat: tokens.slice(own[0].to + 1, until < 0 ? undefined : until).some((t, k, a) => VAT.test(t) && a[k - 1] !== 'χωρισ')};
+      else if(own.length) line.heard = own.map(m => tokens.slice(m.from, m.to + 1).join(' ').replace(/ ?(ευρω|eur|euro)$/, '€')).join(', ');
       // «τρία καλώδια»: αριθμός χωρίς μονάδα σε είδος που μετριέται σε μ./τ.μ. — κρατάμε τον αριθμό, ρωτάμε.
       if(!qtyMissing && !unitSaid && NEEDS_UNIT.has(line.unit)) line.qtyWhy = 'unit';
       // «εικοσιπεν μέτρα»: ποσότητα που δεν διαβάστηκε — ποτέ σιωπηλά 1, ούτε σε τεμάχια.
@@ -792,7 +831,7 @@ export function parse(text){
     // «όχι δέκα, …», «συγγνώμη, δεκαπέντε» χωρίς υλικό: διόρθωση ή άρνηση — ποτέ γραμμή «Όχι».
     if(!found && onlyCorrection && tokens.some(corrWord)) continue;
     if(found) continue;
-    if(tokens.every(t => FILLER.has(t) || CORR.has(t) || NEG.has(t))) continue;   // «όχι, συγγνώμη», «λοιπόν»
+    if(tokens.every(t => FILLER.has(t) || CORR.has(t) || NEG.has(t) || TALK.has(t))) continue;   // «όχι, συγγνώμη», «λοιπόν»
     const onlyQty = tokens.every(t => toNumber(t) != null || unitOf(t));
     if(!title && pending == null && isTitle(seg)) title = scrub(seg).replace(/[.,;:!?]+$/, '');
     else if(!onlyQty && (tokens.length >= 2 || pending != null || tokens[0].length >= 2)) unknown.push(seg);
@@ -824,7 +863,7 @@ export function parse(text){
     l.qty = sum;
   }
   for(const w of works.reverse()) lines.splice(Math.min(w.at, lines.length), 0, workLine(w.seg));      // στη σειρά που ειπώθηκαν
-  for(const u of unknown) lines.push(unknownLine(u));
+  for(const u of unknown) lines.push(pricedUnknown(u));
 
   return {title: title ? title[0].toLowerCase() + title.slice(1) : '', lines, labor};
 }

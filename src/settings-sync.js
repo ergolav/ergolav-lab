@@ -99,6 +99,7 @@ function merge(now, kept){
 const MERGED = [LOGOS, PRICES, VERSIONS, RULES, CASE_RULES, EDIT_RULES, LIBRARY, QUOTE_ANALYSES, CUSTOM];
 function bringBack(who){
   const from = k => `${KEPT}${who}.${k}`;
+  let joined = false;
   // Ο ΦΠΑ πάει μαζί με την ώρα του, και κερδίζει ο νεότερος.
   if(get(from(VAT)) !== null && (get(VAT) === null || Number(get(from(VAT_AT))) > Number(get(VAT_AT)))){ del(VAT); del(VAT_AT); }
   else if(get(VAT) !== null){ del(from(VAT)); del(from(VAT_AT)); }
@@ -111,13 +112,16 @@ function bringBack(who){
     if(k === STATE){ del(from(k)); del(k); continue; }
     if(!MERGED.includes(k)){ del(from(k)); continue; }
     let v = null; try { v = JSON.stringify(merge(JSON.parse(now), JSON.parse(kept))); } catch { /* χαλασμένο: μένει στην άκρη */ }
-    if(v !== null && set(k, v)) del(from(k));
+    if(v !== null && set(k, v)){ del(from(k)); if(k === RULES) joined = true; }
   }
+  if(joined) set(RULES_AT, String(Date.now()));      // η ένωση είναι νέα αλλαγή: ανεβαίνει
 }
 const kept = who => allKeys().some(k => k.startsWith(`${KEPT}${who}.`));
 /**
  * Ο uid δουλεύει σε αυτή τη συσκευή. 'same' | 'claimed' (δεν ανήκαν σε κανέναν· τώρα του uid) | 'reset' (ανήκαν σε άλλον, ή δεν ξέρουμε ποιανού:
- * μπήκαν στην άκρη, κατεβαίνουν του uid· η οθόνη ξαναδιαβάζει) | 'full' (δεν χώρεσε: τίποτα δεν άλλαξε, και ο λογαριασμός δεν μπαίνει, src/app.js).
+ * μπήκαν στην άκρη, κατεβαίνουν του uid· η οθόνη ξαναδιαβάζει) | 'full' (δεν χώρεσε, και είναι άλλου: τίποτα δεν άλλαξε, και ο λογαριασμός δεν μπαίνει, src/app.js) |
+ * 'hold' (δεν χώρεσε, και δεν ξέρουμε ποιανού είναι: μπαίνει, για να σβήσει παλιές προσφορές, αλλά τίποτα δεν ανεβαίνει) |
+ * 'unset' (ένας λογαριασμός σε γεμάτη συσκευή: δουλεύει όπως πριν, και οι ρυθμίσεις περιμένουν).
  * shared: δουλεύει εδώ και άλλος λογαριασμός, άρα στοιχεία χωρίς ιδιοκτήτη μπορεί να είναι δικά του. Δεν μαντεύουμε: ρωτά το unsure().
  */
 export function claimDevice(uid, {shared = false} = {}){
@@ -125,8 +129,11 @@ export function claimDevice(uid, {shared = false} = {}){
   const o = deviceOwner(), last = get('ergolav.account.profileSynced');
   if(o === uid) return 'same';
   const aside = o || (shared || (last && last !== uid) ? NOBODY : null), had = !!aside && ACCOUNT_KEYS.some(k => k !== COUNTER && get(k) !== null);
-  if(had && !putAside(aside)) return 'full';
-  if(!set(DEVICE_OWNER, uid)){ if(had) bringBack(aside); return 'full'; }
+  if(had && !putAside(aside)) return o ? 'full' : 'hold';
+  if(!set(DEVICE_OWNER, uid)){
+    if(had) bringBack(aside);
+    return o ? 'full' : had ? 'hold' : 'unset';
+  }
   if(o) wipeSettings();
   bringBack(uid);
   return had || o ? 'reset' : 'claimed';

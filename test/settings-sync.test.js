@@ -371,3 +371,15 @@ test('«Ναι, δικές μου» πάνω σε στοιχεία από άλλ
   S.claimDevice(A, {shared: true}); put({t1: {analysis: {...analysis('t1', 'Παλιά αλλού'), extra: 'x'}, updated: T0}, t2: {analysis: analysis('t2', 'Νεότερη αλλού'), updated: T0 + 90}}); S.saveVat(24, T0 + 5); localStorage.setItem('ergolav.customProducts', JSON.stringify({a: {name: 'α', cents: 500, at: T0}, b: {name: 'β', cents: 700, at: T0 + 90}}));
   S.answer(A, true); const v = an.allVersions(); assert.deepEqual(v.t1.analysis, one); assert.equal(v.t2.analysis.title, 'Νεότερη αλλού'); assert.equal(S.loadVat(), 13); const c = JSON.parse(localStorage.getItem('ergolav.customProducts')); assert.deepEqual([c.a.cents, c.b.cents], [900, 700]); assert.equal(S.unsure(A), false);
 });
+
+test('γεμάτη συσκευή χωρίς ιδιοκτήτη: ο μοναδικός λογαριασμός δεν κλειδώνεται έξω· με άγνωστα στοιχεία μπαίνει, αλλά τίποτα δεν ανεβαίνει', async () => {
+  for(const [opts, want] of [[{}, 'unset'], [{shared: true}, 'hold']]){
+    use(phone = device()); prices.remember('lekani|K1', 7700, T0); const m = localStorage, set = m.setItem, was = m.getItem('ergolav.prices'), size = () => { let n = 0; for(let i = 0; i < m.length; i++) n += m.key(i).length + m.getItem(m.key(i)).length; return n; }, cap = size() + 20; m.setItem = (k, v) => { if(size() - (m.getItem(k)?.length ?? -k.length) + String(v).length > cap) throw Object.assign(new Error('q'), {name: 'QuotaExceededError'}); set.call(m, k, v); };
+    assert.equal(S.claimDevice(A, opts), want); m.setItem = set; assert.equal(m.getItem('ergolav.prices'), was); assert.equal((await S.syncSettings(db(srv, A))).skipped, true); assert.equal(S.claimDevice(A, opts), want === 'hold' ? 'reset' : 'claimed', 'μόλις γίνει χώρος');
+  }
+});
+
+test('«Ναι, δικές μου» με κανόνες ύφους και εδώ και αλλού: ενώνονται και περιμένουν να ανέβουν', () => {
+  use(phone = device()); an.putRules([{id: 'r1', text: 'Σύντομα', created: T0 + 50}], T0 + 50); S.claimDevice(A, {shared: true}); an.putRules([{id: 'r2', text: 'Απλά', created: T0}], T0); S.answer(A, true);
+  assert.deepEqual(an.listRules().map(r => r.id).sort(), ['r1', 'r2']); assert.ok(S.pending(A).some(([k, e]) => k === 'styleRules' && e.updated > T0 + 50));
+});

@@ -1817,7 +1817,7 @@ const account = authUi = mountAccount({show, cta, reload, here: returnHere, home
   needProfile: () => openProfile(null), leaving: push?.leave,
   // Η συσκευή περνά στον λογαριασμό που συνδέθηκε ΠΡΙΝ από τον έλεγχο των στοιχείων: αν τα τοπικά ήταν άλλου, σβήνονται.
   // moving: η οδηγία του iPhone φαίνεται μία φορά μόνο, άρα περιμένει την επόμενη σελίδα.
-  onLogin: async () => { if(!ownDevice(account.userId?.())) return 'full'; viewerChanged('login'); syncAccount(); moving = await teamRecheck(); if(!moving) offlineUi.iosHint(); return moving; },
+  onLogin: async () => { const own = ownDevice(account.userId?.()); if(own === 'full') return own; viewerChanged('login'); syncAccount(); moving = await teamRecheck(); if(!moving) offlineUi.iosHint(); if(!moving && !own) return 'hold'; return moving; },
   // Κάθε κλήση στη βάση (συγχρονισμοί, τιμές, κατάλογος) περνά από εδώ: ποτέ δεδομένα άλλου λογαριασμού προς τα πάνω.
   onDb: uid => ownDevice(uid),
   quotes: QUOTES_SYNC_ENABLED ? {
@@ -1909,9 +1909,10 @@ function refreshAccountData(){
   syncRulesButton();
   clientsUi?.refresh();
 }
-/** false = γεμάτη συσκευή, δεν χωρά δεύτερος λογαριασμός: βγαίνει, χωρίς να δει ή να στείλει τίποτα του πρώτου. */
+/** true = μπορεί να μιλήσει με τον λογαριασμό. 'full' = δεν χωρά δεύτερος λογαριασμός: βγαίνει, χωρίς να δει ή να στείλει τίποτα του πρώτου. */
 function ownDevice(uid){
-  const r = claimFor(uid); if(r === 'full'){ account.noRoom(); return false; }
+  const r = claimFor(uid); if(r === 'full'){ account.noRoom(); return 'full'; }
+  if(r === 'hold'){ offlineUi.full(); return false; }      // μπαίνει, αλλά τίποτα δεν ανεβαίνει μέχρι να κάνει χώρο
   if(r === 'reset') refreshAccountData(); askWhose(); return true;
 }
 // Τιμές από πριν, σε κινητό με δύο λογαριασμούς: δεν ξέρουμε ποιανού είναι, άρα δεν ανεβαίνουν πριν απαντήσει. Μία ερώτηση ανά λογαριασμό.
@@ -1953,7 +1954,7 @@ settingsSync = QUOTES_SYNC_ENABLED && account.enabled ? createSettingsSync({getD
  */
 // full: κανόνες και δικές του τιμές τώρα (αποσύνδεση)· αλλιώς ακολουθούν τον δικό τους ρυθμό (1′ και 6 ώρες).
 async function syncAccount({full = false} = {}){
-  if(!quoteSync) return false;
+  if(!quoteSync || (account.userId?.() && ownDevice(account.userId()) !== true)) return false;
   const q = await quoteSync.run();
   const st = await settingsSync.run();
   const pr = await account.refreshProfile();

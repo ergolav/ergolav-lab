@@ -71,7 +71,7 @@ const NET_ACCOUNT = ['acctPwOpen', 'acctPwSave', 'acctEmOpen', 'acctEmSend', 'ac
  * 'all'), μετά τη διαγραφή ('gone'), και 'stay' αν η αποσύνδεση απέτυχε. Το περιμένουμε, άρα ποτέ σφάλμα και ποτέ πολλή ώρα.
  */
 export function mountAccount({show, cta, here, home = () => {}, busy = () => false, onProfileChange = () => {},
-  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => {}, leaving = async () => {}, reload = () => location.reload(), quotes = null, local = null, account = createAccount()}){
+  needProfile = () => {}, onLockChange = () => {}, onLogin = () => {}, onDb = () => true, leaving = async () => {}, reload = () => location.reload(), quotes = null, local = null, account = createAccount()}){
   if(!account.enabled) return {enabled: false, locked: () => false, canBack: () => true, back: () => false, profileSaved: async () => ({error: ''}),
     db: async () => null, userId: () => null, refreshProfile: async () => ({action: 'none'})};
 
@@ -393,7 +393,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     const back = resume && (!lockedUser || lockedUser === u?.id) ? resume : null;
     resume = null; lockedUser = null;
     setLocked(false);
-    try { const to = await onLogin(); if(to === 'full') return; if(to) enter(status); } catch { /* μένει σε αυτή τη σελίδα */ }
+    try { const to = await onLogin(); if(to === 'full') return; if(to === 'hold') return finish(back, status); if(to) enter(status); } catch { /* μένει σε αυτή τη σελίδα */ }
     const r = await account.syncProfile();
     if(r.action === 'downloaded') onProfileChange();
     if(r.action === 'conflict') return openChoice(r.local, r.remote, back);
@@ -747,7 +747,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     change: btn => pending ? undefined : signOutHere(false, btn),
     profileSaved: () => account.profileSaved(),
     // Κάθε κλήση στη βάση: πρώτα ο έλεγχος «σε ποιον ανήκει η συσκευή» (onDb), ώστε τίποτα να μην ανέβει σε λάθος λογαριασμό.
-    db: async () => { const d = await account.db(); if(d) try { if(onDb(d.userId) === false) return null; } catch {} return d; },
+    db: async () => { const d = await account.db(); if(d) try { if(onDb(d.userId) !== true) return null; } catch {} return d; },
     noRoom,
     refreshProfile: () => account.refreshProfile(),
     /** Ο συνδεδεμένος χρήστης (και χωρίς σήμα, από τη συνεδρία της συσκευής) ή null. */

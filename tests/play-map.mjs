@@ -458,7 +458,8 @@ const cases = {
   async account(){
     // Άλλος λογαριασμός στην ίδια συσκευή, με τον χάρτη ανοιχτό: τίποτα από τον προηγούμενο.
     const p = await open('?preview=play', {clock: at('08:10'), seeds: seed({shop: {address: '', area: '', lat: 37.99, lng: 23.77}})}); await start(p); await openMap(p);
-    await p.evaluate(() => { localStorage['test.uid'] = '00000000-0000-4000-8000-000000000002'; }); await p.reload(); await p.waitForSelector('#playTech:visible, #playBegin:visible, #s-start.on, #s-profile.on'); if(!await p.locator('#s-start.on').count()) await start(p); await p.click('#mapOpen'); await p.waitForSelector('#mapEmpty:not([hidden])');
+    await p.evaluate(() => { localStorage['test.uid'] = '00000000-0000-4000-8000-000000000002'; }); await p.reload(); await p.waitForSelector('#playTech:visible, #playBegin:visible, #s-start.on, #s-profile.on'); if(await p.isVisible('#playTech')) await p.click('#playTech'); if(await p.isVisible('#playBegin')) await p.click('#playBegin'); await p.waitForSelector('#s-profile.on');      // δικά του στοιχεία, όχι του πρώτου
+    assert.equal(await p.inputValue('#pfName'), ''); await p.fill('#pfName', 'Άλλος Τεχνικός'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.fill('#pfCity', 'αθην'); await p.click('#pfCitySug [data-city=athens]'); await p.click('#pfSave'); await p.waitForSelector('#s-start.on'); await p.click('#mapOpen'); await p.waitForSelector('#mapEmpty:not([hidden])');
     assert.doesNotMatch(await p.innerText('#s-map'), /Δοκιμή|Παγκράτι/);
     const owner = await p.evaluate(() => JSON.parse(localStorage['ergolav.locations']).map(l => l.uid)); assert.deepEqual([...new Set(owner)], [uid], 'καμία διεύθυνση δεν πέρασε στον δεύτερο λογαριασμό'); assert.equal(owner.length, 5, 'και του πέμπτου πελάτη, που είχε μόνο κείμενο'); assert.equal(await p.locator('.map-pin,.map-shop').count(), 0); assert.deepEqual(p.errors, []);
   },

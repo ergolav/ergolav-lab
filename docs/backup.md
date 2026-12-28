@@ -24,7 +24,7 @@
 
 1. Κατέβασε το https://github.com/ergolav/ergolav-lab/archive/refs/heads/lab.zip → δεξί κλικ → **Εξαγωγή όλων**.
 2. Στον νέο φάκελο: `tools` → `backup` → `windows` → διπλό κλικ στο **EGKATASTASI.cmd**.
-3. Στο παράθυρο: η διεύθυνση της βάσης (Supabase → Connect → Session pooler, με το `[YOUR-PASSWORD]` όπως είναι), ο κωδικός της βάσης, και ο
+3. Στο παράθυρο: η διεύθυνση της βάσης (Supabase → Connect → Session pooler, με το `[YOUR-DATABASE-PASSWORD]` όπως είναι), ο κωδικός της βάσης, και ο
    κωδικός των αντιγράφων από το Bitwarden.
 4. Παίρνει αμέσως ένα αντίγραφο. Μόνο αν πετύχει, γράφει «ΕΤΟΙΜΟ» και το βάζει να τρέχει μόνο του.
 

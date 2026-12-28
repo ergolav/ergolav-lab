@@ -10,7 +10,7 @@ function Check($ok, [string]$what){ if(-not $ok){ throw "FAIL: $what" }; Write-H
 function Name([double]$days){ "ergolav-$REF-$([DateTime]::UtcNow.AddDays(-$days).ToString('yyyyMMddTHHmmss'))Z.sql.gz.enc" }
 function Files { @(Get-ChildItem -LiteralPath $out -File | Where-Object { $_.Name -like '*.enc' } | ForEach-Object Name | Sort-Object) }
 function Run-Setup([hashtable]$in = @{}, [string[]]$more = @()){
-  $env:ERGOLAV_SETUP_CONN = $(if($in.conn){ $in.conn } else { "postgresql://postgres.${REF}:[YOUR-PASSWORD]@localhost:5432/postgres" }); $env:ERGOLAV_SETUP_DB = $(if($in.db){ $in.db } else { $DBPW }); $env:ERGOLAV_SETUP_PASS = $(if($in.pass){ $in.pass } else { $PASS })
+  $env:ERGOLAV_SETUP_CONN = $(if($in.conn){ $in.conn } else { "postgresql://postgres.${REF}:[YOUR-DATABASE-PASSWORD]@localhost:5432/postgres" }); $env:ERGOLAV_SETUP_DB = $(if($in.db){ $in.db } else { $DBPW }); $env:ERGOLAV_SETUP_PASS = $(if($in.pass){ $in.pass } else { $PASS })
   $script:said = (powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Folder $out @more | Out-String); $script:code = $LASTEXITCODE; Write-Host $said
 }
 $secret = { Test-Path (Join-Path $base 'syndesi.txt') }; $planned = { [bool](Get-ScheduledTask -TaskName $TASK -ErrorAction SilentlyContinue) }

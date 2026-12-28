@@ -6,6 +6,7 @@ param([string]$Folder = (Join-Path $env:USERPROFILE 'ergolav-backups'), [string]
 $ErrorActionPreference = 'Stop'
 $REF = 'myyecdraxrkkwojppglb'      # το prod. Δεν είναι μυστικό: φαίνεται και στη διεύθυνση της εφαρμογής προς τη βάση
 $TASK = 'ergolav-antigrafo'
+$SPOT = '\[YOUR-[A-Z-]*PASSWORD\]'      # η θέση του κωδικού στη διεύθυνση: η Supabase έγραφε [YOUR-PASSWORD], από 12/2026 [YOUR-DATABASE-PASSWORD]
 $base = Join-Path $env:LOCALAPPDATA 'ergolav-backup'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $secrets = 'syndesi.txt', 'kodikos.txt'
@@ -35,7 +36,7 @@ function Get-Problem([string]$conn, [string]$db, [string]$pass, [string]$again){
   if($conn -notmatch '^postgres(ql)?://'){ return 'Η διεύθυνση πρέπει να αρχίζει από postgresql://' }
   if($conn -notmatch "^postgres(ql)?://postgres\.$REF[:@]"){ return 'Αυτή η διεύθυνση δεν είναι του ergolav (prod), ή δεν είναι «Session pooler».' }
   if($conn -match ':6543/'){ return 'Αυτή είναι η «Transaction pooler». Αντίγραψε τη «Session pooler».' }
-  if($conn -match '\[YOUR-PASSWORD\]' -and -not $db){ return 'Λείπει ο κωδικός της βάσης.' }
+  if($conn -match $SPOT -and -not $db){ return 'Λείπει ο κωδικός της βάσης.' }
   if($pass.Length -lt 12){ return 'Ο κωδικός των αντιγράφων έχει τουλάχιστον 12 χαρακτήρες.' }
   if($pass -cne $again){ return 'Ο κωδικός των αντιγράφων δεν είναι ίδιος και στα δύο.' }
   if($pass -ceq $db){ return 'Έβαλες τον ίδιο κωδικό στη βάση και στα αντίγραφα. Είναι δύο διαφορετικοί.' }
@@ -47,21 +48,21 @@ function Show-Form {
   $f = New-Object Windows.Forms.Form -Property @{Text = 'ergolav: αυτόματο αντίγραφο της βάσης'; ClientSize = '560,470'; StartPosition = 'CenterScreen'; FormBorderStyle = 'FixedDialog'; MaximizeBox = $false; TopMost = $true; Font = (New-Object Drawing.Font 'Segoe UI', 11)}
   $y = 14; $boxes = @{}
   foreach($r in @(
-      @('conn', '1. Διεύθυνση της βάσης', 'Supabase → ergolav → Connect → Session pooler. Όπως είναι, με το [YOUR-PASSWORD].', $false),
+      @('conn', '1. Διεύθυνση της βάσης', 'Supabase → ergolav → Connect → Session pooler. Όπως είναι, χωρίς να αλλάξεις κάτι.', $false),
       @('db', '2. Κωδικός της βάσης', 'Από το Bitwarden.', $true), @('pass', '3. Κωδικός των αντιγράφων', 'Από το Bitwarden, «ergolav / backups». Άλλος από τον προηγούμενο.', $true), @('again', '4. Ξανά ο κωδικός των αντιγράφων', '', $true))){
     $f.Controls.Add((New-Object Windows.Forms.Label -Property @{Text = $r[1]; Left = 20; Top = $y; Width = 520; Height = 24; Font = (New-Object Drawing.Font 'Segoe UI Semibold', 11)}))
     $boxes[$r[0]] = New-Object Windows.Forms.TextBox -Property @{Left = 20; Top = $y + 26; Width = 520; UseSystemPasswordChar = $r[3]; AccessibleName = $r[1]}
     $f.Controls.Add($boxes[$r[0]])
-    $f.Controls.Add((New-Object Windows.Forms.Label -Property @{Text = $r[2]; Left = 20; Top = $y + 56; Width = 520; Height = 22; ForeColor = 'DimGray'; Font = (New-Object Drawing.Font 'Segoe UI', 9)}))
+    if($r[2]){ $f.Controls.Add((New-Object Windows.Forms.Label -Property @{Text = $r[2]; Left = 20; Top = $y + 56; Width = 520; Height = 22; ForeColor = 'DimGray'; Font = (New-Object Drawing.Font 'Segoe UI', 9)})) }      # άδειο θα σκέπαζε το κόκκινο μήνυμα
     $y += $(if($r[2]){ 86 } else { 62 })
   }
-  $bad = New-Object Windows.Forms.Label -Property @{Left = 20; Top = $y; Width = 520; Height = 44; ForeColor = 'Firebrick'}
+  $bad = New-Object Windows.Forms.Label -Property @{Left = 20; Top = $y; Width = 520; Height = 48; ForeColor = 'Firebrick'}
   $go = New-Object Windows.Forms.Button -Property @{Text = 'Συνέχεια'; Left = 300; Top = $y + 50; Width = 240; Height = 46}
   $no = New-Object Windows.Forms.Button -Property @{Text = 'Άκυρο'; Left = 20; Top = $y + 50; Width = 150; Height = 46; DialogResult = 'Cancel'}
   $f.Controls.AddRange(@($bad, $go, $no)); $f.AcceptButton = $go; $f.CancelButton = $no; $f.ClientSize = New-Object Drawing.Size 560, ($y + 112)
   $go.Add_Click({ $bad.Text = Get-Problem $boxes.conn.Text.Trim() $boxes.db.Text $boxes.pass.Text $boxes.again.Text; if(-not $bad.Text){ $f.DialogResult = 'OK' } })
   if($Eikona){      # τεστ: φωτογραφίζει το παράθυρο και κλείνει
-    $f.Add_Shown({ $go.PerformClick(); $f.Refresh(); $b = New-Object Drawing.Bitmap $f.Width, $f.Height; $f.DrawToBitmap($b, (New-Object Drawing.Rectangle 0, 0, $f.Width, $f.Height)); $b.Save($Eikona); $f.DialogResult = 'Cancel' })
+    $f.Add_Shown({ $boxes.conn.Text = "postgresql://postgres.${REF}:[YOUR-DATABASE-PASSWORD]@localhost:5432/postgres"; foreach($k in 'db', 'pass', 'again'){ $boxes[$k].Text = 'idios-kodikos-1' }; $go.PerformClick(); $f.Refresh(); $b = New-Object Drawing.Bitmap $f.Width, $f.Height; $f.DrawToBitmap($b, (New-Object Drawing.Rectangle 0, 0, $f.Width, $f.Height)); $b.Save($Eikona); $f.DialogResult = 'Cancel' })
   }
   $r = $f.ShowDialog(); $out = @($boxes.conn.Text.Trim(), $boxes.db.Text, $boxes.pass.Text); $f.Dispose()
   if($r -ne 'OK'){ return $null }
@@ -71,7 +72,7 @@ if($env:ERGOLAV_SETUP_CONN){      # τεστ: χωρίς παράθυρο
   $in = @($env:ERGOLAV_SETUP_CONN, $env:ERGOLAV_SETUP_DB, $env:ERGOLAV_SETUP_PASS)
   $bad = Get-Problem $in[0] $in[1] $in[2] $in[2]; if($bad){ Stop-With $bad }
 } else { $in = Show-Form; if(-not $in){ Stop-With 'Πάτησες «Άκυρο». Δεν άλλαξε τίποτα.' } }
-$conn = $in[0].Replace('[YOUR-PASSWORD]', [Uri]::EscapeDataString($in[1])); $pass = $in[2]
+$conn = $in[0]; if($conn -match $SPOT){ $conn = $conn.Replace($Matches[0], [Uri]::EscapeDataString($in[1])) }; $pass = $in[2]
 
 # ── Αρχεία: έξω από τον φάκελο του repo, ώστε καμία αλλαγή εκεί να μην πειράζει το αντίγραφο ──
 New-Item -ItemType Directory -Force -Path $base, $Folder | Out-Null

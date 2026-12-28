@@ -46,6 +46,7 @@ export const NOTICES = {
   erasedShared: 'Αποσυνδέθηκες. Τα δεδομένα σου σβήστηκαν από αυτή τη συσκευή. Έμειναν όσα είναι κοινά με τον άλλον λογαριασμό εδώ: τιμές, υλικά, ρυθμίσεις, παλιά λογότυπα και στοιχεία επιχείρησης.',
   eraseFailed: 'Αποσυνδέθηκες, αλλά κάποια δεδομένα δεν σβήστηκαν από αυτή τη συσκευή. Για να φύγουν όλα, σβήσε τα δεδομένα του ergolav από τις ρυθμίσεις του browser.',
   all: 'Αποσυνδέθηκες από όλες τις συσκευές. Οι προσφορές σου έμειναν σε αυτή τη συσκευή.',
+  full: 'Η μνήμη του κινητού είναι γεμάτη, και δεν χωρά δεύτερος λογαριασμός εδώ. Σβήσε παλιές προσφορές από τον πρώτο, ή μπες από άλλο κινητό.',
   onlyHere: MSG.onlyHere,
   other: 'Αποσυνδέθηκες. Μπες με τον άλλον λογαριασμό σου.',
 };
@@ -392,7 +393,7 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     const back = resume && (!lockedUser || lockedUser === u?.id) ? resume : null;
     resume = null; lockedUser = null;
     setLocked(false);
-    try { if(await onLogin()) enter(status); } catch { /* μένει σε αυτή τη σελίδα */ }
+    try { const to = await onLogin(); if(to === 'full') return; if(to) enter(status); } catch { /* μένει σε αυτή τη σελίδα */ }
     const r = await account.syncProfile();
     if(r.action === 'downloaded') onProfileChange();
     if(r.action === 'conflict') return openChoice(r.local, r.remote, back);
@@ -597,8 +598,16 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     setLocked(true);
     openLogin(said(text));
   }
+  /** Δεν χωρά δεύτερος λογαριασμός σε αυτή τη συσκευή (src/app.js · ownDevice): βγαίνει, και ό,τι υπήρχε μένει όπως ήταν. */
+  let out = false;
+  async function noRoom(){
+    if(out) return; out = true;
+    try { await leaving('out'); await account.signOut(); } catch { /* το δείχνει το μήνυμα */ }
+    if(account.user()){ out = false; return signedOut(NOTICES.full); }      // δεν βγήκε: ποτέ ξαναφόρτωμα σε κύκλο
+    keepNotice('full'); reload();
+  }
   /** Στην οθόνη σύνδεσης: ό,τι έγινε με πράσινο, ό,τι ΔΕΝ έγινε (ή δεν το ξέρουμε) σαν σφάλμα. */
-  function said(text){ return {[[NOTICES.onlyHere, NOTICES.maybe].includes(text) ? 'error' : 'status']: text}; }
+  function said(text){ return {[[NOTICES.onlyHere, NOTICES.maybe, NOTICES.full].includes(text) ? 'error' : 'status']: text}; }
 
   // Διαγραφή: ξανά επιβεβαίωση ταυτότητας. Με κωδικό → ο κωδικός· μόνο Google → νέα σύνδεση Google·
   // Google ΚΑΙ κωδικός → οποιοδήποτε από τα δύο.
@@ -738,7 +747,8 @@ export function mountAccount({show, cta, here, home = () => {}, busy = () => fal
     change: btn => pending ? undefined : signOutHere(false, btn),
     profileSaved: () => account.profileSaved(),
     // Κάθε κλήση στη βάση: πρώτα ο έλεγχος «σε ποιον ανήκει η συσκευή» (onDb), ώστε τίποτα να μην ανέβει σε λάθος λογαριασμό.
-    db: async () => { const d = await account.db(); if(d) try { onDb(d.userId); } catch {} return d; },
+    db: async () => { const d = await account.db(); if(d) try { if(onDb(d.userId) === false) return null; } catch {} return d; },
+    noRoom,
     refreshProfile: () => account.refreshProfile(),
     /** Ο συνδεδεμένος χρήστης (και χωρίς σήμα, από τη συνεδρία της συσκευής) ή null. */
     userId: () => account.user()?.id ?? null,

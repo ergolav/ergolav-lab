@@ -3,7 +3,7 @@
 // Δεν κοιτά διακόπτες: το /app/ και το /max/ έχουν κοινή μνήμη, άρα «όλα τα δικά μου» σημαίνει και από τα δύο.
 import { owners, listBackups } from './history.js';
 import { wipeLocalQuotes } from './sync.js';
-import { wipeSettings, DEVICE_OWNER, KEPT, STATE as SETTINGS_STATE, oversized } from './settings-sync.js';
+import { wipeSettings, DEVICE_OWNER, KEPT, NOBODY, STATE as SETTINGS_STATE, oversized } from './settings-sync.js';
 import { wipeClients } from './clients.js';
 import { wipeLocations } from './locations.js';
 import { wipeWorkArea } from './work-area.js';
@@ -73,7 +73,7 @@ export function eraseLocal(uid){
   let kept = true;
   // Δικές του με όνομα (DEVICE_OWNER): φεύγουν και σε κοινή συσκευή. Του άλλου είναι στην άκρη, με το δικό του όνομα.
   if(raw(DEVICE_OWNER) === uid){ wipeSettings(); del(DEVICE_OWNER); }
-  if(!shared){ wipeSettings(); del(DEVICE_OWNER); del(QUEUE); for(const k of keys()) if(k?.startsWith(KEPT)) del(k); }
+  if(!shared){ wipeSettings(); del(DEVICE_OWNER); del(QUEUE); for(const k of keys()) if(k?.startsWith(KEPT) && !k.startsWith(KEPT + NOBODY + '.')) del(k); }      // όσα δεν ξέρουμε ποιανού είναι μένουν
   else {
     // Δουλεύει εδώ και άλλος: τιμές, δικά τους υλικά, ρυθμίσεις και παλιά λογότυπα δεν γράφουν ποιανού είναι, άρα μένουν και το λέμε (erasedShared). Φεύγουν τα στοιχεία επιχείρησης (είναι του τελευταίου που
     // συνδέθηκε), τα αντίγραφά τους, και τα λογότυπα και οι αναλύσεις που δεν χρειάζεται καμία προσφορά άλλου.

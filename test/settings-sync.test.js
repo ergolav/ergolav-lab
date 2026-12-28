@@ -362,6 +362,12 @@ test('γεμάτη συσκευή: αν δεν χωρά, δεν σβήνεται
 test('γύρισε στα δικά του, αλλά στο μεταξύ έγραψε κι άλλα: ενώνονται, και ο αριθμός είναι ο μεγαλύτερος', () => {
   use(phone = device()); S.claimDevice(A); prices.remember('lekani|K1', 7700, T0); localStorage.setItem('ergolav.quoteNo', '57'); S.claimDevice(B); S.wipeAccountData(B);
   prices.remember('lekani|K1', 8000, T0 + 9); prices.remember('vrisi|K3', 900, T0 + 9); localStorage.setItem('ergolav.quoteNo', '1');
-  assert.equal(S.tracked(), true); assert.equal(S.claimDevice(A), 'claimed'); assert.deepEqual(prices.history('lekani|K1').map(e => e.c), [8000, 7700]); assert.equal(prices.history('vrisi|K3')[0].c, 900); assert.equal(localStorage.getItem('ergolav.quoteNo'), '57');
+  assert.equal(S.claimDevice(A), 'claimed'); assert.deepEqual(prices.history('lekani|K1').map(e => e.c), [8000, 7700]); assert.equal(prices.history('vrisi|K3')[0].c, 900); assert.equal(localStorage.getItem('ergolav.quoteNo'), '57');
   assert.equal([...Array(localStorage.length).keys()].some(i => localStorage.key(i).startsWith(S.KEPT)), false);
+});
+
+test('«Ναι, δικές μου» πάνω σε στοιχεία από άλλο κινητό: ανά εγγραφή κερδίζει ολόκληρη η νεότερη, ποτέ ανάμεικτη', () => {
+  use(phone = device()); const put = o => localStorage.setItem(S.SYNCED_KEYS[3], JSON.stringify(o)), one = analysis('t1', 'Νεότερη εδώ'); put({t1: {analysis: one, updated: T0 + 50}, t2: {analysis: analysis('t2', 'Παλιά εδώ'), updated: T0}}); S.saveVat(13, T0 + 50); localStorage.setItem('ergolav.customProducts', JSON.stringify({a: {name: 'α', cents: 900, at: T0 + 50}, b: {name: 'β', cents: 100, at: T0}}));
+  S.claimDevice(A, {shared: true}); put({t1: {analysis: {...analysis('t1', 'Παλιά αλλού'), extra: 'x'}, updated: T0}, t2: {analysis: analysis('t2', 'Νεότερη αλλού'), updated: T0 + 90}}); S.saveVat(24, T0 + 5); localStorage.setItem('ergolav.customProducts', JSON.stringify({a: {name: 'α', cents: 500, at: T0}, b: {name: 'β', cents: 700, at: T0 + 90}}));
+  S.answer(A, true); const v = an.allVersions(); assert.deepEqual(v.t1.analysis, one); assert.equal(v.t2.analysis.title, 'Νεότερη αλλού'); assert.equal(S.loadVat(), 13); const c = JSON.parse(localStorage.getItem('ergolav.customProducts')); assert.deepEqual([c.a.cents, c.b.cents], [900, 700]); assert.equal(S.unsure(A), false);
 });

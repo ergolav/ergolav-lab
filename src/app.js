@@ -20,7 +20,7 @@ import { dressUp, isHoliday } from './holiday.js';
 import { saveWork, readWork, dropWork, packLine, unpackLine } from './unfinished.js';
 import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned, signQuote, linkQuote } from './history.js';
 import { createQuoteSync } from './sync.js';
-import { createSettingsSync, claimDevice, tracked, unsure, answer, wipeAccountData, pendingCount as settingsPending, loadVat, saveVat, SYNCED_KEYS } from './settings-sync.js';
+import { createSettingsSync, claimDevice, unsure, answer, wipeAccountData, pendingCount as settingsPending, loadVat, saveVat, SYNCED_KEYS } from './settings-sync.js';
 import { mountWhen } from './when-ui.js';
 import { mountCalendar } from './calendar-ui.js';
 import { mountAccount } from './account-ui.js';
@@ -127,8 +127,8 @@ const DEMO_MODE = FLAGS.DEMO_MODE !== false;
 // Προσφορές, πελάτες, υπογραφές και τιμές στον λογαριασμό (docs/sync.md). Για την ομάδα ανοιχτό στο /max/, κλειστό στο /app/.
 const QUOTES_SYNC_ENABLED = FLAGS.QUOTES_SYNC_ENABLED === true;
 // Η συσκευή περνά στον συνδεδεμένο πριν διαβαστεί οτιδήποτε: ποτέ στοιχεία ή τιμές του προηγούμενου στην οθόνη, και τα δικά του γυρίζουν αμέσως.
-// Και στο /app/, μόλις κάτι εδώ ανήκει σε συγκεκριμένο λογαριασμό: έχει την ίδια μνήμη.
-const claimFor = uid => uid && (QUOTES_SYNC_ENABLED || tracked()) ? claimDevice(uid, {shared: sharedWith(uid).length > 0}) : 'none';
+// Και στο /app/: έχει την ίδια μνήμη, και στέλνει ήδη τα «δικά σου» υλικά.
+const claimFor = uid => uid ? claimDevice(uid, {shared: sharedWith(uid).length > 0}) : 'none';
 claimFor(storedSession()?.user?.id);
 const PRICE_COMPARE_ENABLED = CONFIG.PRICE_COMPARE_ENABLED === true;      // από το CONFIG και όχι από το FLAGS: ούτε για την ομάδα
 // Υπογραφή πελάτη (src/config.js, src/signature.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
@@ -1817,9 +1817,9 @@ const account = authUi = mountAccount({show, cta, reload, here: returnHere, home
   needProfile: () => openProfile(null), leaving: push?.leave,
   // Η συσκευή περνά στον λογαριασμό που συνδέθηκε ΠΡΙΝ από τον έλεγχο των στοιχείων: αν τα τοπικά ήταν άλλου, σβήνονται.
   // moving: η οδηγία του iPhone φαίνεται μία φορά μόνο, άρα περιμένει την επόμενη σελίδα.
-  onLogin: async () => { ownDevice(account.userId?.()); viewerChanged('login'); syncAccount(); moving = await teamRecheck(); if(!moving) offlineUi.iosHint(); return moving; },
+  onLogin: async () => { if(!ownDevice(account.userId?.())) return 'full'; viewerChanged('login'); syncAccount(); moving = await teamRecheck(); if(!moving) offlineUi.iosHint(); return moving; },
   // Κάθε κλήση στη βάση (συγχρονισμοί, τιμές, κατάλογος) περνά από εδώ: ποτέ δεδομένα άλλου λογαριασμού προς τα πάνω.
-  onDb: uid => { ownDevice(uid); },
+  onDb: uid => ownDevice(uid),
   quotes: QUOTES_SYNC_ENABLED ? {
     pending: () => { const uid = account.userId?.(); return (quoteSync?.pending() ?? 0) + (uid ? settingsPending(uid) + (CLIENTS_ENABLED ? clientsPending(uid) : 0) + (LOCATIONS_SYNC ? locationsPending(uid) : 0) : 0); },
     localOnly: () => deviceOnly(account.userId?.()),
@@ -1909,7 +1909,11 @@ function refreshAccountData(){
   syncRulesButton();
   clientsUi?.refresh();
 }
-function ownDevice(uid){ if(claimFor(uid) === 'reset') refreshAccountData(); askWhose(); }
+/** false = γεμάτη συσκευή, δεν χωρά δεύτερος λογαριασμός: βγαίνει, χωρίς να δει ή να στείλει τίποτα του πρώτου. */
+function ownDevice(uid){
+  const r = claimFor(uid); if(r === 'full'){ account.noRoom(); return false; }
+  if(r === 'reset') refreshAccountData(); askWhose(); return true;
+}
 // Τιμές από πριν, σε κινητό με δύο λογαριασμούς: δεν ξέρουμε ποιανού είναι, άρα δεν ανεβαίνουν πριν απαντήσει. Μία ερώτηση ανά λογαριασμό.
 function askWhose(){
   const uid = authUi?.userId?.() ?? storedSession()?.user?.id, box = $('whoseAsk');
@@ -1958,6 +1962,7 @@ async function syncAccount({full = false} = {}){
   const prices = full ? await priceSync(true) : true;
   return !!q && !!st && !st.skipped && !pr.error && !pr.unresolved && (!full || rules !== null) && !!prices;
 }
+if(account.userId?.()) ownDevice(account.userId());
 if(quoteSync){
   quoteSync.settle();
   syncAccount();

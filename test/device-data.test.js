@@ -72,3 +72,8 @@ test('κοινό κινητό, οι τιμές είναι του Α με όνο�
   fill(true); localStorage.setItem('ergolav.sync.device', A); localStorage.setItem('ergolav.sync.settings', JSON.stringify({[A]: {pushed: {}}})); localStorage.setItem('ergolav.kept.' + B + '.ergolav.vat', '13');
   assert.equal(eraseLocal(A), true); assert.equal(localStorage.getItem('ergolav.prices'), null); assert.equal(localStorage.getItem('ergolav.sync.device'), null); assert.equal(localStorage.getItem('ergolav.kept.' + B + '.ergolav.vat'), '13');
 });
+
+test('τιμές που δεν ξέρουμε ποιανού είναι: το σβήσιμο ενός λογαριασμού δεν τις παίρνει', () => {
+  fill(false); localStorage.setItem('ergolav.kept.nobody.ergolav.prices', '{"y":1}'); localStorage.setItem('ergolav.sync.device', A); localStorage.setItem('ergolav.kept-asked.' + A, '1');
+  assert.equal(eraseLocal(A), true); assert.equal(localStorage.getItem('ergolav.kept.nobody.ergolav.prices'), '{"y":1}'); assert.equal(localStorage.getItem('ergolav.kept-asked.' + A), null);
+});

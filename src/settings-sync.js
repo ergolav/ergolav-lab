@@ -75,6 +75,7 @@ function move(from, to, v = get(from)){
   return false;
 }
 function putAside(who){
+  del(REFS);      // μνήμη που ξανακατεβαίνει: κάνει χώρο
   allKeys().filter(k => ACCOUNT_PREFIXES.some(p => k.startsWith(p))).forEach(del);      // παλιά αντίγραφα: έφευγαν και πριν
   const done = [];
   for(const k of ACCOUNT_KEYS){
@@ -87,20 +88,24 @@ function putAside(who){
   }
   return true;
 }
-const plain = v => v && typeof v === 'object' && !Array.isArray(v);
-/** Και τα δύο υπάρχουν: τίποτα δεν χάνεται. Λίστες και καταλόγοι ενώνονται, στα υπόλοιπα μένει το τωρινό. */
+const when = v => Number(v?.updated ?? v?.at ?? v?.created) || 0;
+/** Και τα δύο υπάρχουν: ανά εγγραφή κερδίζει ΟΛΟΚΛΗΡΗ η νεότερη (ποτέ μισή από τη μία και μισή από την άλλη). Οι λίστες (ιστορικό τιμής,
+ *  κανόνες) κρατούν και τις δύο. Χωρίς ώρα: μένει η τωρινή. */
 function merge(now, kept){
-  if(Array.isArray(now) && Array.isArray(kept)){ const seen = new Set(now.map(x => JSON.stringify(x))); return [...now, ...kept.filter(x => !seen.has(JSON.stringify(x)))].sort((a, b) => (b?.at ?? 0) - (a?.at ?? 0)); }
-  if(plain(now) && plain(kept)){ const o = {...kept}; for(const k of Object.keys(now)) o[k] = k in kept ? merge(now[k], kept[k]) : now[k]; return o; }
-  return now;
+  if(Array.isArray(now) && Array.isArray(kept)){ const id = x => x?.id ?? JSON.stringify(x), m = new Map(kept.map(x => [id(x), x])); for(const x of now) if(!m.has(id(x)) || when(x) >= when(m.get(id(x)))) m.set(id(x), x); return [...m.values()].sort((a, b) => when(b) - when(a)); }
+  const o = {...kept}; for(const [k, v] of Object.entries(now)) o[k] = !(k in kept) ? v : Array.isArray(v) && Array.isArray(kept[k]) ? merge(v, kept[k]) : when(kept[k]) > when(v) ? kept[k] : v;
+  return o;
 }
-const MERGED = [LOGOS, PRICES, VERSIONS, RULES, CASE_RULES, EDIT_RULES, LIBRARY, QUOTE_ANALYSES, CUSTOM, REFS, TECH_PRICES];
+const MERGED = [LOGOS, PRICES, VERSIONS, RULES, CASE_RULES, EDIT_RULES, LIBRARY, QUOTE_ANALYSES, CUSTOM];
 function bringBack(who){
-  const from = k => `${KEPT}${who}.${k}`, vat = get(VAT) !== null;
+  const from = k => `${KEPT}${who}.${k}`;
+  // Ο ΦΠΑ πάει μαζί με την ώρα του, και κερδίζει ο νεότερος.
+  if(get(from(VAT)) !== null && (get(VAT) === null || Number(get(from(VAT_AT))) > Number(get(VAT_AT)))){ del(VAT); del(VAT_AT); }
+  else if(get(VAT) !== null){ del(from(VAT)); del(from(VAT_AT)); }
   for(const k of ACCOUNT_KEYS){
     const kept = get(from(k)), now = get(k);
     if(kept === null) continue;
-    if(now === null && !(k === VAT_AT && vat)){ move(from(k), k); continue; }
+    if(now === null){ move(from(k), k); continue; }
     if(k === COUNTER){ if(set(k, String(Math.max(Number(now) || 0, Number(kept) || 0)))) del(from(k)); continue; }
     // Κρατήθηκε τωρινό πάνω από παλιό: ο επόμενος γύρος τα ξαναζητά όλα από τον λογαριασμό.
     if(k === STATE){ del(from(k)); del(k); continue; }
@@ -110,11 +115,9 @@ function bringBack(who){
   }
 }
 const kept = who => allKeys().some(k => k.startsWith(`${KEPT}${who}.`));
-/** Υπάρχουν στοιχεία που ανήκουν σε συγκεκριμένο λογαριασμό: από εκεί και πέρα το προσέχει και το /app/, που έχει την ίδια μνήμη. */
-export const tracked = () => !!deviceOwner() || allKeys().some(k => k.startsWith(KEPT));
 /**
  * Ο uid δουλεύει σε αυτή τη συσκευή. 'same' | 'claimed' (δεν ανήκαν σε κανέναν· τώρα του uid) | 'reset' (ανήκαν σε άλλον, ή δεν ξέρουμε ποιανού:
- * μπήκαν στην άκρη, κατεβαίνουν του uid· η οθόνη ξαναδιαβάζει) | 'full' (δεν χώρεσε: τίποτα δεν άλλαξε, και τίποτα δεν ανεβαίνει).
+ * μπήκαν στην άκρη, κατεβαίνουν του uid· η οθόνη ξαναδιαβάζει) | 'full' (δεν χώρεσε: τίποτα δεν άλλαξε, και ο λογαριασμός δεν μπαίνει, src/app.js).
  * shared: δουλεύει εδώ και άλλος λογαριασμός, άρα στοιχεία χωρίς ιδιοκτήτη μπορεί να είναι δικά του. Δεν μαντεύουμε: ρωτά το unsure().
  */
 export function claimDevice(uid, {shared = false} = {}){
@@ -215,6 +218,7 @@ export async function syncSettings({client, userId}){
     const {data, error} = await client.from('user_settings').select('key,value,updated_at,synced_at')
       .eq('user_id', userId).gte('synced_at', st.cursor).order('synced_at', {ascending: true}).limit(PAGE);
     if(error) throw error;
+    if(deviceOwner() !== userId){ out.skipped = true; return out; }      // άλλαξε λογαριασμός όσο περιμέναμε
     const rows = Array.isArray(data) ? data : [];
     const local = localEntries();
     for(const r of rows){
@@ -235,6 +239,7 @@ export async function syncSettings({client, userId}){
     const {good: part, refused: no} = await pushRows(rows.slice(i, i + CHUNK), list => client.from('user_settings').upsert(list.map(([key, e]) =>
       ({user_id: userId, key, value: e.value ?? null, updated_at: iso(e.updated)})), {onConflict: 'user_id,key'}));
     refused ||= no;
+    if(deviceOwner() !== userId){ out.skipped = true; return out; }
     const s = userState(userId);
     for(const [key, e] of part) s.pushed[key] = Math.max(s.pushed[key] || 0, e.updated);
     saveUserState(userId, s);

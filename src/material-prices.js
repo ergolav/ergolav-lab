@@ -11,6 +11,7 @@ import { stemsOf, withoutAttributes, attributes, unitPrice, median, ACCESSORY, r
 export const UNIT_KIND = {'τεμ.': 'piece', 'σετ': 'piece', 'ζεύγος': 'piece', 'συσκευασία': 'piece', 'ρολό': 'piece',
   'μ.': 'm', 'τ.μ.': 'm2', 'σακί': 'bag', 'κιλό': 'kg', 'λίτρο': 'l', 'κ.μ.': null, 'τόνος': null};
 export const MIN_SUPPLIERS = 2, MIN_PRODUCTS = 3;     // επαληθευμένη: ≥ 2 προμηθευτές ή ≥ 3 διαφορετικά προϊόντα
+export const MIN_PUBLISHED = 3;                       // στο αρχείο της εφαρμογής: ίδιο όριο με το MIN_SOURCES του src/price-watch.js
 export const OUTLIER = 3;                             // χωρίς τιμή καταλόγου: εκτός ×3 από τον διάμεσο → δεν μετρά
 export const SPREAD = 2;                              // 3ο/1ο τεταρτημόριο > ×2 → η παραλλαγή δεν ορίζει ένα προϊόν → όχι
 
@@ -109,11 +110,11 @@ export function materialReference(offers){
 
 // ── αρχείο για το κινητό (src/material-prices.json) ──
 /**
- * Μόνο οι επαληθευμένες παραλλαγές, με ό,τι χρειάζεται η αναζήτηση (το data/materials.json δεν δημοσιεύεται):
+ * Μόνο οι επαληθευμένες παραλλαγές από 3 καταστήματα και πάνω (το αρχείο είναι δημόσιο), με ό,τι χρειάζεται η αναζήτηση (το data/materials.json δεν δημοσιεύεται):
  * {v, at, vat, rows: [[είδος, παραλλαγή, μονάδα, λεπτά, προμηθευτές, προϊόντα, λέξεις, συνώνυμα, λέξεις παραλλαγής, μεγέθη, αριθμοί]]}
  */
 export function compactPrices(rows, at){
-  return {v: 1, at, vat: 'χωρίς ΦΠΑ', rows: rows.filter(r => r.ref?.verified).map(({product: p, ref}) =>
+  return {v: 1, at, vat: 'χωρίς ΦΠΑ', rows: rows.filter(r => r.ref?.verified && r.ref.suppliers >= MIN_PUBLISHED).map(({product: p, ref}) =>
     [p.item, p.label, p.unit, ref.cents, ref.suppliers, ref.products, p.spec.all, p.spec.allAlt, p.spec.must, p.spec.attrs, p.spec.nums])};
 }
 

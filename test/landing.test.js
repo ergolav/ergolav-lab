@@ -190,7 +190,8 @@ test('demo: «Δοκιμαστική έκδοση» φαίνεται από τη
   const app = read('src/app.js');
   assert.match(app, /const DEMO_MODE = FLAGS\.DEMO_MODE !== false;/);   // FLAGS = CONFIG εκτός από την ομάδα στο /max/ (test/max.test.js)
   assert.match(app, /\$\('demoBar'\)\.hidden = !DEMO_MODE;/);
-  assert.match(app, /\$\{r\.id && !DEMO_MODE \? '<button class="linkbtn" data-a="ref-more"/);
+  assert.equal(CONFIG.PRICE_COMPARE_ENABLED, false, 'χωρίς άδειες καταστημάτων'); assert.ok(!('PRICE_COMPARE_ENABLED' in CONFIG.MAX_FLAGS), 'ούτε για την ομάδα');
+  assert.match(app, /\$\{r\.id && PRICE_COMPARE_ENABLED && !DEMO_MODE \? '<button class="linkbtn" data-a="ref-more"/);
   assert.equal((app.match(/data-a="ref-more"/g) || []).length, 2, 'το κουμπί υπάρχει μόνο σε αυτό το σημείο (+ querySelector)');
 });
 

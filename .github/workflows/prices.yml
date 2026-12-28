@@ -5,8 +5,8 @@
 # Και η migration supabase/migrations/20261120000000_price_monitoring.sql στο SQL editor του Supabase.
 name: Weekly supplier prices
 on:
-  schedule:
-    - cron: '17 2 * * 1'        # κάθε Δευτέρα 02:17 UTC (04:17/05:17 ώρα Ελλάδας), εκτός ωρών αιχμής των sites
+  # ΣΤΑΜΑΤΗΜΕΝΟ από 28/12/2026 (απόφαση Άγγελου): διάβαζε ολόκληρους καταλόγους καταστημάτων χωρίς άδεια. Ήταν κάθε Δευτέρα, cron '17 2 * * 1'.
+  # Ξαναμπαίνει μόνο με άδειες ή με ανάγνωση λίγων προϊόντων, αφού το δει δικηγόρος (docs/PRICE_MONITORING.md, «Όρια»). Ούτε με το χέρι ως τότε.
   workflow_dispatch:
 permissions:
   contents: read

@@ -13,7 +13,7 @@ import { mountAnalysis } from './analysis-ui.js';
 let analysisPanel = null;
 import { parseAmount, toCents, formatEur, formatQty } from './number.js';
 import { tiers, priceKey, history, remember, ageLabel, isStale, ageDays, loadAll } from './prices.js';
-import { registerCustom, migrateCustom, refFor, refStatus, offersFor, createPriceSync, priceDate, ownPrice, CHECK_DAYS } from './price-watch.js';
+import { registerCustom, migrateCustom, refFor, refStatus, enoughSources, offersFor, createPriceSync, priceDate, ownPrice, CHECK_DAYS } from './price-watch.js';
 import { loadProfile, saveProfile, initials, takeQuoteNo, getLogo } from './profile.js';
 import { fitImage } from './image.js';
 import { dressUp, isHoliday } from './holiday.js';
@@ -124,6 +124,7 @@ const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all(
 const FLAGS = PILOT && !PLAY ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
 // Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
 const DEMO_MODE = FLAGS.DEMO_MODE !== false;
+const PRICE_COMPARE_ENABLED = CONFIG.PRICE_COMPARE_ENABLED === true;      // από το CONFIG και όχι από το FLAGS: ούτε για την ομάδα
 // Υπογραφή πελάτη (src/config.js, src/signature.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
 const SIGNATURE_ENABLED = FLAGS.SIGNATURE_ENABLED === true && !DEMO_MODE;
 // Καρτέλα πελάτη (src/config.js, src/clients-ui.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
@@ -1171,7 +1172,7 @@ function ownHtml(l){
 function refLine(r, status){
   const d = CONFIG.MATERIALS_V2_ENABLED && r?.cents > 0 ? priceDate(r.at) : null;
   if(!d) return status ? esc(status) : '';
-  const how = r.status === 'verified' ? `${r.n} ${r.n === 1 ? 'προμηθευτής' : 'προμηθευτές'}` : 'λίγες τιμές στον τελευταίο έλεγχο';
+  const how = `${r.n} καταστήματα`;
   return `${esc(d.text)} · ${esc(how)}${d.check ? ' · <b class="chk">έλεγξέ την</b>' : ''}`;
 }
 // MATERIALS_V2: τιμές των λιστών υλικών (src/material-prices.json) για γραμμές εκτός καταλόγου. Φορτώνονται ΜΟΝΟ με το flag
@@ -1184,9 +1185,10 @@ if(CONFIG.MATERIALS_V2_ENABLED){
 }
 function refOf(l, key){
   const r = refFor(key);
-  if(r || !l.added || !materialLookup || !materialPrices) return r;
+  if(enoughSources(r)) return r;
+  if(!l.added || !materialLookup || !materialPrices) return null;
   const m = materialLookup(materialPrices, `${l.desc || l.name} ${l.said || ''}`);
-  return m && m.unit === l.unit ? m : null;
+  return m && m.unit === l.unit && enoughSources(m) ? m : null;
 }
 // ── Τιμές από τεχνικούς (TECH_PRICES_ENABLED, docs/technician-prices.md) ──
 // Χωρίς το flag: τίποτα δεν φορτώνεται, τίποτα δεν φαίνεται, τίποτα δεν στέλνεται. Με το flag: μόνο συνδεδεμένοι, μόνο με
@@ -1317,9 +1319,10 @@ function refHtml(l, key, per){
   const r = refOf(l, key), status = refStatus(r), line = refLine(r, status);
   if(!r || (!status && !(r.cents > 0))) return '';
   const using = l.tier === 'custom' && l.mat === r.cents;
-  return `<div class="refp">${r.cents > 0 ? `<div class="refp-top"><span>Τιμή αγοράς προμηθευτών${r.label ? ' <small>(λίστα υλικών)</small>' : ''}</span><span class="num"><b>${eur(r.cents)}</b><small>/${per} χωρίς ΦΠΑ</small></span></div>` : ''}
+  return `<div class="refp">${r.cents > 0 ? `<div class="refp-top"><span>Ενδεικτική τιμή αγοράς${r.label ? ' <small>(λίστα υλικών)</small>' : ''}</span><span class="num"><b>${eur(r.cents)}</b><small>/${per} χωρίς ΦΠΑ</small></span></div>` : ''}
     ${line ? `<small class="refp-st">${line}</small>` : ''}
-    ${r.cents > 0 ? `<div class="refp-act">${using ? '<small>Τη χρησιμοποιείς σε αυτή τη γραμμή.</small>' : '<button class="linkbtn" data-a="ref-use">Βάλ’ αυτή την τιμή</button>'}${r.id && !DEMO_MODE ? '<button class="linkbtn" data-a="ref-more" aria-expanded="false">Σύγκριση</button>' : ''}</div><div class="refp-list" hidden></div>` : ''}</div>`;
+    ${r.cents > 0 ? '<small class="refp-st">Χωρίς μεταφορικά και εκπτώσεις. Δεν είναι προσφορά καταστήματος.</small>' : ''}
+    ${r.cents > 0 ? `<div class="refp-act">${using ? '<small>Τη χρησιμοποιείς σε αυτή τη γραμμή.</small>' : '<button class="linkbtn" data-a="ref-use">Βάλ’ αυτή την τιμή</button>'}${r.id && PRICE_COMPARE_ENABLED && !DEMO_MODE ? '<button class="linkbtn" data-a="ref-more" aria-expanded="false">Σύγκριση</button>' : ''}</div><div class="refp-list" hidden></div>` : ''}</div>`;
 }
 function bindRef(el, l, key){
   const tu = el.querySelector('[data-a="tech-use"]'), ts = tu && techStat(l);

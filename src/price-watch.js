@@ -82,6 +82,10 @@ export async function pullRefs({client}, now = Date.now()){
   return Object.keys(byKey).length;
 }
 
+// Μέση τιμή αγοράς μόνο από 3 καταστήματα και πάνω (28/12): με ένα ή δύο, η τιμή ενός καταστήματος φαίνεται ή βγαίνει με μια αφαίρεση.
+export const MIN_SOURCES = 3;
+export const enoughSources = r => !!r && r.cents > 0 && r.n >= MIN_SOURCES;
+
 /** Η τιμή αναφοράς μιας γραμμής από τη συσκευή (null αν δεν έχει έρθει ποτέ τίποτα). */
 export function refFor(key){
   const c = read(REFS, null);
@@ -98,16 +102,11 @@ export async function offersFor({client}, productId){
   return data || [];
 }
 
-/** Κείμενο κατάστασης για την οθόνη. */
+/** Κείμενο κάτω από την τιμή: πότε μαζεύτηκε και από πόσα καταστήματα, ποτέ ποια. null = δεν δείχνουμε τίποτα (λίγες πηγές, ή καμία τιμή).
+ *  Δεν υπόσχεται επόμενο έλεγχο: η εβδομαδιαία ανάγνωση είναι σταματημένη. */
 export function refStatus(r, fmtDate = t => new Date(t).toLocaleDateString('el-GR')){
-  if(!r) return null;
-  if(r.pending) return 'Θα ελεγχθεί στον επόμενο εβδομαδιαίο έλεγχο τιμών.';
-  if(r.cents > 0 && r.status === 'verified') return `✓ επαληθευμένη ${fmtDate(r.at)} · ${r.n} ${r.n === 1 ? 'προμηθευτής' : 'προμηθευτές'}`;
-  if(r.cents > 0 && r.status === 'stale') return `παλιά τιμή · τελευταία επαλήθευση ${fmtDate(r.at)}`;
-  if(r.cents > 0) return `λίγες τιμές στον τελευταίο έλεγχο · τελευταία επαλήθευση ${fmtDate(r.at)}`;
-  if(r.check === 'not-applicable') return null;
-  if(r.checked) return 'Δεν βρέθηκε ακόμα με βεβαιότητα σε προμηθευτή.';
-  return 'Θα ελεγχθεί στον επόμενο εβδομαδιαίο έλεγχο τιμών.';
+  if(!enoughSources(r)) return null;
+  return `${r.status === 'verified' ? 'Τιμές' : 'Παλιές τιμές,'} της ${fmtDate(r.at)} · ${r.n} καταστήματα`;
 }
 
 // ── MATERIALS_V2: ημερομηνία τιμής και η δική σου τιμή για είδη εκτός καταλόγου ──

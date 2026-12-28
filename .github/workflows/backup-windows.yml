@@ -6,11 +6,14 @@ on:
     paths: ['tools/backup/**', 'tests/backup-windows.ps1', '.github/workflows/backup-windows.yml', '.gitattributes']
 permissions:
   contents: read
+concurrency:
+  group: backup-windows-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   windows:
     name: Windows backup
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:

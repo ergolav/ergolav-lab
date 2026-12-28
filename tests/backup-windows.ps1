@@ -19,7 +19,8 @@ $secret = { Test-Path (Join-Path $base 'syndesi.txt') }; $task = { [bool](Get-Sc
 $pg = (Get-ChildItem "$env:ProgramFiles\PostgreSQL" -Directory | Select-Object -Last 1).FullName + '\bin'; $data = Join-Path $env:RUNNER_TEMP 'pgdata'; $pw = Join-Path $env:RUNNER_TEMP 'pw.txt'
 [IO.File]::WriteAllText($pw, $DBPW); Get-Service postgresql* | Stop-Service -Force -ErrorAction SilentlyContinue
 & "$pg\initdb.exe" -D $data -U "postgres.$REF" -A scram-sha-256 --pwfile=$pw -E UTF8 --locale=C | Out-Null; Check ($LASTEXITCODE -eq 0) 'προσωρινή βάση'
-Start-Process "$pg\pg_ctl.exe" -ArgumentList "-D `"$data`" -l `"$env:RUNNER_TEMP\pg.log`" -o `"-p 5432`" -w start" -NoNewWindow -Wait
+Start-Process "$pg\pg_ctl.exe" -ArgumentList "-D `"$data`" -l `"$env:RUNNER_TEMP\pg.log`" -o `"-p 5432`" start" -WindowStyle Hidden      # χωρίς -Wait: θα περίμενε και την ίδια τη βάση
+for($i = 0; $i -lt 30; $i++){ & "$pg\pg_isready.exe" -h localhost -q; if($LASTEXITCODE -eq 0){ break }; Start-Sleep 1 }
 $env:PGPASSWORD = $DBPW; $sql = Join-Path $env:RUNNER_TEMP 'stub.sql'
 [IO.File]::WriteAllText($sql, "create schema auth; create schema storage; create table auth.users (id int); create table auth.identities (id int); create table storage.buckets (id int); create table storage.objects (id int); create table public.profiles (id int, name text); insert into auth.users values (1), (2); insert into public.profiles values (1, 'Δοκιμή Δοκιμάκη');")
 & "$pg\psql.exe" -h localhost -U "postgres.$REF" -d postgres -X -q -v ON_ERROR_STOP=1 -f $sql; Check ($LASTEXITCODE -eq 0) 'πίνακες'; Remove-Item Env:PGPASSWORD

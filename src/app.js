@@ -676,7 +676,8 @@ function buildLines(text, warning){
   // Ό,τι δεν είναι υλικό (τηλέφωνο, όνομα, ώρα, ποσό σε ευρώ, φράση χωρίς ποσότητα) δεν γίνεται κάρτα.
   // Υλικό εκτός καταλόγου = κανονική γραμμή προϊόντος χωρίς τιμή (added): τιμή με το χέρι ή «Σβήσε».
   const found = r.lines.filter(l => !l.unknown || l.keep).map(l => !l.unknown ? l :
-    ownSuggest(Object.assign(l, {unknown: false, added: true, code: '', mat: 0, lab: 0, customOpen: true})));
+    ownSuggest(Object.assign(l, {unknown: false, added: true, code: '', mat: 0, lab: 0, customOpen: true},
+      l.work && {customDraft: '0', labDraft: l.price ? centsText(l.price) : ''})));      // εργασία («ξεβούλωμα λεκάνης 80 ευρώ»): υλικό 0, το ποσό στην εργασία
   if(!found.length){
     notice('Δεν βρήκα κανένα υλικό. Πες ή γράψε π.χ. «δέκα μέτρα σωλήνα».');
     return;
@@ -722,7 +723,7 @@ function renderLines(){
       el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
         Object.assign(l, {qty: l.dupAsk.opts[+b.dataset.q], dupAsk: null}); checkedCount++; renderLines();
       });
-    } else if(l.flag){
+    } else if(l.flag && !l.sizeCheck){      // μέγεθος που δεν έχουμε («θερμοσίφωνας 90 λίτρα»): η κάρτα με το «Είπες 90 λ.», πιο κάτω
       el.innerHTML = `
         <div class="ln-top"><span class="ln-name">${fmtQty(l.qty)} ${esc(l.unit)} ${esc(l.name)}</span></div>
         <div class="ask">Δεν είπες ποιο. Διάλεξε:</div>
@@ -769,7 +770,7 @@ function renderLines(){
       el.innerHTML = `
         <div class="ln-top"><span class="ln-name">${esc(l.desc || l.name)}</span><span class="ln-sum num">${l.mat > 0 ? eur(matOf(l)) : 'στην εργασία'}</span></div>
         <div class="ln-meta">${l.desc ? `${esc(l.name)} · ` : ''}${esc(l.code)} <button class="linkbtn" data-a="desc-edit">Άλλαξε περιγραφή</button>${l.added ? ` <button class="linkbtn" data-a="remove-line">Σβήσε</button>` : ''}</div>
-        ${needsPrice(l) ? `<div class="ask">Δεν είναι στον κατάλογο — βάλε τιμή ή σβήσ' το</div>` : ''}
+        ${needsPrice(l) ? `<div class="ask">${l.work ? 'Είναι εργασία — γράψε πόσο τη χρεώνεις' : 'Δεν είναι στον κατάλογο — βάλε τιμή ή σβήσ\' το'}</div>` : ''}
         ${mktHtml(l)}
         ${l.ownAt && l.tier === 'custom' && !l.customOpen ? ownHtml(l) : ''}
         ${l.added && l.lab > 0 && !l.customOpen ? `<p class="hint">Εργασία: ${fmtQty(l.qty)} × ${eur(l.lab)} = ${eur(Math.round(l.qty * l.lab))} · μπαίνει στην «Εργασία για όλη τη δουλειά»${LABOR != null ? ' (εκεί έχεις γράψει δικό σου ποσό· δες την πρόταση)' : ''}</p>` : ''}
@@ -799,7 +800,7 @@ function renderLines(){
         </div>
         ${l.manual ? `<p class="hint">Δική σου ποσότητα · <button class="linkbtn" data-a="calc-reset">επαναφορά στον υπολογισμό</button></p>` : ''}` : ''}
         ${l.qty > 0 ? '' : `<div class="ask">Ποσότητα 0 — δεν μπαίνει στο PDF. Γράψε ποσότητα ή αφαίρεσε τη γραμμή.</div>`}
-        ${T || l.added ? `
+        ${T || l.added || l.sizeSaid ? `
         <div class="tiers" role="group" aria-label="Τιμή υλικού ανά ${per}">
           ${(l.sizeSaid || l.added ? [] : [['eco', 'Οικονομική'], ['normal', 'Κανονική'], ['premium', 'Ακριβή']]).map(([t, n]) => `
           <button class="tier${cur === t ? ' on' : ''}" data-t="${t}" aria-pressed="${cur === t}"><span>${n}</span><span class="num">${eur(T[t])}<small>/${per}</small></span></button>`).join('')}
@@ -817,7 +818,7 @@ function renderLines(){
       // Τύπος/μέγεθος: αλλάζει όνομα, κωδικό και τιμή καταλόγου (οι προτάσεις ξαναϋπολογίζονται· η δική του
       // τιμή για αυτόν τον κωδικό φαίνεται στο «Άλλη τιμή», όχι αυτόματα). Η δική του περιγραφή σβήνει: θα έλεγε άλλο είδος.
       const choose = o => {
-        Object.assign(l, l.pick(o), {matBase: null, tier: 'normal', customOpen: false, customDraft: '', sizeSaid: null, sizeCheck: null, desc: null});
+        Object.assign(l, l.pick(o), {matBase: null, tier: 'normal', customOpen: false, customDraft: '', sizeSaid: null, sizeCheck: null, flag: false, desc: null});
         checkedCount++; renderLines();
       };
       el.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => choose(l.options[+b.dataset.opt]));
@@ -826,7 +827,7 @@ function renderLines(){
       // Άλλο μέγεθος = άλλο είδος: παίρνει το μέγεθος που ειπώθηκε, χωρίς κωδικό καταλόγου, και η τιμή γράφεται με το χέρι
       // (οι προτάσεις τιμής του καταλόγου κρύβονται — είναι για άλλο μέγεθος).
       if(sc) el.querySelector('[data-a="size-other"]').onclick = () => {
-        Object.assign(l, {sizeSaid: {name: l.name, code: l.code, sizeCheck: sc},
+        Object.assign(l, {flag: false, sizeSaid: {name: l.name, code: l.code, sizeCheck: sc, flag: l.flag},
           name: `${l.base} ${sc.said}`, code: '', sizeCheck: null, desc: null, customOpen: true, focusCustom: true});
         checkedCount++; renderLines();
       };

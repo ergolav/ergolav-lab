@@ -28,32 +28,32 @@ $env:PGPASSWORD = $DBPW; $sql = Join-Path $env:RUNNER_TEMP 'stub.sql'
 # Λάθη στην εγκατάσταση: τίποτα δεν μένει.
 Run-Setup @{conn = 'postgresql://postgres.xykffuqjeruljtwpbrdf:[YOUR-PASSWORD]@localhost:5432/postgres'}; Check ($code -eq 1 -and $said -match 'prod') 'άλλο project: σταματά'
 Run-Setup @{conn = "postgresql://postgres.${REF}:[YOUR-PASSWORD]@localhost:6543/postgres"}; Check ($code -eq 1 -and $said -match 'Transaction') 'Transaction pooler: σταματά'
-Run-Setup @{db = 'lathos-kodikos'}; Check ($code -eq 1 -and $said -match 'ΑΠΕΤΥΧΕ' -and -not (& $secret) -and -not (& $planned) -and (Files).Count -eq 0) 'λάθος κωδικός βάσης: ούτε κωδικοί, ούτε εργασία, ούτε αρχείο'
+Run-Setup @{db = 'lathos-kodikos'}; Check ($code -eq 1 -and $said -match 'ΑΠΕΤΥΧΕ' -and -not (& $secret) -and -not (& $planned) -and @(Files).Count -eq 0) 'λάθος κωδικός βάσης: ούτε κωδικοί, ούτε εργασία, ούτε αρχείο'
 Check ($said -notmatch 'lathos-kodikos|kodikos dokimis') 'κανένας κωδικός στην οθόνη'
 
 # Κανονική εγκατάσταση.
-Run-Setup; Check ($code -eq 0 -and $said -match 'ΕΤΟΙΜΟ' -and (Files).Count -eq 1 -and (& $planned)) 'εγκατάσταση με πρώτο αντίγραφο'
+Run-Setup; Check ($code -eq 0 -and $said -match 'ΕΤΟΙΜΟ' -and @(Files).Count -eq 1 -and (& $planned)) 'εγκατάσταση με πρώτο αντίγραφο'
 $kept = (Get-ChildItem $base -File | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"; Check ($kept -notmatch [regex]::Escape($PASS) -and $kept -notmatch 'p@ss|p%40ss') 'κανένας κωδικός γραμμένος ανοιχτά'
 Check (-not (Get-ChildItem -LiteralPath $out -Filter '*.part*')) 'κανένα μισό αρχείο'
-Check ((Get-Content -LiteralPath (Join-Path $out ((Files)[0] + '.counts')) -Raw) -match '(?m)^auth\.users 2\s*$') 'γραμμές ανά πίνακα'
-$env:PASS = $PASS; $env:MSYS2_ENV_CONV_EXCL = 'PASS'; $env:F = (Join-Path $out (Files)[0]).Replace('\', '/'); $sh = Join-Path $env:RUNNER_TEMP 'open.sh'
+Check ((Get-Content -LiteralPath (Join-Path $out (@(Files)[0] + '.counts')) -Raw) -match '(?m)^auth\.users 2\s*$') 'γραμμές ανά πίνακα'
+$env:PASS = $PASS; $env:MSYS2_ENV_CONV_EXCL = 'PASS'; $env:F = (Join-Path $out @(Files)[0]).Replace('\', '/'); $sh = Join-Path $env:RUNNER_TEMP 'open.sh'
 [IO.File]::WriteAllText($sh, "openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PASS < `"`$F`" | gunzip`n"); $plain = (& "$env:ProgramFiles\Git\bin\bash.exe" $sh.Replace('\', '/') | Out-String); Remove-Item Env:PASS
 Check ($plain -match 'Δοκιμή Δοκιμάκη' -and $plain -match 'database dump complete') 'το αντίγραφο ανοίγει και έχει τα ελληνικά σωστά'
 
 # Ξανά, με λάθος κωδικό αντιγράφων: το καταλαβαίνει από το προηγούμενο.
-Run-Setup @{pass = 'allos-kodikos-123'}; Check ($code -eq 1 -and $said -match 'δεν ανοίγει' -and (& $secret) -and (Files).Count -eq 1) 'λάθος κωδικός αντιγράφων: σταματά, και το αυτόματο μένει όπως ήταν'
+Run-Setup @{pass = 'allos-kodikos-123'}; Check ($code -eq 1 -and $said -match 'δεν ανοίγει' -and (& $secret) -and @(Files).Count -eq 1) 'λάθος κωδικός αντιγράφων: σταματά, και το αυτόματο μένει όπως ήταν'
 
 # Η κάθε μέρα: νέο αντίγραφο μόνο αν πέρασε εβδομάδα.
-powershell -NoProfile -ExecutionPolicy Bypass -File $run; Check ($LASTEXITCODE -eq 0 -and (Files).Count -eq 1) 'πρόσφατο αντίγραφο: δεν κάνει τίποτα'
-$now = (Files)[0]; $week = Name 7; $old = Name 24; $keep = Name 14; Copy-Item -LiteralPath (Join-Path $out $now) (Join-Path $out $old); Copy-Item -LiteralPath (Join-Path $out $now) (Join-Path $out $keep); Rename-Item -LiteralPath (Join-Path $out $now) $week
+powershell -NoProfile -ExecutionPolicy Bypass -File $run; Check ($LASTEXITCODE -eq 0 -and @(Files).Count -eq 1) 'πρόσφατο αντίγραφο: δεν κάνει τίποτα'
+$now = @(Files)[0]; $week = Name 7; $old = Name 24; $keep = Name 14; Copy-Item -LiteralPath (Join-Path $out $now) (Join-Path $out $old); Copy-Item -LiteralPath (Join-Path $out $now) (Join-Path $out $keep); Rename-Item -LiteralPath (Join-Path $out $now) $week
 Start-ScheduledTask -TaskName $TASK; for($i = 0; $i -lt 40 -and (Files) -contains $old; $i++){ Start-Sleep 2 }
-$f = Files; Check ($f.Count -eq 3 -and $f -contains $week -and $f -contains $keep -and $f -notcontains $old) 'η εργασία των Windows: νέο αντίγραφο, και έσβησε μόνο το παλιό των 24 ημερών'
+$f = @(Files); Check ($f.Count -eq 3 -and $f -contains $week -and $f -contains $keep -and $f -notcontains $old) 'η εργασία των Windows: νέο αντίγραφο, και έσβησε μόνο το παλιό των 24 ημερών'
 for($i = 0; $i -lt 20 -and (Get-ScheduledTask -TaskName $TASK).State -eq 'Running'; $i++){ Start-Sleep 2 }
 Check ((Get-ScheduledTaskInfo -TaskName $TASK).LastTaskResult -eq 0) 'τελείωσε χωρίς σφάλμα'
 $t = Get-ScheduledTask -TaskName $TASK; Check ($t.Settings.StartWhenAvailable -and -not $t.Settings.DisallowStartIfOnBatteries -and $t.Principal.RunLevel -eq 'Limited') 'τρέχει και αν ήταν κλειστός ο υπολογιστής, με μπαταρία, χωρίς δικαιώματα διαχειριστή'
 
 # Η βάση δεν απαντά: τίποτα δεν σβήνεται, και το λέει.
-& "$pg\pg_ctl.exe" -D $data -m fast -w stop | Out-Null; $before = Files; $env:ERGOLAV_BACKUP_QUIET = '1'
+& "$pg\pg_ctl.exe" -D $data -m fast -w stop | Out-Null; $before = @(Files); $env:ERGOLAV_BACKUP_QUIET = '1'
 $said = (powershell -NoProfile -ExecutionPolicy Bypass -File $run -Tora | Out-String); Check ($LASTEXITCODE -eq 1 -and $said -match 'ΑΠΕΤΥΧΕ' -and -not (Compare-Object $before (Files))) 'χωρίς βάση: αποτυγχάνει και τα παλιά μένουν'
 $log = Get-Content -LiteralPath (Join-Path $base 'istoriko.txt') -Raw -Encoding UTF8; Check ($log -match 'ΑΠΕΤΥΧΕ' -and $log -match 'Σβήστηκαν' -and $log -notmatch 'p%40ss|p@ss|kodikos dokimis') 'ιστορικό, χωρίς κωδικούς'
 

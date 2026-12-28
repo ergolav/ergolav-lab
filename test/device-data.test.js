@@ -16,7 +16,7 @@ function fill(two){
   for(const [u] of all) S('ergolav.max.job.' + u + '.1', 'x'); S('ergolav.profile', {name: 'Μυστικά Υδραυλικά'}); S('ergolav.prices', '{"x":1}'); S('ergolav.quoteNo', '7'); S('ergolav.calView', 'list'); S('sb-x-auth-token', 'μένει');
 }
 test('τι έχει στη συσκευή, με λόγια· τίποτα → καμία ερώτηση', () => {
-  who = A; fill(true); assert.equal(localData(who), '1 προσφορά, 1 πελάτης, έξοδα'); localStorage.m.clear(); assert.equal(localData(who), '');
+  who = A; fill(true); assert.equal(localData(who), '1 προσφορά, 1 πελάτης, έξοδα, σφραγίδα, σημειώσεις εργασιών'); localStorage.m.clear(); assert.equal(localData(who), '');
 });
 test('μόνος του στη συσκευή: φεύγουν όλα, μένει ο αριθμός προσφοράς και οι ρυθμίσεις οθόνης', () => {
   fill(false); assert.equal(eraseLocal(A), true);
@@ -25,7 +25,7 @@ test('μόνος του στη συσκευή: φεύγουν όλα, μένει
 });
 test('κοινή συσκευή: του άλλου μένουν όλα, και οι κοινές τιμές', () => {
   fill(true); eraseLocal(A); const left = JSON.stringify([...localStorage.m]); assert.doesNotMatch(left, /Μαρία|Μυστική Οδός 1|6900000001|Μυστικά Υδραυλικά/); assert.ok(!left.includes(A));
-  who = B; assert.equal(localData(who), '1 προσφορά, 1 πελάτης, έξοδα, δικές σου τιμές'); assert.equal(H.listQuotes()[0].client, 'Νίκος Άλλος'); for(const k of ['ergolav.workArea', 'ergolav.stamp', 'ergolav.play.links']) assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem(k))), [B], k);
+  who = B; assert.equal(localData(who), '1 προσφορά, 1 πελάτης, έξοδα, σφραγίδα, σημειώσεις εργασιών, δικές σου τιμές'); assert.equal(H.listQuotes()[0].client, 'Νίκος Άλλος'); for(const k of ['ergolav.workArea', 'ergolav.stamp', 'ergolav.play.links']) assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem(k))), [B], k);
   assert.ok(localStorage.getItem('ergolav.max.job.' + B + '.1')); assert.equal(localStorage.getItem('ergolav.prices'), '{"x":1}'); who = A;
 });
 test('χωρίς λογαριασμό δεν σβήνει τίποτα', () => { fill(true); const n = localStorage.length; assert.equal(eraseLocal(null), false); assert.equal(localStorage.length, n); });
@@ -36,7 +36,7 @@ test('κοινή συσκευή, ο άλλος έχει μόνο πελάτη ή
   fill(false); assert.deepEqual(sharedWith(A), []);
 });
 test('μετρά μόνο τα δικά του, ακόμα κι αν κανείς δεν έχει πει ποιος κοιτάζει (/app/)', () => {
-  fill(true); C.setViewer(null); assert.equal(localData(A), '1 προσφορά, 1 πελάτης, έξοδα'); assert.equal(localData(null), ''); C.setViewer(() => who);
+  fill(true); C.setViewer(null); assert.equal(localData(A), '1 προσφορά, 1 πελάτης, έξοδα, σφραγίδα, σημειώσεις εργασιών'); assert.equal(localData(null), ''); C.setViewer(() => who);
   localStorage.m.clear(); localStorage.setItem('ergolav.prices', '{"x":1}'); assert.equal(localData(A), 'δικές σου τιμές');
 });
 test('κοινή συσκευή: φεύγουν λογότυπο, αναλύσεις, αντίγραφο στοιχείων, ειδοποιήσεις του· του άλλου μένουν', () => {
@@ -49,4 +49,10 @@ test('κοινή συσκευή: φεύγουν λογότυπο, αναλύσε
 test('δεν λέει «σβήστηκαν» όταν κάτι έμεινε: χαλασμένος κατάλογος, ή μνήμη που δεν γράφει', () => {
   fill(true); localStorage.setItem('ergolav.sync.owners', '{χαλασμένο'); assert.equal(eraseLocal(A), false); assert.ok(localStorage.getItem('ergolav.quotes').includes('Μυστική'));
   fill(true); const set = Mem.prototype.setItem; Mem.prototype.setItem = () => { throw new Error('quota'); }; try { assert.equal(eraseLocal(A), false); } finally { Mem.prototype.setItem = set; }
+});
+test('κοινή συσκευή: το λογότυπό του φεύγει και από το αντίγραφο του άλλου, μαζί με το κλειδί AI· αν δεν γραφτεί, το λέει', () => {
+  const ready = () => { fill(true); const S = (k, v) => localStorage.setItem(k, JSON.stringify(v)); S('ergolav.profile', {name: 'Μυστικά Υδραυλικά', logo: 'aaaaaaaa'}); S('ergolav.logos', {aaaaaaaa: {url: 'α', at: 1}, bbbbbbbb: {url: 'β', at: 1}}); S('ergolav.apiKey', 'x');
+    S('ergolav.profile.backup.2', {at: 1, profile: JSON.stringify({name: 'Άλλος', logo: 'bbbbbbbb'}), logos: JSON.stringify({aaaaaaaa: {url: 'α'}, bbbbbbbb: {url: 'β'}})}); };
+  ready(); assert.equal(eraseLocal(A), true); const b = localStorage.getItem('ergolav.profile.backup.2'); assert.ok(b.includes('bbbbbbbb') && !b.includes('aaaaaaaa')); assert.equal(localStorage.getItem('ergolav.apiKey'), null);
+  const set = Mem.prototype.setItem; for(const bad of ['ergolav.logos', 'ergolav.profile.backup.2']){ ready(); Mem.prototype.setItem = function(k, v){ if(k === bad) throw new Error('quota'); set.call(this, k, v); }; try { assert.equal(eraseLocal(A), false, bad); } finally { Mem.prototype.setItem = set; } }
 });

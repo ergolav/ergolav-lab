@@ -15,7 +15,7 @@ import { PROFILE, LOGOS, PROFILE_BACKUP } from './profile.js';
 import { QUOTE_ANALYSES } from './allaxe-store.js';
 
 const COUNTER = 'ergolav.quoteNo', LINKS = 'ergolav.play.links', OWNERS = 'ergolav.sync.owners', BY_UID = ['ergolav.expenses', 'ergolav.stamp', 'ergolav.workArea', LINKS, 'ergolav.sync.quotes', 'ergolav.sync.clients', 'ergolav.sync.locations'];
-const OF_PROFILE = [PROFILE, 'ergolav.account.profileSynced', 'ergolav.account.pendingUpload'], ALONE = ['ergolav.apiKey', 'ergolav.anthropicKey', 'ergolav.missingQueue'];
+const OF_PROFILE = [PROFILE, 'ergolav.account.profileSynced', 'ergolav.account.pendingUpload'], SECRET = ['ergolav.apiKey', 'ergolav.anthropicKey'], QUEUE = 'ergolav.missingQueue';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const storage = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 const raw = k => { try { return storage()?.getItem(k) ?? null; } catch { return null; } };
@@ -39,7 +39,8 @@ export function localData(uid){
   if(!uid) return '';
   const o = owners(), n = (k, one, many) => k ? `${k} ${k === 1 ? one : many}` : '';
   return [n(list('ergolav.quotes').filter(q => o[q.id] === uid).length, 'προσφορά', 'προσφορές'), n(list('ergolav.clients').filter(c => c.uid === uid).length, 'πελάτης', 'πελάτες'),
-    map('ergolav.expenses')[uid]?.length && 'έξοδα', !sharedWith(uid).length && Object.keys(map('ergolav.prices')).length && 'δικές σου τιμές'].filter(Boolean).join(', ');
+    map('ergolav.expenses')[uid]?.length && 'έξοδα', map('ergolav.stamp')[uid] && 'σφραγίδα', map('ergolav.workArea')[uid]?.shop && 'διεύθυνση βάσης',
+    keys().some(k => k?.startsWith('ergolav.max.') && k.includes(uid)) && 'σημειώσεις εργασιών', !sharedWith(uid).length && Object.keys(map('ergolav.prices')).length && 'δικές σου τιμές'].filter(Boolean).join(', ');
 }
 
 /** Σβήνει από τη συσκευή τα δεδομένα του uid και ελέγχει ότι έφυγαν. false = κάτι έμεινε, και πρέπει να το πούμε.
@@ -55,9 +56,11 @@ export function eraseLocal(uid){
   if(raw('ergolav.push')?.includes(uid)) del('ergolav.push');
   // Τα αντίγραφα της μετάπτωσης έχουν τις προσφορές όλων, μαζί με τους πελάτες τους.
   for(const k of listBackups()) del(k);
-  if(!shared){ wipeSettings(); del(DEVICE_OWNER); ALONE.forEach(del); }
+  SECRET.forEach(del);
+  let kept = true;
+  if(!shared){ wipeSettings(); del(DEVICE_OWNER); del(QUEUE); }
   else {
-    // Δουλεύει εδώ και άλλος: τιμές και κανόνες δεν γράφουν ποιανού είναι, άρα μένουν. Φεύγουν τα στοιχεία επιχείρησης (είναι του τελευταίου που
+    // Δουλεύει εδώ και άλλος: τιμές, δικά τους υλικά, ρυθμίσεις και παλιά λογότυπα δεν γράφουν ποιανού είναι, άρα μένουν και το λέμε (erasedShared). Φεύγουν τα στοιχεία επιχείρησης (είναι του τελευταίου που
     // συνδέθηκε), τα αντίγραφά τους, και τα λογότυπα και οι αναλύσεις που δεν χρειάζεται καμία προσφορά άλλου.
     const used = new Set(rest.map(q => q.profile?.logo)), logos = map(LOGOS), docs = map(QUOTE_ANALYSES), nos = new Set(rest.map(q => q.no));
     for(const id of [me.logo, ...mine.map(q => q.profile?.logo)]) if(id && !used.has(id)) delete logos[id];
@@ -67,11 +70,18 @@ export function eraseLocal(uid){
     for(const k of keys()) if(k?.startsWith(PROFILE_BACKUP)){
       let p = null; try { p = JSON.parse(map(k).profile); } catch { /* χαλασμένο: φεύγει */ }
       if(!p || (me.name && p.name === me.name) || (me.phone && p.phone === me.phone)) del(k);
+      else {      // αντίγραφο άλλου: κρατά μόνο το δικό του λογότυπο
+        const b = map(k); let all = {}; try { all = JSON.parse(b.logos) || {}; } catch { /* κανένα */ }
+        put(k, JSON.stringify({...b, logos: JSON.stringify(all[p.logo] ? {[p.logo]: all[p.logo]} : {})}));
+        if(me.logo && me.logo !== p.logo && raw(k).includes(me.logo)) kept = false;
+      }
     }
+    // Γράφτηκαν στ' αλήθεια;
+    if((me.logo && !used.has(me.logo) && map(LOGOS)[me.logo]) || mine.some(q => (q.profile?.logo && !used.has(q.profile.logo) && map(LOGOS)[q.profile.logo]) || (!nos.has(q.no) && map(QUOTE_ANALYSES)[q.no]))) kept = false;
     OF_PROFILE.forEach(del);
     if(raw(DEVICE_OWNER) === uid) del(DEVICE_OWNER);
   }
   if(no !== null) put(COUNTER, no);
   const ids = new Set(mine.map(q => q.id));
-  return !torn && !list('ergolav.quotes').some(q => ids.has(q.id)) && !keys().some(k => k?.startsWith('ergolav.') && (k + raw(k)).includes(uid));
+  return kept && !torn && !list('ergolav.quotes').some(q => ids.has(q.id)) && !keys().some(k => k?.startsWith('ergolav.') && (k + raw(k)).includes(uid));
 }

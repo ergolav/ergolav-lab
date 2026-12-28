@@ -452,7 +452,7 @@ try {
     const a = await open(), b2 = await page({ctx: a.context()});
     await b2.goto(BASE); await b2.waitForSelector('#s-start.on'); await b2.waitForFunction(() => !!window.supabase);
     await b2.route('**/no-signal', r => r.abort('internetdisconnected')); await b2.evaluate(() => fetch('no-signal').catch(() => {}));
-    await a.click('#acctBtn'); await a.click('#acctSignOut'); await a.waitForSelector('#s-login.on'); await b2.waitForTimeout(300);
+    await a.click('#acctBtn'); await a.click('#acctSignOut'); await a.click('#acctOutYes'); await a.waitForSelector('#s-login.on'); await b2.waitForTimeout(300);
     ok('άλλη καρτέλα χωρίς σήμα: δεν κλειδώνει', await onScreens(b2) === 's-start' && !(await has(b2)));
     await b2.evaluate(() => window.dispatchEvent(new Event('online'))); await b2.waitForSelector('#s-login.on', {timeout: 5000}).catch(() => {});
     ok('…και μόλις γυρίσει το σήμα κλειδώνει: δεν μένει «μέσα» χωρίς συνεδρία', await onScreens(b2) === 's-login' && /Η σύνδεση έληξε/.test(await text(b2, '#lgError')));

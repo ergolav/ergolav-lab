@@ -10,7 +10,7 @@ import { athensDate, isDate, isTime, isDays } from './dates.js';
 import { cleanSignature } from './signature.js';
 
 export const STORE = 'ergolav.quotes';
-export const MAX_QUOTES = 500;      // οι παλαιότερες φεύγουν πρώτες
+export const MAX_QUOTES = 500;      // πάνω από αυτό φεύγουν οι παλαιότερες που είναι και στον λογαριασμό (trim)
 export const BACKUP = 'ergolav.quotes.backup.';   // + YYYY-MM-DD: αντίγραφο πριν από τη μετάπτωση
 export const MAX_BACKUPS = 2;
 // Κατάσταση: draft = έγινε PDF αλλά δεν στάλθηκε· sent = στάλθηκε· won = κλείστηκε· lost = χάθηκε.
@@ -148,8 +148,16 @@ export function listQuotes(){
 /** Η προσφορά με αυτό το κλειδί (id ή no). */
 export const getQuote = key => listQuotes().find(match(key)) ?? null;
 
-function write(list){
-  try { const s = storage(); if(!s) return false; s.setItem(STORE, JSON.stringify(list.slice(0, MAX_QUOTES))); return true; }
+// Πάνω από το όριο φεύγουν από τη συσκευή οι παλαιότερες που ΕΙΝΑΙ στον λογαριασμό. Ό,τι υπάρχει μόνο εδώ δεν φεύγει ποτέ σιωπηλά.
+function trim(list, safe){
+  let state = {}; try { state = JSON.parse(storage()?.getItem('ergolav.sync.quotes') || '{}') || {}; } catch { /* τίποτα δεν είναι σίγουρα ανεβασμένο */ }
+  const o = owners(), up = q => q.id && (safe?.has(q.id) || state[o[q.id]]?.pushed?.[q.id] >= (q.updated || q.at)), out = [...list];
+  for(let i = out.length - 1; i >= 0 && out.length > MAX_QUOTES; i--) if(up(out[i])) out.splice(i, 1);
+  return out;
+}
+/** safe: ids που μόλις ήρθαν από τον λογαριασμό. */
+function write(list, safe = null){
+  try { const s = storage(); if(!s) return false; s.setItem(STORE, JSON.stringify(list.length > MAX_QUOTES ? trim(list, safe) : list)); return true; }
   catch { return false; }
 }
 
@@ -243,7 +251,7 @@ export function applyRemote(rows){
     byId.set(r.id, c); changed = true; ids.push(r.id);
   }
   if(!changed) return {applied: 0, ids, ok: true};
-  const ok = write([...byId.values(), ...list.filter(q => !q.id)].sort((a, b) => b.no - a.no));
+  const ok = write([...byId.values(), ...list.filter(q => !q.id)].sort((a, b) => b.no - a.no), new Set(ids));
   return {applied: ids.length, ids, ok};
 }
 

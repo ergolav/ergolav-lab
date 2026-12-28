@@ -3,7 +3,7 @@
 // Δεν κοιτά διακόπτες: το /app/ και το /max/ έχουν κοινή μνήμη, άρα «όλα τα δικά μου» σημαίνει και από τα δύο.
 import { owners, listBackups } from './history.js';
 import { wipeLocalQuotes } from './sync.js';
-import { wipeSettings, DEVICE_OWNER } from './settings-sync.js';
+import { wipeSettings, DEVICE_OWNER, KEPT, STATE as SETTINGS_STATE, oversized } from './settings-sync.js';
 import { wipeClients } from './clients.js';
 import { wipeLocations } from './locations.js';
 import { wipeWorkArea } from './work-area.js';
@@ -33,6 +33,9 @@ export function sharedWith(uid){
   return [...new Set(all.filter(x => x && UUID.test(x) && x !== uid))];
 }
 
+/** Μένουν κάποια κοινά (τιμές, υλικά, ρυθμίσεις) μετά το σβήσιμο; Όχι όταν ξέρουμε ότι είναι του uid. */
+export const staysShared = uid => sharedWith(uid).length > 0 && raw(DEVICE_OWNER) !== uid;
+
 /** Τι έχει ο uid σε αυτή τη συσκευή, με λόγια: «12 προσφορές, 5 πελάτες, έξοδα». '' αν δεν έχει τίποτα δικό του. Με το uid και όχι με το ποιος
  *  «βλέπει» τώρα: το /app/ δεν δείχνει πελάτες, άρα εκεί κανείς δεν τους έχει ξεχωρίσει. */
 export function localData(uid){
@@ -40,7 +43,7 @@ export function localData(uid){
   const o = owners(), n = (k, one, many) => k ? `${k} ${k === 1 ? one : many}` : '';
   return [n(list('ergolav.quotes').filter(q => o[q.id] === uid).length, 'προσφορά', 'προσφορές'), n(list('ergolav.clients').filter(c => c.uid === uid).length, 'πελάτης', 'πελάτες'),
     map('ergolav.expenses')[uid]?.length && 'έξοδα', map('ergolav.stamp')[uid] && 'σφραγίδα', map('ergolav.workArea')[uid]?.shop && 'διεύθυνση βάσης',
-    keys().some(k => k?.startsWith('ergolav.max.') && k.includes(uid)) && 'σημειώσεις εργασιών', !sharedWith(uid).length && Object.keys(map('ergolav.prices')).length && 'δικές σου τιμές'].filter(Boolean).join(', ');
+    keys().some(k => k?.startsWith('ergolav.max.') && k.includes(uid)) && 'σημειώσεις εργασιών', !staysShared(uid) && Object.keys(map('ergolav.prices')).length && 'δικές σου τιμές'].filter(Boolean).join(', ');
 }
 
 /** Με ανοιχτό συγχρονισμό: ό,τι ΔΕΝ ανεβαίνει στον λογαριασμό, με λόγια. '' = όλα είναι και εκεί. */
@@ -49,7 +52,7 @@ export function deviceOnly(uid){
   // Τοποθεσία που ξαναφτιάχνεται μόνη της από τη διεύθυνση του πελάτη δεν χάνεται. Χάνονται η θέση, οι σημειώσεις και οι έξτρα διευθύνσεις.
   const at = new Map(list('ergolav.clients').map(c => [c.id, c.address || ''])), place = l => l.uid === uid && (l.lat != null || l.access_notes || (l.address_text || '') !== (at.get(l.client_id) ?? ''));
   return [list('ergolav.locations').some(place) && 'οι θέσεις στον χάρτη', map('ergolav.expenses')[uid]?.length && 'τα έξοδα', map('ergolav.stamp')[uid] && 'η σφραγίδα', map('ergolav.workArea')[uid]?.shop && 'η διεύθυνση της βάσης σου',
-    keys().some(k => k?.startsWith('ergolav.max.') && k.includes(uid)) && 'οι σημειώσεις εργασιών', keys().includes('ergolav.work.' + uid) && 'η προσφορά που έχεις στη μέση'].filter(Boolean).join(', ');
+    keys().some(k => k?.startsWith('ergolav.max.') && k.includes(uid)) && 'οι σημειώσεις εργασιών', keys().includes('ergolav.work.' + uid) && 'η προσφορά που έχεις στη μέση', oversized(uid) && 'μια πολύ μεγάλη ανάλυση'].filter(Boolean).join(', ');
 }
 
 /** Σβήνει από τη συσκευή τα δεδομένα του uid και ελέγχει ότι έφυγαν. false = κάτι έμεινε, και πρέπει να το πούμε.
@@ -66,8 +69,11 @@ export function eraseLocal(uid){
   // Τα αντίγραφα της μετάπτωσης έχουν τις προσφορές όλων, μαζί με τους πελάτες τους.
   for(const k of listBackups()) del(k);
   SECRET.forEach(del);
+  const state = map(SETTINGS_STATE); if(state[uid]){ delete state[uid]; Object.keys(state).length ? put(SETTINGS_STATE, JSON.stringify(state)) : del(SETTINGS_STATE); }
   let kept = true;
-  if(!shared){ wipeSettings(); del(DEVICE_OWNER); del(QUEUE); }
+  // Δικές του με όνομα (DEVICE_OWNER): φεύγουν και σε κοινή συσκευή. Του άλλου είναι στην άκρη, με το δικό του όνομα.
+  if(raw(DEVICE_OWNER) === uid){ wipeSettings(); del(DEVICE_OWNER); }
+  if(!shared){ wipeSettings(); del(DEVICE_OWNER); del(QUEUE); for(const k of keys()) if(k?.startsWith(KEPT)) del(k); }
   else {
     // Δουλεύει εδώ και άλλος: τιμές, δικά τους υλικά, ρυθμίσεις και παλιά λογότυπα δεν γράφουν ποιανού είναι, άρα μένουν και το λέμε (erasedShared). Φεύγουν τα στοιχεία επιχείρησης (είναι του τελευταίου που
     // συνδέθηκε), τα αντίγραφά τους, και τα λογότυπα και οι αναλύσεις που δεν χρειάζεται καμία προσφορά άλλου.

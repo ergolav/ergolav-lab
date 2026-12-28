@@ -247,3 +247,14 @@ test('μία προσφορά που η βάση δεν δέχεται (πάνω
   // Σφάλμα δικτύου: καμία δοκιμή μία μία.
   const calls = srv.calls; srv.down = true; env({[h.STORE]: JSON.stringify([quote(7), quote(8)])}); h.ensureIds(); await assert.rejects(s.syncQuotes({client: real, userId: A})); assert.ok(srv.calls - calls <= 2);
 });
+
+test('κατέβασμα: αν δεν γράφεται ποιανού είναι, δεν μένει καμία προσφορά χωρίς ιδιοκτήτη', async () => {
+  const srv = server(); env({[h.STORE]: JSON.stringify([quote(1), quote(2)])}); h.ensureIds(); await s.syncQuotes({client: srv.client(A), userId: A});
+  env(); const set = localStorage.setItem; localStorage.setItem = (k, v) => { if(k === h.OWNERS) throw new Error('q'); set(k, v); };
+  await assert.rejects(s.syncQuotes({client: srv.client(A), userId: A})); assert.equal(data[h.STORE], undefined); localStorage.setItem = set; await s.syncQuotes({client: srv.client(A), userId: A}); assert.equal(h.listQuotes().length, 2);
+});
+
+test('νέο κινητό με δική του προσφορά και 600 στον λογαριασμό: η δική του ανεβαίνει, δεν χάνεται', async () => {
+  const srv = server(); env({[h.STORE]: JSON.stringify(Array.from({length: 600}, (_, i) => quote(i + 2)))}); h.ensureIds(); await s.syncQuotes({client: srv.client(A), userId: A}); assert.equal(srv.rows.size, 600);
+  env({[h.STORE]: JSON.stringify([quote(1, {client: 'Μόνο εδώ'})])}); h.ensureIds(); await s.syncQuotes({client: srv.client(A), userId: A}); assert.equal(srv.rows.size, 601); assert.ok([...srv.rows.values()].some(r => r.data.client === 'Μόνο εδώ')); assert.ok(h.listQuotes().length <= 501);
+});

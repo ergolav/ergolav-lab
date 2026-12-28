@@ -1847,6 +1847,12 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
     <div><b id="sameTitle"></b><p>Για να μπει η προσφορά στη σωστή καρτέλα.</p><div id="sameList"></div>
       <button type="button" class="ghost" id="sameNo"><b>Όχι, είναι άλλος</b><small>Φτιάχνεται νέα καρτέλα</small></button></div>
   </dialog>
+  <!-- Τιμές χωρίς ιδιοκτήτη σε κινητό με δύο λογαριασμούς (src/app.js · askWhose) -->
+  <dialog class="go-ask same-ask" id="whoseAsk" aria-labelledby="whoseTitle">
+    <div><b id="whoseTitle">Οι τιμές και οι ρυθμίσεις εδώ είναι δικές σου;</b><p>Σε αυτό το κινητό έχει μπει και άλλος λογαριασμός.</p>
+      <button type="button" class="ghost" id="whoseYes"><b>Ναι, δικές μου</b><small>Μπαίνουν στον λογαριασμό σου</small></button>
+      <button type="button" class="ghost" id="whoseNo"><b>Όχι, είναι άλλου</b><small>Μένουν στο κινητό, δεν σβήνονται</small></button></div>
+  </dialog>
   <div class="sign-pad" id="signPad" role="dialog" aria-modal="true" aria-labelledby="signText" hidden>
     <p class="sign-text" id="signText"></p>
     <div class="field"><label for="signName">Ονοματεπώνυμο πελάτη</label><input id="signName" autocomplete="off" maxlength="120"></div>

@@ -332,5 +332,36 @@ test('κοινή συσκευή: όσα του Α δεν πρόλαβαν να �
   assert.equal(S.claimDevice(B), 'reset'); assert.equal(prof.loadProfile(), null); assert.deepEqual(prices.history('niptiras|K2'), []); prices.remember('vrisi|K3', 900, T0 + 9);
   await S.syncSettings(db(srv, B)); assert.deepEqual(srv.mine(B).map(r => r.key), ['price:vrisi|K3'], 'μόνο του Β');
   assert.equal(S.claimDevice(A), 'reset'); assert.equal(prof.loadProfile().name, 'Επιχείρηση Α'); assert.equal(prices.history('niptiras|K2')[0].c, 7700); assert.deepEqual(prices.history('vrisi|K3'), [], 'ούτε ο Α του Β');
-  await S.syncSettings(db(srv, A)); assert.deepEqual(srv.mine(A).map(r => r.key).sort(), ['price:lekani|K1', 'price:niptiras|K2']); assert.equal(localStorage.getItem(S.KEPT + A), null);
+  await S.syncSettings(db(srv, A)); assert.deepEqual(srv.mine(A).map(r => r.key).sort(), ['price:lekani|K1', 'price:niptiras|K2']); assert.equal([...Array(localStorage.length).keys()].some(i => localStorage.key(i).startsWith(S.KEPT + A)), false);
+});
+
+test('στοιχεία χωρίς ιδιοκτήτη σε κινητό με δύο λογαριασμούς: δεν ανεβαίνουν πριν απαντήσει, και το «όχι» δεν σβήνει τίποτα', async () => {
+  for(const how of ['shared', 'profile']){
+    use(phone = device()); prices.remember('lekani|K1', 12000, T0); S.saveVat(13, T0); localStorage.setItem('ergolav.quoteNo', '57'); if(how === 'profile') localStorage.setItem('ergolav.account.profileSynced', B);
+    assert.equal(S.claimDevice(A, {shared: how === 'shared'}), 'reset', how); assert.equal(S.pendingCount(A), 0); assert.equal(localStorage.getItem('ergolav.quoteNo'), '57', 'ο αριθμός δεν ξαναρχίζει'); assert.equal(S.unsure(A), true); assert.equal(S.unsure(B), false);
+    S.answer(A, false); assert.equal(S.unsure(A), false); assert.equal(S.pendingCount(A), 0);
+    assert.equal(S.claimDevice(B, {shared: true}), 'reset'); assert.equal(S.unsure(B), true); prices.remember('lekani|K1', 9000, T0 + 9); S.answer(B, true);
+    assert.deepEqual(prices.history('lekani|K1').map(e => e.c), [9000, 12000], 'ενώνονται'); assert.equal(S.loadVat(), 13); assert.equal(S.unsure(B), false);
+  }
+});
+
+test('μόνος του σε κινητό, από πριν: τα παίρνει χωρίς ερώτηση', () => {
+  use(phone = device()); prices.remember('lekani|K1', 12000, T0); localStorage.setItem('ergolav.account.profileSynced', A);
+  assert.equal(S.claimDevice(A), 'claimed'); assert.equal(S.unsure(A), false); assert.equal(S.pendingCount(A), 1);
+});
+
+test('γεμάτη συσκευή: αν δεν χωρά, δεν σβήνεται τίποτα και δεν ανεβαίνει τίποτα· αν χωρά έστω το ίδιο, γυρίζουν όλα', async () => {
+  use(phone = device()); S.claimDevice(A); prices.remember('lekani|K1', 7700, T0); prof.saveProfile({name: 'Επιχείρηση Α', trade: '', phone: ''}); S.saveVat(9, T0);
+  const m = localStorage, set = m.setItem, before = JSON.stringify([m.getItem('ergolav.prices'), m.getItem('ergolav.vat'), m.getItem('ergolav.profile')]), size = () => { let n = 0; for(let i = 0; i < m.length; i++) n += m.key(i).length + m.getItem(m.key(i)).length; return n; };
+  const limit = extra => { const cap = size() + extra; m.setItem = (k, v) => { if(size() - (m.getItem(k)?.length ?? -k.length) + String(v).length > cap) throw Object.assign(new Error('q'), {name: 'QuotaExceededError'}); set.call(m, k, v); }; };
+  limit(0); assert.equal(S.claimDevice(B), 'full'); assert.equal(S.deviceOwner(), A); assert.equal(JSON.stringify([m.getItem('ergolav.prices'), m.getItem('ergolav.vat'), m.getItem('ergolav.profile')]), before); assert.equal((await S.syncSettings(db(srv, B))).skipped, true);
+  limit(2500); assert.equal(S.claimDevice(B), 'reset'); assert.deepEqual(prices.history('lekani|K1'), []); assert.equal(S.claimDevice(A), 'reset');
+  assert.equal(JSON.stringify([m.getItem('ergolav.prices'), m.getItem('ergolav.vat'), m.getItem('ergolav.profile')]), before); m.setItem = set;
+});
+
+test('γύρισε στα δικά του, αλλά στο μεταξύ έγραψε κι άλλα: ενώνονται, και ο αριθμός είναι ο μεγαλύτερος', () => {
+  use(phone = device()); S.claimDevice(A); prices.remember('lekani|K1', 7700, T0); localStorage.setItem('ergolav.quoteNo', '57'); S.claimDevice(B); S.wipeAccountData(B);
+  prices.remember('lekani|K1', 8000, T0 + 9); prices.remember('vrisi|K3', 900, T0 + 9); localStorage.setItem('ergolav.quoteNo', '1');
+  assert.equal(S.tracked(), true); assert.equal(S.claimDevice(A), 'claimed'); assert.deepEqual(prices.history('lekani|K1').map(e => e.c), [8000, 7700]); assert.equal(prices.history('vrisi|K3')[0].c, 900); assert.equal(localStorage.getItem('ergolav.quoteNo'), '57');
+  assert.equal([...Array(localStorage.length).keys()].some(i => localStorage.key(i).startsWith(S.KEPT)), false);
 });

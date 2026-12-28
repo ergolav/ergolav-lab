@@ -4,6 +4,7 @@
 // Τρέχει ΠΡΙΝ από τις προσφορές, ώστε ο πελάτης να υπάρχει στον λογαριασμό όταν φτάσει η προσφορά του.
 import { listClients, listDeleted, clearDeleted, applyRemote, toRow, fromRow } from './clients.js';
 import { UUID } from './history.js';
+import { pushRows } from './sync.js';
 
 export const STATE = 'ergolav.sync.clients';     // {[userId]: {cursor, pushed: {id: updated}}}
 const PAGE = 500, CHUNK = 200, EPOCH = '1970-01-01T00:00:00+00:00';
@@ -49,10 +50,9 @@ export async function syncClients({client, userId}){
       last_job_at: null, updated_at: new Date(d.at).toISOString(), deleted_at: new Date(d.at).toISOString(), _at: d.at, _del: true})),
   ];
   for(let i = 0; i < rows.length; i += CHUNK){
-    const part = rows.slice(i, i + CHUNK);
     // Χωρίς created_at στους σβησμένους: μένει αυτό του server.
-    const {error} = await client.from('clients').upsert(part.map(({_at, _del, ...r}) => r), {onConflict: 'id'});
-    if(error) throw error;
+    const {good: part, refused} = await pushRows(rows.slice(i, i + CHUNK), list => client.from('clients').upsert(list.map(({_at, _del, ...r}) => r), {onConflict: 'id'}));
+    out.refused ||= refused;      // μένει να περιμένει μόνο αυτός· οι προσφορές των άλλων συνεχίζουν
     const s = load(userId);
     for(const r of part) s.pushed[r.id] = Math.max(s.pushed[r.id] || 0, r._at);
     save(userId, s);

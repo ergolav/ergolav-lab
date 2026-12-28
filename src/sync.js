@@ -30,10 +30,10 @@ function userState(uid){
 function saveUserState(uid, s){ const all = readJson(STATE); all[uid] = s; writeJson(STATE, all); }
 export { OWNERS, owners };
 function setOwners(ids, uid){
-  if(!ids.length) return;
+  if(!ids.length) return true;
   const o = owners();
   for(const id of ids) o[id] = uid;
-  writeJson(OWNERS, o);
+  return writeJson(OWNERS, o);
 }
 
 /** Η προσφορά (με αυτό το id) ανήκει πλέον σε αυτόν τον λογαριασμό, αν δεν ανήκε σε κανέναν. */
@@ -58,6 +58,21 @@ export function pending(uid){
   };
 }
 export const pendingCount = uid => { const p = pending(uid); return p.quotes.length + p.deleted.length; };
+
+const REFUSED = e => /^(2[23]...|42501)$/.test(String(e?.code || ''));
+/** Στέλνει ένα πακέτο. Μία γραμμή που δεν δέχεται η βάση (π.χ. πάνω από 60 KB) δεν κρατά πίσω τις άλλες: τότε μία μία. {good: όσες μπήκαν,
+ *  refused: το σφάλμα όσων δεν μπήκαν ή null}. Κάθε άλλο σφάλμα (δίκτυο, σύνδεση), ή άρνηση σε όλες, ρίχνεται. */
+export async function pushRows(rows, send){
+  const {error} = await send(rows);
+  if(!error) return {good: rows, refused: null};
+  if(!REFUSED(error)) throw error;
+  const good = []; let refused = error, n = rows.length === 1 ? 1 : 0;
+  if(!n) for(const r of rows){
+    const {error: e} = await send([r]);
+    if(!e) good.push(r); else if(REFUSED(e)){ refused = e; if(++n >= 20 && !good.length) throw e; } else throw e;
+  }
+  return {good, refused};
+}
 
 /**
  * Ένας γύρος: πρώτα pull, μετά push. db: {client, userId}. Επιστρέφει {pulled, pushed, deleted};
@@ -86,13 +101,13 @@ export async function syncQuotes({client, userId}, {signatureColumns = false, cl
         ? {...r.data, ...(clientColumn && {client_id: r.client_id ?? undefined}), ...(locationColumn && {location_id: r.location_id ?? r.data.location_id}),
           ...(signatureColumns && {signature: sigOf(r)})} : r?.data,
       deleted: r?.deleted_at ? Date.parse(r.deleted_at) || 1 : null}));
+    // Ό,τι ήρθε από τον λογαριασμό δεν ξαναπάει πίσω, και ανήκει σε αυτόν. Πρώτα το ποιανού είναι: προσφορά χωρίς ιδιοκτήτη θα την έβλεπε ο επόμενος.
+    const good = remote.filter(x => typeof x.id === 'string' && UUID.test(x.id) && Number.isFinite(x.updated));
+    if(!setOwners(good.map(x => x.id), userId)) throw new Error('local write failed');
     const r = applyRemote(remote);
     if(!r.ok) throw new Error('local write failed');
     out.pulled += r.applied;
-    // Ό,τι ήρθε από τον λογαριασμό δεν ξαναπάει πίσω, και ανήκει σε αυτόν.
-    const good = remote.filter(x => typeof x.id === 'string' && UUID.test(x.id) && Number.isFinite(x.updated));
     for(const x of good) st.pushed[x.id] = Math.max(st.pushed[x.id] || 0, x.updated);
-    setOwners(good.map(x => x.id), userId);
     // Ο αριθμός προσφοράς της συσκευής προχωρά πάνω από ό,τι ήρθε: όχι δεύτερη «Αρ. 5» στα νέα PDF.
     const maxNo = Math.max(0, ...listQuotes().filter(q => r.ids.includes(q.id)).map(q => q.no));
     if(maxNo > lastQuoteNo()) try { storage()?.setItem(COUNTER, String(maxNo)); } catch {}
@@ -116,15 +131,8 @@ export async function syncQuotes({client, userId}, {signatureColumns = false, cl
   ];
   let refused = null;
   for(let i = 0; i < rows.length; i += CHUNK){
-    let part = rows.slice(i, i + CHUNK);
-    const send = list => client.from('quotes').upsert(list.map(({_at, _del, ...r}) => r), {onConflict: 'id'}), {error} = await send(part);
-    // Μία προσφορά που δεν δέχεται η βάση (π.χ. πάνω από 60 KB) δεν κρατά πίσω τις άλλες: μία μία, και μένει να περιμένει μόνο αυτή.
-    if(error){
-      if(part.length === 1 || !/^2[23]/.test(String(error.code || ''))) throw error;
-      const good = [];
-      for(const r of part){ const {error: e} = await send([r]); if(!e) good.push(r); else if(/^2[23]/.test(String(e.code || ''))) refused = e; else throw e; }
-      part = good;
-    }
+    const {good: part, refused: no} = await pushRows(rows.slice(i, i + CHUNK), list => client.from('quotes').upsert(list.map(({_at, _del, ...r}) => r), {onConflict: 'id'}));
+    refused ||= no;
     const s = userState(userId);
     for(const r of part) s.pushed[r.id] = Math.max(s.pushed[r.id] || 0, r._at);
     saveUserState(userId, s);

@@ -67,3 +67,8 @@ test('με συγχρονισμό: λέει τι ΔΕΝ ανεβαίνει στ�
   localStorage.setItem('ergolav.clients', JSON.stringify([{id: id('c', 1), uid: B, name: 'Δοκιμή', address: 'Οδός Δοκιμής 5'}]));
   assert.equal(loc({}), ''); assert.equal(loc({lat: 37.9, lng: 23.7}), 'οι θέσεις στον χάρτη'); assert.equal(loc({access_notes: 'δοκιμή'}), 'οι θέσεις στον χάρτη'); assert.equal(loc({address_text: 'Άλλη 7'}), 'οι θέσεις στον χάρτη'); assert.equal(loc({uid: A}), '');
 });
+
+test('κοινό κινητό, οι τιμές είναι του Α με όνομα: φεύγουν μαζί του, του Β στην άκρη μένουν', () => {
+  fill(true); localStorage.setItem('ergolav.sync.device', A); localStorage.setItem('ergolav.sync.settings', JSON.stringify({[A]: {pushed: {}}})); localStorage.setItem('ergolav.kept.' + B + '.ergolav.vat', '13');
+  assert.equal(eraseLocal(A), true); assert.equal(localStorage.getItem('ergolav.prices'), null); assert.equal(localStorage.getItem('ergolav.sync.device'), null); assert.equal(localStorage.getItem('ergolav.kept.' + B + '.ergolav.vat'), '13');
+});

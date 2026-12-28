@@ -294,7 +294,9 @@ try {
   await p1.waitForFunction(() => /Το email άλλαξε/.test(document.getElementById('acctStatus').textContent));
   ok('κωδικός → email_change → το νέο email φαίνεται', reqs('/auth/v1/verify').at(-1).p.type === 'email_change' && await text(p1, '#acctEmail') === 'neo.email@example.com');
   await shot(p1, 'account-390-light');
-  await p1.click('#acctSignOut'); await p1.waitForSelector('#s-login.on');
+  await p1.click('#acctSignOut'); await p1.waitForSelector('#acctOutBox:not([hidden])');
+  ok('Αποσύνδεση: λέει τι υπάρχει μόνο στη συσκευή, και το «σβήσε τα» δεν είναι τσεκαρισμένο', /Υπάρχουν μόνο εδώ/.test(await text(p1, '#acctOutNote')) && !(await p1.isChecked('#acctOutWipe')));
+  await p1.click('#acctOutYes'); await p1.waitForSelector('#s-login.on');
   ok('Αποσύνδεση → οθόνη σύνδεσης (scope local), μήνυμα ότι οι προσφορές έμειναν', reqs('/auth/v1/logout').at(-1).search === '?scope=local' &&
     /προσφορές σου έμειναν/.test(await text(p1, '#lgStatus')) && await onScreens(p1) === 's-login');
   ok('μετά την αποσύνδεση: τοπικά δεδομένα μένουν, η συνεδρία φεύγει, κεφαλίδα κλειδωμένη',

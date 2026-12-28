@@ -451,6 +451,35 @@ function spreadWork(text){
     return part.join('');
   }).join('\n');
 }
+// ── Παύση ──
+// Η φωνή βάζει τελεία ή κόμμα όπου σταματά ο τεχνικός: «Ένας πίνακας. 36.», «Θερμοσίφωνας. 120 λίτρα.», «Ξεβούλωμα λεκάνης. 80 ευρώ.» Ο αριθμός ήταν
+// μόνος του, χανόταν σιωπηλά, και έμπαινε το συνηθισμένο μέγεθος. Ό,τι δεν στέκεται μόνο του ενώνεται με αυτό που αφορά. Ποσότητα με μονάδα
+// («Σωλήνας. 12 μέτρα.») και διορθώσεις («…, όχι, δώδεκα») τις χειρίζεται ήδη το parse: δεν τις αγγίζουμε.
+function joinPauses(segs){
+  const out = [], list = segs.map(s => (s || '').trim()).filter(Boolean);
+  const plain = t => t.every(w => !CORR.has(w) && !NEG.has(w)), itemsOf = t => t.map((_, k) => findItem(t, k)), number = (t, k) => numAt(t, k, {money: true});
+  for(let i = 0; i < list.length; i++){
+    const t = cleanTokens(list[i]).filter(Boolean), prev = out.at(-1), p = prev ? cleanTokens(prev).filter(Boolean) : [];
+    const a = number(t, 0), rest = a ? t.slice(a.end + 1) : [], join = () => { out[out.length - 1] = prev.replace(/[.,;:!?]+$/, '') + ' ' + list[i]; };
+    if(t.length && plain(t) && plain(p)){
+      const money = MONEY.test(t[0]) ? t.slice(1) : a && EURO.test(rest[0] || '') ? rest.slice(1) : null;
+      if(money && money.every(w => /^(με|χωρισ|συν|φπα)$/.test(w)) && (workAt(p) || (p.length === 1 && /^εργασια$/.test(p[0]))) && !p.some(w => EURO.test(w) || MONEY.test(w))){ join(); continue; }
+      if(a && (!rest.length || (rest.length === 1 && SIZE_UNIT[rest[0]]))){
+        const items = itemsOf(p), k = items.findLastIndex(Boolean), said = k >= 0 && p.some((_, j) => number(p, j)), sized = attributes(p).sizes.length > 0;
+        if(k >= 0 && !sized && (rest.length || sizeAfter(items[k], p[k], a.n, true, said))){ join(); continue; }
+        if(k >= 0 && !said && !rest.length && items[k].unit === 'τεμ.'){ join(); continue; }      // «Πρίζες. 5.» Όχι σε μέτρα: εκεί ρωτάμε
+        const next = list[i + 1] && cleanTokens(list[i + 1]).filter(Boolean);
+        if(!rest.length && next && findItem(next, 0) && !next.some((_, j) => number(next, j))){ list[i + 1] = `${list[i]} ${list[i + 1]}`; continue; }      // «Δύο. Πρίζες.»
+      }
+      // Μία λέξη σε γενική: «Ανεμιστήρας. Οροφής.», «Ξεβούλωμα. Λεκάνης.» Οι αρσενικές ονομαστικές («διακόπτης», «πίνακας») είναι νέο είδος.
+      const last = p.at(-1) || '', work = SERVICE.test(last) || TEAR.test(last);
+      if(t.length === 1 && !a && p.length && (work ? /(ησ|ασ|ου|ων)$/.test(t[0]) || MASC_GEN.test(t[0]) : /([^τ]ησ|ου|ων)$/.test(t[0])) && !MASC.test(t[0]) && isContent(t[0]) && isContent(last)){ join(); continue; }
+    }
+    out.push(list[i]);
+  }
+  return out;
+}
+
 /** Η γραμμή της εργασίας. Το ποσό που ειπώθηκε («ξεβούλωμα λεκάνης 80 ευρώ») βγαίνει από το όνομα και προτείνεται στην εργασία. */
 function workLine(seg){
   const raw = seg.split(/\s+/).filter(Boolean), t = cleanTokens(seg), e = t.findIndex((w, i) => MONEY.test(w) || (EURO.test(w) && i > 0));
@@ -473,9 +502,10 @@ function swapped(tokens, items){
   return a >= 0 && w > a && b > w && SWAPS.has(items[a].id + '>' + items[b].id) ? a : -1;
 }
 /** Σκέτος αριθμός αμέσως μετά το είδος που είναι μέγεθος και όχι πλήθος: «πίνακας 24», «θερμοσίφωνας 80», «ασφάλεια 16». Μέγεθος που δεν
- *  έχουμε («πίνακας 30») θα ρωτηθεί. Πληθυντικός («ασφάλειες 16»), μικρός αριθμός ή μονάδα μετά: μένει ποσότητα. */
-function sizeAfter(item, token, n, alone){
-  if(item.unit !== 'τεμ.' || !item.options || /(εσ|οι|ουσ|ων)$/.test(token)) return null;
+ *  έχουμε («πίνακας 30») θα ρωτηθεί. Πληθυντικός («ασφάλειες 16»), μικρός αριθμός ή μονάδα μετά: μένει ποσότητα. counted: το
+ *  πλήθος ειπώθηκε ήδη («δύο θερμοσίφωνες 100»), άρα ο αριθμός είναι μέγεθος. */
+function sizeAfter(item, token, n, alone, counted = false){
+  if(item.unit !== 'τεμ.' || !item.options || (!counted && /(εσ|οι|ουσ|ων)$/.test(token))) return null;
   const known = item.options.flatMap(optSizes).find(s => s.v.length === 1 && ['slot', 'vol', 'len', 'amp', 'out'].includes(s.kind) && s.v[0] === n);
   if(known) return known;
   const s = item.options.flatMap(optSizes).find(s => s.v.length === 1 && ['slot', 'vol', 'len'].includes(s.kind));
@@ -577,7 +607,7 @@ export function parse(text){
   text = spreadWork(cleanText(text));
   const lines = [], unknown = [], works = [];
   let title = '', correcting = false, lastLine = null, prevCorr = false, labor = null;
-  for(const rawSeg of text.split(SPLIT).flatMap(s => s ? splitCorrection(s.trim()) : []).flatMap(splitLabor).flatMap(splitWork)){
+  for(const rawSeg of joinPauses(text.split(SPLIT)).flatMap(splitCorrection).flatMap(splitLabor).flatMap(splitWork)){
     const seg = rawSeg.trim();
     if(!seg) continue;
     // Η κάθετος χωρίζει λέξεις, εκτός από ίντσες («3/4»).
@@ -673,7 +703,7 @@ export function parse(text){
         used.add(i + 1);
       } else if(bn != null && !unitOf(tokens[i + 2] || '') && !SIZE_UNIT[tokens[i + 2]]){
         const more = items.some((it, k) => k > i + 1 && it && it !== item);
-        bare = sizeAfter(item, tokens[i], bn, !more) ?? undefined;
+        bare = sizeAfter(item, tokens[i], bn, !more, pending != null) ?? undefined;
         if(bare) used.add(i + 1);
       }
       // Ειπώθηκε μονάδα αμέσως μετά τον αριθμό («δέκα μέτρα», «σωλήνας 12 μ.»);

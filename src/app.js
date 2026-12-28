@@ -770,7 +770,7 @@ function renderLines(){
       el.innerHTML = `
         <div class="ln-top"><span class="ln-name">${esc(l.desc || l.name)}</span><span class="ln-sum num">${l.mat > 0 ? eur(matOf(l)) : 'στην εργασία'}</span></div>
         <div class="ln-meta">${l.desc ? `${esc(l.name)} · ` : ''}${esc(l.code)} <button class="linkbtn" data-a="desc-edit">Άλλαξε περιγραφή</button>${l.added ? ` <button class="linkbtn" data-a="remove-line">Σβήσε</button>` : ''}</div>
-        ${needsPrice(l) ? `<div class="ask">${l.work ? 'Είναι εργασία — γράψε πόσο τη χρεώνεις' : 'Δεν είναι στον κατάλογο — βάλε τιμή ή σβήσ\' το'}</div>` : ''}
+        ${needsPrice(l) ? `<div class="ask">${l.work ? l.labDraft ? 'Είναι εργασία — έλεγξε το ποσό και κράτα το' : 'Είναι εργασία — γράψε πόσο τη χρεώνεις' : 'Δεν είναι στον κατάλογο — βάλε τιμή ή σβήσ\' το'}</div>` : ''}
         ${mktHtml(l)}
         ${l.ownAt && l.tier === 'custom' && !l.customOpen ? ownHtml(l) : ''}
         ${l.added && l.lab > 0 && !l.customOpen ? `<p class="hint">Εργασία: ${fmtQty(l.qty)} × ${eur(l.lab)} = ${eur(Math.round(l.qty * l.lab))} · μπαίνει στην «Εργασία για όλη τη δουλειά»${LABOR != null ? ' (εκεί έχεις γράψει δικό σου ποσό· δες την πρόταση)' : ''}</p>` : ''}
@@ -801,15 +801,15 @@ function renderLines(){
         ${l.manual ? `<p class="hint">Δική σου ποσότητα · <button class="linkbtn" data-a="calc-reset">επαναφορά στον υπολογισμό</button></p>` : ''}` : ''}
         ${l.qty > 0 ? '' : `<div class="ask">Ποσότητα 0 — δεν μπαίνει στο PDF. Γράψε ποσότητα ή αφαίρεσε τη γραμμή.</div>`}
         ${T || l.added || l.sizeSaid ? `
-        <div class="tiers" role="group" aria-label="Τιμή υλικού ανά ${per}">
+        <div class="tiers" role="group" aria-label="${l.work ? 'Εργασία' : 'Τιμή υλικού'} ανά ${per}" ${l.work && l.customOpen ? 'hidden' : ''}>
           ${(l.sizeSaid || l.added ? [] : [['eco', 'Οικονομική'], ['normal', 'Κανονική'], ['premium', 'Ακριβή']]).map(([t, n]) => `
           <button class="tier${cur === t ? ' on' : ''}" data-t="${t}" aria-pressed="${cur === t}"><span>${n}</span><span class="num">${eur(T[t])}<small>/${per}</small></span></button>`).join('')}
-          <button class="tier${cur === 'custom' || l.tier === 'custom' ? ' on' : ''}" data-t="custom" aria-pressed="${cur === 'custom'}"><span>Άλλη τιμή</span><span class="num">${l.tier === 'custom' && !l.customOpen ? `${eur(l.mat)}<small>/${per}</small>` : '…'}</span></button>
+          <button class="tier${cur === 'custom' || l.tier === 'custom' ? ' on' : ''}" data-t="custom" aria-pressed="${cur === 'custom'}"><span>${l.work ? 'Εργασία' : 'Άλλη τιμή'}</span><span class="num">${l.tier === 'custom' && !l.customOpen ? `${eur(l.work ? l.lab : l.mat)}<small>/${per}</small>` : '…'}</span></button>
         </div>
         ${l.customOpen ? `
         <div class="custom">
-          <div class="prices"><label>Τιμή υλικού € ανά ${per}<input inputmode="decimal" data-p="cmat" placeholder="0,00" value="${esc(l.customDraft || (l.added && l.tier === 'custom' ? centsText(l.mat) : ''))}"><small class="parsed" data-o="cmat"></small></label>
-            ${l.added ? `<label>Εργασία € ανά ${per} <span class="for">(προαιρετικό)</span><input inputmode="decimal" data-p="clab" placeholder="0,00" value="${esc(l.labDraft ?? (l.lab ? centsText(l.lab) : ''))}"><small class="parsed" data-o="clab"></small></label>` : ''}</div>
+          <div class="prices"><label ${l.work ? 'hidden' : ''}>Τιμή υλικού € ανά ${per}<input inputmode="decimal" data-p="cmat" placeholder="0,00" value="${esc(l.customDraft || (l.added && l.tier === 'custom' ? centsText(l.mat) : ''))}"><small class="parsed" data-o="cmat"></small></label>
+            ${l.added ? `<label>${l.work ? `Πόσο τη χρεώνεις; € ανά ${per}` : `Εργασία € ανά ${per} <span class="for">(προαιρετικό)</span>`}<input inputmode="decimal" data-p="clab" placeholder="0,00" value="${esc(l.labDraft ?? (l.lab ? centsText(l.lab) : ''))}"><small class="parsed" data-o="clab"></small></label>` : ''}</div>
           <div class="hist" data-hist ${hist.length && !l.customDraft ? '' : 'hidden'}>${hist.map(h => `
             <button class="hi" data-c="${h.c}"><span class="num">${eur(h.c)}</span><span>${ageLabel(h.at)}${(CONFIG.MATERIALS_V2_ENABLED ? ageDays(h.at) > CHECK_DAYS : isStale(h.at)) ? ' · <b>έλεγξε αν άλλαξε</b>' : ''}</span></button>`).join('')}
           </div>
@@ -907,7 +907,7 @@ function renderLines(){
         });
         // Εκτός καταλόγου: προαιρετική εργασία ανά μονάδα → × ποσότητα στην πρόταση της «Εργασίας για όλη τη δουλειά»
         // (αλλιώς χρέωνε λιγότερα χωρίς να το καταλάβει). Δικό του χειροκίνητο ποσό εργασίας δεν αλλάζει.
-        const readL = l.added && numField(el, 'clab', {optional: true, allowZero: true}, v => `${formatEur(v)} ανά ${l.unit}`);
+        const readL = l.added && numField(el, 'clab', {optional: !l.work, allowZero: true}, v => `${formatEur(v)} ανά ${l.unit}`);
         el.querySelector('[data-p="clab"]')?.addEventListener('input', e => { l.labDraft = e.target.value; });
         el.querySelector('[data-a="keep"]').onclick = () => {
           const r = readC();
@@ -928,7 +928,7 @@ function renderLines(){
           if(l.sizeSaid && l.tier !== 'custom'){ Object.assign(l, l.sizeSaid); l.sizeSaid = null; }
           renderLines();
         };
-        if(l.focusCustom){ l.focusCustom = false; setTimeout(() => input.focus(), 0); }
+        if(l.focusCustom){ l.focusCustom = false; setTimeout(() => (l.work ? el.querySelector('[data-p="clab"]') : input).focus(), 0); }
       }
     }
     box.appendChild(el);

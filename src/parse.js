@@ -601,6 +601,7 @@ const nounish = w => /\p{L}{3,}/u.test(w) && !isLatin(w) && isContent(w) && !DOE
 /** Επίθετο του είδους που ακολουθεί; Σε γενική συμφωνεί κι αυτό («ιταλικής λεκάνης»)· «στήριξης λεκάνης» είναι ουσιαστικό. */
 const describes = (w, c) => !PART.test(w) && (DESCRIPTIVE.test(w) || (c === 'gen' ? /(ικ|μεν|ερ)(ησ|ου|ων)$|ιν(ησ|ου)$/ : /([^τ]ικ|μεν)(οσ|η|ο|ουσ|οι|εσ|α)$|[^ζπτ]ιν(οσ|η|ο|ουσ|οι|εσ)$/).test(w));
 
+const sizeWord = w => !!ariOf(w) || !!SIZE_UNIT[w] || /^(μισησ?$|ιντσ|τεταρτ)/.test(w);
 const WHERE = /^(κατω|πανω|πισω|μπροστα|μεσα|διπλα|κοντα|εξω)$/;
 /** Τίνος είναι το είδος στη θέση i: {head, link}, η λέξη που προσδιορίζει. null όταν το είδος αγοράζεται. */
 function headOf(t, items, i){
@@ -611,7 +612,7 @@ function headOf(t, items, i){
     if(link && WHERE.test(t[k])) continue;
     if(/^(για|στο|στη|στην|στον|στα|στισ|στουσ)$/.test(t[k])){ link = t[k]; continue; }
     if(!link && toNumber(t[k]) != null && /^(για|στισ|στουσ|στα)$/.test(t[k - 1] || '')) continue;      // «φλάντζες για δύο λεκάνες»
-    if(items[k] || !describes(t[k], c)) break;
+    if(items[k] || !(describes(t[k], c) || sizeWord(t[k]))) break;      // «δεκαεξάρι σωλήνα», «μισής ίντσας διακόπτη»: το μέγεθος, όχι εξάρτημά του
   }
   // «μπαταρία νιπτήρα σιφονιού»: ο νιπτήρας ανήκει ήδη στη μπαταρία, δεν είναι δικό του ουσιαστικό.
   if(k > 0 && !items[k] && isKnown(t[k])){ let j = k - 1; while(j > 0 && QUALIFIER_LINK.has(t[j])) j--; if(items[j]) k = j; }
@@ -628,7 +629,9 @@ function headOf(t, items, i){
     // «αλλαγή λεκάνης μπαταρίας»: λίστα σε γενική, και τα δύο αγοράζονται. «αλλαγή φλάντζας λεκάνης»: μόνο η φλάντζα.
     const listed = caseOf(t, k) === 'gen' || (caseOf(t, k) === 'maybe' && t.slice(0, k).some(x => DOES.test(x)));
     if(c === 'gen') return !listed || SMALL.has(H.id) || /^τουαλετ/.test(t[i]) || (H.id === 'tank' && it.id === 'wc') ? {head: k, link} : null;
-    if(c !== 'maybe' || !DEVICE.has(it.id) || (SMALL.has(H.id) && !partOfDevice(H.id, it.id)) || !(between || (k === i - 1 && (SMALL.has(H.id) || (H.id === 'pipe' && it.id === 'radiator'))))) return null;
+    // «αντίσταση ογδοντάρη θερμοσίφωνα»: όσα λίτρα κι αν πει. «Σπιράλ σαραντάρι θερμοσίφωνα»: το 40 είναι του σπιράλ. «Σιφόνι πενηντάρη νιπτήρα»: έχει δικό του μέγεθος, αγοράζεται.
+    const only = it.id === 'heater' && /^(heater-element|heater-thermostat|relief-valve)$/.test(H.id), near = t.slice(k + 1, i).every((w, j) => only && w === 'ασφαλειασ' || ariOf(w) && (only || !nextsSize(t, {at: k + 1 + j, kind: 'ari', v: [ariOf(w)]}, k, i, H, it)));
+    if(c !== 'maybe' || !DEVICE.has(it.id) || (SMALL.has(H.id) && !partOfDevice(H.id, it.id)) || !(between || (near && (SMALL.has(H.id) || (H.id === 'pipe' && it.id === 'radiator'))))) return null;
     const a = numAt(t, i + 1);      // «σπιράλ θερμοσίφωνα 80 λίτρα»: έχει δικό του μέγεθος, άρα αγοράζεται
     return a && (SIZE_UNIT[t[a.end + 1]] || unitOf(t[a.end + 1] || '') === it.unit && it.unit !== H.unit) ? null : {head: k, link};
   }
@@ -908,6 +911,14 @@ function sizeAfter(item, token, n, alone, counted = false){
 }
 /** Γένος ουσιαστικού, από την κατάληξη: 'm', 'f', 'n'. */
 const genderOf = w => FIXED.test(w) ? 'n' : MASC.test(w) || MASC_GEN.test(w) || /(ηρεσ|ωνεσ|ακεσ|ηνεσ|[υπηακωσφ]τεσ|οσ|ουσ|οι)$/.test(w) ? 'm' : /(ματα|μα|ιασ?|ο|ι)$/.test(w) && !/(μπαταρια|γωνια|ασφαλεια|βιδα)$/.test(w) || (/α$/.test(w) && isPlural(w)) ? 'n' : 'f';
+/** Συμφωνεί το «δεκαεξάρι», «εικοσάρες» με το ουσιαστικό; «δεκαεξάρι σωλήνα» το λένε όλοι. */
+const ariAgrees = (w, noun) => (FIXED.test(noun) || isPlural(noun) === /ρ(εσ|ια|[ηι]δεσ)$/.test(w)) && (/^σωλην/.test(noun) || (/ρ(α|εσ)$/.test(w) ? 'f' : /ρι$/.test(w) ? 'mn' : /ρια$/.test(w) ? 'n' : 'm').includes(genderOf(noun)));
+/** Μέγεθος d ανάμεσα στο είδος p και στο i: είναι του επόμενου; Σε όποιο υπάρχει τέτοιο μέγεθος, και μετά σε όποιο συμφωνεί· αλλιώς του προηγούμενου. */
+function nextsSize(t, d, p, i, prev, next){
+  if(!takesSize(next, d) || !takesSize(prev, d) || t.slice(p + 1, d.at).some(w => ariOf(w))) return takesSize(next, d);      // «νιπτήρα πενηντάρη εκατοστάρη θερμοσίφωνα»: ο νιπτήρας έχει ήδη το δικό του
+  const has = it => { const s = it.options && pickSize(it.options, [d]); return !!s && it.options.flatMap(optSizes).some(o => o.kind === s.kind && o.v[0] === s.v[0]); }, score = (it, k) => (has(it) ? 2 : 0) + (ariAgrees(t[d.at], t[k]) ? 1 : 0);
+  return d.kind === 'ari' && !d.of && score(next, i) > score(prev, p);
+}
 /** Συμφωνεί το επίθετο με το ουσιαστικό; «διπλό νεροχύτη» ναι, «διπλό πόρτα» όχι. */
 const agrees = (adj, noun) => (/(οσ|οι|ουσ)$/.test(adj) ? 'm' : /(ον?|ου)$/.test(adj) ? 'mn' : /(ην?|ησ|εσ)$/.test(adj) ? 'f' : /α$/.test(adj) ? 'nf' : 'mfn').includes(genderOf(noun));
 const isPlural = t => !FIXED.test(t) && /((εσ|οι|ουσ)|(σιφ[οω]ν|καλωδ|καζανακ|πλακακ|πλακιδ|ντουλαπ)ια|(επιπλ|φωτιστικ|κολ+αρ|φιλτρ|υδρομετρ|πιεστικ|ευκαμπτ|θερμαντικ)α|ματα)$/.test(t);
@@ -1202,7 +1213,8 @@ export function parse(text){
       if(catalog) for(let k = 0; k < candidates.length; k++) if(candidates[k] && candidates[k].id !== 'demolition') candidates[k] = undefined;
     }
     // «φλάντζα λεκάνης», «διακόπτη στον νιπτήρα»: μόνο η φλάντζα και ο διακόπτης.
-    if(!job) for(const k of candidates.map((c, k) => c && headOf(tokens, candidates, k) ? k : -1)) if(k >= 0) candidates[k] = undefined;
+    const whose = job ? [] : candidates.flatMap((it, k) => { const own = it && headOf(tokens, candidates, k); return own ? [{k, it, head: own.head}] : []; });
+    for(const {k} of whose) candidates[k] = undefined;
     candidates.forEach((c, k) => { if(c?.id === 'pipe' && MULTILAYER.test(tokens[k]) && candidates[k + 1]?.sameAs?.[0] === 'pipe') candidates[k] = undefined; });      // «πολυστρωματικές γωνίες»: όχι και σωλήνας
     // «έπιπλο με δύο πόρτες», «καμπίνα με συρόμενη πόρτα»: η πόρτα είναι δική τους.
     const ownPart = new Set();
@@ -1212,6 +1224,8 @@ export function parse(text){
     let pending = null, pendingAt = -1, found = 0, lastNum = -2;
     // Η σκέτη «μισή» αφορά διάσταση σε εξάρτημα με σπείρωμα, εκτός αν ακολουθεί μονάδα ποσότητας.
     const attr = attributes(tokens, k => (candidates.slice(0, k).findLast(Boolean) ?? candidates.slice(k + 1).find(Boolean))?.inch, candidates.some(c => c?.id === 'manifold'));
+    // «βαλβίδα ασφαλείας ογδοντάρη θερμοσίφωνα»: το 80 είναι του θερμοσίφωνα, που δεν αγοράζεται.
+    if(whose.length) attr.sizes = attr.sizes.filter(d => !whose.some(w => d.kind === 'ari' && w.it.id !== 'pipe' && d.at === w.k - 1 && candidates[w.head] && nextsSize(tokens, d, w.head, w.k, candidates[w.head], w.it)));
     // Τα ποσά δεν είναι ποτέ ποσότητα: το «εξήντα πέντε ευρώ» γινόταν 65 τεμάχια.
     const money = moneyIn(tokens), notPrice = tokens.some(t => NOT_PRICE.test(t));
     for(const m of money) for(let k = m.from; k <= (perUnit(tokens, m.to + 1)?.end ?? m.to); k++) attr.at.add(k);
@@ -1229,12 +1243,16 @@ export function parse(text){
     });
     // Μέγεθος για το υλικό στη θέση i: όσα ειπώθηκαν μέχρι το επόμενο υλικό, αλλιώς από το προηγούμενο ως εδώ, αλλιώς μετά από όσα περιέχει.
     const sizesFor = (i, list) => {
-      const prev = items.findLastIndex((it, k) => it && it !== items[i] && k < i), next = items.findIndex((it, k) => it && it !== items[i] && k > i);
-      const until = end => list.filter(d => d.at > i && (end < 0 || d.at < end)), after = until(next);
-      const its = d => prev >= 0 && takesSize(items[prev], d) && (!takesSize(items[i], d) || tokens.some((t, k) => k > d.at && k < i && !attr.at.has(k) && toNumber(t) != null));      // «σωλήνα φι 20 ένα σπιράλ»: το Φ20 του σωλήνα
+      const prev = items.findLastIndex((_, k) => k < i && apart(k, i)), next = items.findIndex((_, k) => k > i && apart(i, k));
+      const until = end => list.filter(d => d.at > i && (end < 0 || d.at < end)), mine = end => until(end).filter(d => end < 0 || !ofNext(d, i, end)), after = mine(next);
+      const its = d => prev >= 0 && takesSize(items[prev], d) && (!takesSize(items[i], d) || counted(d.at, i) || (d.kind === 'ari' && !included.has(items[prev].id) && !ofNext(d, prev, i)));      // «σωλήνα φι 20 ένα σπιράλ»: το Φ20 του σωλήνα
       const before = after.length ? [] : list.filter(d => d.at < i && d.at > prev && !d.taken && !its(d)).reverse();
-      return after.length ? after : before.length ? before : until(nextOf(i));
+      return after.length ? after : before.length ? before : items[next]?.id === 'pipe' && (items[i].sameAs || !items[i].options) ? until(next) : mine(nextOf(i));      // «τρεις γωνίες εικοσάρι σωλήνα»: Φ20 και οι γωνίες
     };
+    /** Μέγεθος ανάμεσα στα είδη p και n: «γωνίες δεκαεξάρες δέκα μέτρα εικοσάρι σωλήνα», «έναν νιπτήρα έναν ογδοντάρη θερμοσίφωνα». Ο αριθμός ανάμεσα τα χωρίζει. */
+    const counted = (a, b) => tokens.some((t, k) => k > a && k < b && !attr.at.has(k) && toNumber(t) != null);
+    const apart = (a, b) => !!items[a] && !!items[b] && (items[a] !== items[b] || counted(a, b));      // «έναν νιπτήρα πενηντάρη έναν νιπτήρα εξηντάρη»: δύο διαφορετικοί
+    const ofNext = (d, p, n) => { const left = counted(p, d.at); return takesSize(items[p], d) && left !== counted(d.at, n) ? left && takesSize(items[n], d) : nextsSize(tokens, d, p, n, items[p], items[n]); };
     /** Λέξεις δίπλα στο είδος («διπλός νεροχύτης», «νεροχύτης ανοξείδωτος διπλός»), όχι όσες ανήκουν σε άλλο είδος ή αριθμό. */
     const nearTo = i => {
       const stop = k => !tokens[k] || items[k] || toNumber(tokens[k]) != null, out = [], has = (it, w) => !!it.options?.some(o => hasAny([w], [...(o.kw || []), ...(o.near || [])])),
@@ -1305,7 +1323,8 @@ export function parse(text){
       const qty = broken ? 1 : pending ?? 1;
       pending = null;
       const mine = size ? [size.size] : sizesFor(i, attr.sizes);
-      for(const d of mine) if(d.at > i && !['diameter', 'inch'].includes(d.kind) && item.options && usesSize(item.options, d)) d.taken = true;      // όχι και του επόμενου
+      const after = items.findIndex((_, k) => k > i && apart(i, k));
+      for(const d of mine) if(d.at > i && !['diameter', 'inch'].includes(d.kind) && item.options && usesSize(item.options, d) && !(after >= 0 && d.at < after && ofNext(d, i, after))) d.taken = true;      // όχι και του επόμενου
       const line = makeLine(item, qty, tokens, qtyMissing, item.sizeInName
         ? {dim: sizesFor(i, attr.sizes.filter(d => d.kind === 'dim'))[0]?.label}
         : item.inch && !item.options

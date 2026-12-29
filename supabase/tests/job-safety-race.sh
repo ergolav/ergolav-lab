@@ -7,6 +7,7 @@ r=eeeeeeee-1111-4000-8000-00000000000; new='{"trade":"Βαψίματα","area":"
 "${psql[@]}" >/dev/null <<SQL
 insert into auth.users (id) select ('00000000-0000-4000-8000-0000000000e' || n)::uuid from generate_series(5, 6) n;
 insert into public.job_testers select id from auth.users where id::text like '%0000000000e_';
+select 'update public.job_testers set trades = ''{*}''' from information_schema.columns where table_schema = 'public' and table_name = 'job_testers' and column_name = 'trades' \gexec
 $(as e5) select public.job_create('${r}1', '$new', 'Δοκιμή', '6900000000', 'Viber'); select public.job_create('${r}2', '$new', 'Δοκιμή', '6900000000', 'Viber');
 $(as e6) select public.job_reply('${r}1', 'Έξι', 'τώρα', '', '');
 SQL

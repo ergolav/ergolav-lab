@@ -2,6 +2,11 @@
 -- και στο supabase/tests/run-local.sh. Πλασματικοί λογαριασμοί, όλα σε μία συναλλαγή που ακυρώνεται (rollback): δεν μένει τίποτα.
 -- Επιτυχία = «JOB REQUESTS RLS OK». Αποτυχία = κόκκινο σφάλμα «FAIL: …».
 begin;
+do $$ begin      -- με την 20261229000000: όλοι εγκεκριμένοι, όσο κρατά η δοκιμή
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'job_testers' and column_name = 'trades') then
+    execute $q$alter table public.job_testers alter column trades set default '{*}'$q$;
+  end if;
+end $$;
 
 do $$ begin
   if exists (select 1 from public.job_requests) then
@@ -105,7 +110,7 @@ select pg_temp.check_that((select count(*) = 1 from public.job_request_contacts)
 -- ── Εκτός δοκιμής: τίποτα ──
 select pg_temp.as_user('f9');
 set local role authenticated;
-select pg_temp.check_that(public.job_sync() = '{"mine":[],"near":[],"member":false}', 'λογαριασμός εκτός δοκιμής βλέπει κάτι');
+select pg_temp.check_that(public.job_sync() - 'tech' = '{"mine":[],"near":[],"member":false}', 'λογαριασμός εκτός δοκιμής βλέπει κάτι');
 select pg_temp.check_that(pg_temp.sees() !~ 'Παγκράτι|Μυστική|6900000001', 'λογαριασμός εκτός δοκιμής διαβάζει πίνακα');
 select pg_temp.refused($s$select public.job_reply('aaaaaaaa-0000-4000-8000-000000000001', 'Χ', 'τώρα', '', '')$s$, 'job_not_member');
 select pg_temp.refused($s$select public.job_create(gen_random_uuid(), '{"trade":"Βαψίματα","area":"Α"}', 'Μυστική', '6900000001', 'Viber')$s$, 'job_not_member');

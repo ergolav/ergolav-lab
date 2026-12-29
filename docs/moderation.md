@@ -28,7 +28,9 @@ from public.job_reports r where r.handled_at is null order by r.created_at;
 | Τη χειρίστηκα | `update public.job_reports set handled_at = now() where id = 'ΚΩΔΙΚΟΣ id';` |
 | Σβήνω ένα αίτημα | `select public.job_admin_remove('ΚΩΔΙΚΟΣ request_id');` Φεύγουν κείμενο, στοιχεία πελάτη, φωτογραφίες και απαντήσεις. Δουλειά που έχει κλείσει δεν αλλάζει. |
 | Βγάζω κάποιον από τα αιτήματα | `select public.job_admin_ban('ΚΩΔΙΚΟΣ reported');` Δεν βλέπει και δεν γράφει πια, και φεύγει ό,τι δικό του δεν έχει κλείσει. |
-| Τον ξαναβάζω | `insert into public.job_testers (user_id) values ('ΚΩΔΙΚΟΣ reported') on conflict do nothing;` Ό,τι σβήστηκε δεν γυρίζει. |
+| Τον ξαναβάζω | `insert into public.job_testers (user_id) values ('ΚΩΔΙΚΟΣ reported') on conflict do nothing;` Μπαίνει μόνο ως πελάτης. Ό,τι σβήστηκε δεν γυρίζει. |
+| Εγκρίνω τεχνικό | `update public.job_testers set trades = '{Υδραυλικός}' where user_id = 'ΚΩΔΙΚΟΣ';` Βλέπει αιτήματα μόνο αυτής της ειδικότητας και το «Άλλο». Πολλές: `'{Υδραυλικός,Κλιματισμός}'`. Τα ονόματα ακριβώς όπως στη φόρμα (`TRADES`, `src/play-find.js`). |
+| Παίρνω πίσω την έγκριση | `update public.job_testers set trades = '{}' where user_id = 'ΚΩΔΙΚΟΣ';` Στέλνει ακόμα αιτήματα ως πελάτης, και βλέπει μόνο όσα έχει ήδη απαντήσει. |
 
 Κάθε `select` απαντά με μία φράση: «ΤΟ ΑΙΤΗΜΑ ΣΒΗΣΤΗΚΕ», «ΒΓΗΚΕ…» ή «ΔΕΝ ΒΡΕΘΗΚΕ». Στο τελευταίο ξαναδές τον κωδικό.
 

@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,updates,signout,own,offers,sending,accepted,skipped,safe,outside,google,opening,trial,trialover → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,updates,signout,own,offers,sending,accepted,skipped,safe,approval,outside,google,opening,trial,trialover → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -46,7 +46,7 @@ function file(name, photos = true, push = true, over = false){
 
 // ── Η βάση. Ίδιοι κανόνες με τη migration 20261223000000_job_requests, όσοι χρειάζονται εδώ ──
 function fakeDb(){
-  const R = new Map(), members = new Set([USERS.client.id, USERS.tech.id, USERS.other.id]);
+  const R = new Map(), members = new Set([USERS.client.id, USERS.tech.id, USERS.other.id]), pending = new Set();      // pending: χωρίς έγκριση τεχνικού (job_testers.trades = '{}')
   const fail = m => { throw new Error(m); };
   const blocks = [], reports = [], apart = (a, b) => blocks.some(x => (x.user === a && x.blocked === b) || (x.user === b && x.blocked === a));
   const other = (me, a) => { const r = R.get(a.p_request), y = r?.replies.find(y => y.id === a.p_reply); return !r ? null : r.user === me ? y && {user: y.user, label: y.name} : (r.status === 'open' && !r.expired && !apart(me, r.user)) || r.replies.some(y => y.user === me) ? {user: r.user, label: [r.pub.jobs[0] || r.pub.trade, r.pub.area].join(', ')} : null; };
@@ -56,9 +56,9 @@ function fakeDb(){
     job_sync(me){
       if(!members.has(me)) return {member: false, mine: [], near: []};
       const all = [...R.values()].reverse();
-      return {member: true,
+      return {member: true, tech: !pending.has(me),
         mine: all.filter(r => r.user === me && r.status !== 'closed').map(r => ({...pub(r), contact: r.contact, replies: r.replies.map(({user, ...y}) => y), quote: r.quote})),
-        near: all.filter(r => r.user !== me).map(r => ({r, y: r.replies.find(y => y.user === me)})).filter(({r, y}) => (r.status === 'open' && !r.expired && !apart(me, r.user)) || y).map(({r, y}) => {
+        near: all.filter(r => r.user !== me).map(r => ({r, y: r.replies.find(y => y.user === me)})).filter(({r, y}) => (r.status === 'open' && !r.expired && !apart(me, r.user) && !pending.has(me)) || y).map(({r, y}) => {
           const rel = !y ? null : y.id === r.picked ? 'picked' : 'replied';
           return {...pub(r), ...(r.status !== 'open' && rel !== 'picked' && {photos: []}), rel, reply: y ? {...y, user: undefined} : null, contact: rel === 'picked' ? r.contact : null, quote: rel === 'picked' ? r.quote : null};
         })};
@@ -136,13 +136,13 @@ function fakeDb(){
   };
   return {call: (me, fn, args) => { if(fn !== 'job_sync' && !members.has(me)) fail('job_not_member'); return structuredClone(fns[fn](me, args)); }, service: (fn, a) => structuredClone(service[fn](a)), devices: me => [...devices.values()].filter(d => d.user === me).map(d => d.trades),
     notes: me => [...devices.values()].filter(d => d.user === me).map(d => [d.trades, !!d.mine]),
-    count: () => [...R.values()].length, reports: () => reports.map(r => [...r]), reset: () => { R.clear(); devices.clear(); blocks.length = reports.length = 0; }, expire: id => { R.get(id).expired = true; }, age: (id, days) => { R.get(id).at = new Date(Date.now() - days * 864e5).toISOString(); }};
+    approve: (me, on) => { if(on) pending.delete(me); else pending.add(me); }, count: () => [...R.values()].length, reports: () => reports.map(r => [...r]), reset: () => { R.clear(); devices.clear(); blocks.length = reports.length = 0; }, expire: id => { R.get(id).expired = true; }, age: (id, days) => { R.get(id).at = new Date(Date.now() - days * 864e5).toISOString(); }};
 }
 function realDb(cmd){
   const [bin, ...base] = cmd.split(' '), sql = q => execFileSync(bin, [...base, '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1'], {input: q, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe']}).trim();
   const list = v => `{${v.map(x => JSON.stringify(x)).join(',')}}`, args = a => Object.entries(a).map(([k, v]) => `${k} => ${lit(['p_trades', 'p_gone'].includes(k) ? list(v) : v)}`).join(', ');
   const lit = v => v === null || v === undefined ? 'null' : typeof v === 'number' ? String(v) : `'${(typeof v === 'object' ? JSON.stringify(v) : String(v)).replace(/'/g, "''")}'`;
-  sql(Object.entries(USERS).map(([k, u]) => `insert into auth.users (id, email) values ('${u.id}', '${u.email}') on conflict do nothing;` + (['stranger', 'guest'].includes(k) ? '' : `insert into public.job_testers values ('${u.id}') on conflict do nothing;`)).join(''));
+  sql(Object.entries(USERS).map(([k, u]) => `insert into auth.users (id, email) values ('${u.id}', '${u.email}') on conflict do nothing;` + (['stranger', 'guest'].includes(k) ? '' : `insert into public.job_testers (user_id, trades) values ('${u.id}', '{*}') on conflict do nothing;`)).join(''));
   return {
     call(me, fn, a){
       try {
@@ -153,7 +153,7 @@ function realDb(cmd){
     service: (fn, a) => { const v = sql(`set role service_role; select to_jsonb(x) from (select public.${fn}(${args(a)}) as x) t;`); return v ? JSON.parse(v) : null; },
     devices: me => JSON.parse(sql(`select coalesce(json_agg(trades), '[]') from public.job_push_devices where user_id = '${me}'`)),
     notes: me => JSON.parse(sql(`select coalesce(json_agg(json_build_array(trades, mine)), '[]') from public.job_push_devices where user_id = '${me}'`)),
-    count: () => +sql('select count(*) from public.job_requests'), expire: id => sql(`update public.job_requests set expires_at = now() - interval '1 minute' where id = '${id}'`), age: (id, days) => sql(`update public.job_requests set created_at = now() - interval '${+days} days' where id = '${id}'`), reports: () => JSON.parse(sql(`select coalesce(json_agg(json_build_array(user_id, reported, reason, note) order by created_at), '[]') from public.job_reports`)), reset: () => sql("delete from public.job_requests; delete from public.job_push_devices; do $$ begin if to_regclass('public.job_blocks') is not null then delete from public.job_blocks; delete from public.job_reports; end if; end $$")
+    approve: (me, on) => sql(`update public.job_testers set trades = '${on ? '{*}' : '{}'}' where user_id = '${me}'`), count: () => +sql('select count(*) from public.job_requests'), expire: id => sql(`update public.job_requests set expires_at = now() - interval '1 minute' where id = '${id}'`), age: (id, days) => sql(`update public.job_requests set created_at = now() - interval '${+days} days' where id = '${id}'`), reports: () => JSON.parse(sql(`select coalesce(json_agg(json_build_array(user_id, reported, reason, note) order by created_at), '[]') from public.job_reports`)), reset: () => sql("delete from public.job_requests; delete from public.job_push_devices; do $$ begin if to_regclass('public.job_blocks') is not null then delete from public.job_blocks; delete from public.job_reports; end if; end $$")
   };
 }
 const db = process.env.PLAY_PSQL ? realDb(process.env.PLAY_PSQL) : fakeDb();
@@ -1410,6 +1410,18 @@ const isNew = p => p.waitForFunction(() => document.documentElement.classList.co
 const swap = (p, who) => p.evaluate(([ref, s]) => { localStorage['sb-' + ref + '-auth-token'] = JSON.stringify(s); }, [ref, session(USERS[who])]);      // σύνδεση από άλλη καρτέλα
 
 /** Λογαριασμός εκτός δοκιμής: η σελίδα το λέει, αντί να δείξει την παλιά έκδοση στην ίδια διεύθυνση. Από εκεί αλλάζει λογαριασμό, και τίποτα δεν σβήνεται. */
+/** Λογαριασμός στη δοκιμή, χωρίς έγκριση τεχνικού (20261229000000_job_trades): ούτε αιτήματα ούτε φίλτρα, και το λέει. Μόλις εγκριθεί, τα βλέπει. */
+async function approval(w){
+  const C = USERS.client.id, T = USERS.tech.id, S = '#s-ads', id = randomUUID();
+  db.reset(); db.approve(T, false);
+  const make = (who, k) => db.call(who, 'job_create', {p_id: k, p_request: {trade: 'Υδραυλικός', jobs: ['Διαρροή'], text: '', area: 'Παγκράτι', place: 'Σπίτι', floor: '', when: '', hours: [], want: [], budget: '', offers: ''}, p_name: 'Μ', p_phone: '6900000001', p_contact: 'Viber'});
+  make(C, id);
+  const t = await phone('tech', w, {profile: {name: 'Τεχνικός Ένα', trade: 'Υδραυλικός', phone: '6911111111'}}); await visit(t); await role(t, '#playTech'); await t.click('#adsOpen');
+  await says(t, S, /Δεν έχεις εγκριθεί ακόμα ως τεχνικός[^]*myergolav@gmail\.com/); assert.doesNotMatch(await t.innerText(S), /Παγκράτι|Επείγοντα|Καμία δουλειά/); await step(t, 'approval');
+  const own = randomUUID(); make(T, own); await wake(t);
+  await says(t, S, /Δικό σου αίτημα/); assert.doesNotMatch(await t.innerText(S), /Δεν έχεις εγκριθεί/); db.call(T, 'job_close', {p_request: own});
+  db.approve(T, true); await wake(t); await says(t, S, /Διαρροή/); assert.deepEqual(t.errors, []); await t.context().close(); db.reset(); console.log('approval', w, 'OK');
+}
 async function outside(w){
   const O = '#s-outside', on = p => p.waitForSelector(O + '.on'), QUOTE = JSON.stringify([{id: 'q1', no: 7, status: 'draft'}]);
   delete meta[USERS.guest.id];      // το trial, αν έτρεξε πριν, άφησε την πρόσκληση στον λογαριασμό
@@ -1602,7 +1614,7 @@ async function trialover(w){
   console.log('trialover', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos, daily, back, push, updates, signout, own, offers, sending, accepted, skipped, safe, outside, google, opening, trial, trialover}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+const parts = {journey, accounts, edges, photos, daily, back, push, updates, signout, own, offers, sending, accepted, skipped, safe, approval, outside, google, opening, trial, trialover}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); await (await pushing)?.close(); server.close(); }

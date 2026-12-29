@@ -126,7 +126,7 @@
 - Το `pg_cron` καθαρίζει πλέον κάθε νύχτα και τα `ergolav-purge-deleted-clients` (03:27 UTC), `ergolav-purge-deleted-locations`
   (03:33) και `ergolav-purge-geocode-cache` (03:41). Τα δύο παλιά έμειναν ίδια: `ergolav-purge-deleted-quotes` (03:23) και
   `ergolav-purge-job-requests` (03:47).
-- Δεν έγιναν: η Edge Function `geocode` και το `GEOAPIFY_API_KEY` (`docs/geocode-activation.md`, βήματα 30–33).
+- Δεν έγιναν τότε: η Edge Function `geocode` και το `GEOAPIFY_API_KEY`. Μπήκαν στο prod στις 29/12/2026 (`docs/geocode-activation.md`).
 - Αναίρεση, αν χρειαστεί: 16 → 14 → 13 → 12. Στο prod δεν έτρεξε.
 
 ### Η 20 (προσωπικές ειδοποιήσεις)

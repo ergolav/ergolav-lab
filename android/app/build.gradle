@@ -1,0 +1,66 @@
+plugins { id 'com.android.application' }
+
+// Η εφαρμογή Android ανοίγει το ergolav.app σε πλήρη οθόνη (Trusted Web Activity). Βλ. docs/android.md.
+// Ό,τι αλλάζει στο site φτάνει στο κινητό χωρίς νέα έκδοση στο Play.
+def host = 'ergolav.app'
+def startPath = '/max/'                 // ο φάκελος που ανοίγει σαν εφαρμογή
+def startUrl = "https://${host}${startPath}?preview=play"
+
+// Το κλειδί ανεβάσματος ΔΕΝ μπαίνει ποτέ στο repo: μόνο σε μεταβλητές περιβάλλοντος (docs/android.md).
+def keystore = System.getenv('ERGOLAV_KEYSTORE')
+
+android {
+    namespace 'app.ergolav'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'app.ergolav'     // ΔΕΝ αλλάζει ποτέ μετά το πρώτο ανέβασμα στο Play
+        minSdk 24
+        targetSdk 36
+        versionCode 1                   // +1 σε κάθε ανέβασμα στο Play
+        versionName '1.0.0'
+        resValue 'string', 'startUrl', startUrl
+        resValue 'string', 'fileProvider', 'app.ergolav.fileprovider'
+        resValue 'string', 'assetStatements',
+            "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${host}\\\"}}]"
+        manifestPlaceholders = [host: host, startPath: startPath]
+    }
+    signingConfigs {
+        if (keystore) upload {
+            storeFile file(keystore)
+            storePassword System.getenv('ERGOLAV_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('ERGOLAV_KEY_ALIAS') ?: 'upload'
+            keyPassword System.getenv('ERGOLAV_KEY_PASSWORD') ?: System.getenv('ERGOLAV_KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (keystore) signingConfig signingConfigs.upload
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    sourceSets.main.res.srcDir layout.buildDirectory.dir('icons')
+}
+
+// Τα εικονίδια έρχονται από το /icons του repo, για να μην υπάρχουν δύο αντίγραφα.
+def icons = tasks.register('icons', Sync) {
+    from(rootProject.file('../icons')) {
+        include 'icon-192.png', 'icon-maskable-512.png', 'icon-512.png', 'badge-96.png'
+        eachFile { f ->
+            f.path = ['icon-192.png'         : 'mipmap-xxxhdpi/ic_launcher.png',
+                      'icon-maskable-512.png': 'drawable-nodpi/ic_maskable.png',
+                      'icon-512.png'         : 'drawable-xxhdpi/splash.png',
+                      'badge-96.png'         : 'drawable-xxxhdpi/ic_notification.png'][f.name]
+        }
+    }
+    includeEmptyDirs = false
+    into layout.buildDirectory.dir('icons')
+}
+preBuild.dependsOn icons
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

@@ -1,16 +1,18 @@
-// Service worker: η λίστα και το VERSION μέσα στο sw.js πρέπει να ταιριάζουν ΑΚΡΙΒΩΣ με τα αρχεία στον δίσκο.
-// Αν αποτύχει: τρέξε `npm run sw:manifest` και κάνε commit το sw.js. Με cache-first, ένα παλιό VERSION σημαίνει ότι
-// οι τεχνίτες μένουν στην παλιά έκδοση χωρίς να το καταλάβει κανείς (βλ. docs/offline.md).
+// Service worker: η λίστα και το VERSION μπαίνουν στο sw.js στο χτίσιμο (tools/build-pages.mjs), από τα αρχεία που ανεβαίνουν. Στο repo μένουν
+// άδεια, ώστε δύο PR να μη συγκρούονται εκεί. Με cache-first, ένα παλιό VERSION σημαίνει ότι οι τεχνίτες μένουν στην παλιά έκδοση χωρίς να το
+// καταλάβει κανείς (βλ. docs/offline.md). Σε αληθινό browser: tests/new-version.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ROOT, MAX_BYTES, buildManifest, readSw, render, deployed, isOff, OFF_MARK } from '../tools/sw-manifest.mjs';
+import { spawnSync } from 'node:child_process';
+import { ROOT, MAX_BYTES, EXCLUDE, buildManifest, readSw, deployed, isOff, OFF_MARK } from '../tools/sw-manifest.mjs';
+import { APP_FILES, ROOT_FILES } from '../tools/build-pages.mjs';
+import { createService } from '../server/app.mjs';
 import { SW_ENABLED } from '../src/offline.js';
 
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const FIX = 'τρέξε `npm run sw:manifest` και κάνε commit το sw.js';
 // Διακόπτης ανάγκης (tools/sw-off.js στη θέση του sw.js): τα tests της λίστας δεν ισχύουν, ισχύει το «μαζί».
 const OFF = isOff(read('sw.js'));
 const on = OFF ? test.skip : test;
@@ -24,15 +26,82 @@ test('διακόπτης ανάγκης: sw.js και SW_ENABLED (src/offline.js
   assert.ok(!/localStorage|indexedDB/.test(off.replace(/^\/\/.*$/gm, '')), 'τα δεδομένα της εφαρμογής δεν αγγίζονται');
 });
 
-on('sw.js: η λίστα του precache ταιριάζει με τα αρχεία στον δίσκο', () => {
-  const now = buildManifest(), sw = readSw(read('sw.js'));
-  assert.deepEqual(sw.files, now.files, `η λίστα του sw.js είναι παλιά — ${FIX}`);
+on('repo: άδειο μπλοκ <precache>. Καμία αλλαγή σε αρχείο δεν αγγίζει το sw.js, άρα δύο PR δεν συγκρούονται εκεί', () => {
+  assert.deepEqual(readSw(read('sw.js')), {version: 'dev', files: []}, 'sw.js: κράτα το μπλοκ <precache> όπως είναι στο lab. Τη λίστα και το VERSION τα γράφει το χτίσιμο');
 });
 
-on('sw.js: το VERSION ταιριάζει με τα περιεχόμενα (αλλαγή σε οποιοδήποτε αρχείο = νέο VERSION)', () => {
-  const now = buildManifest(), sw = readSw(read('sw.js'));
-  assert.equal(sw.version, now.version, `το VERSION του sw.js είναι παλιό — ${FIX}`);
-  assert.equal(render(read('sw.js'), now), read('sw.js'), `το sw.js δεν είναι όπως το γράφει το εργαλείο — ${FIX}`);
+// ── Το χτίσιμο, με την εντολή του pages.yml, σε αντίγραφο ώστε να αλλάζουν αρχεία χωρίς να πειράζεται το repo ──
+function copy(t){
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swb-')); t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  for(const f of [...APP_FILES, ...ROOT_FILES, 'landing', 'max-only', 'tools/build-pages.mjs', 'tools/sw-manifest.mjs']) fs.cpSync(path.join(ROOT, f), path.join(dir, f), {recursive: true});
+  return dir;
+}
+const pages = (dir, commit = 'abc1234') => spawnSync(process.execPath, ['tools/build-pages.mjs', '--out', '_site', '--version', commit], {cwd: dir, encoding: 'utf8'});
+/** Τα δύο sw.js όπως ανεβαίνουν. */
+function deploy(dir, commit){
+  const r = pages(dir, commit); assert.equal(r.status, 0, r.stderr);
+  return Object.fromEntries(['app', 'max'].map(d => { const text = fs.readFileSync(path.join(dir, '_site', d, 'sw.js'), 'utf8'); return [d, {text, files: readSw(text).files, version: /^const VERSION = '(.*)';$/m.exec(text)?.[1]}]; }));
+}
+const edit = (dir, f, change = s => s + '\n// άλλαξε\n') => fs.writeFileSync(path.join(dir, f), change(fs.readFileSync(path.join(dir, f), 'utf8')));
+
+on('χτίσιμο: κάθε αρχείο που ανεβαίνει είναι στη λίστα, ή έχει γραμμένο λόγο που δεν είναι· το /max/ έχει δύο παραπάνω', t => {
+  const dir = copy(t), {app, max} = deploy(dir);
+  // Τα δύο εικονίδια της δοκιμής τα ζητά μόνο η εγκατάσταση στην αρχική οθόνη, που θέλει σήμα.
+  const known = new Set(['sw.js', 'manifest-play.webmanifest', 'manifest-trial.webmanifest']);
+  for(const [d, sw] of [['app', app], ['max', max]]){
+    const root = path.join(dir, '_site', d), all = fs.readdirSync(root, {recursive: true}).map(f => f.split(path.sep).join('/')).filter(f => !/(^|\/)\./.test(f) && fs.statSync(path.join(root, f)).isFile());
+    assert.ok(all.length > 130, `${d}: ${all.length} αρχεία`);
+    assert.deepEqual(all.filter(f => !sw.files.includes(f) && !EXCLUDE.has(f) && !known.has(f)), [], `${d}: ανεβαίνουν και δεν κρατιούνται. Αν είναι επίτηδες, γράψε τον λόγο στο EXCLUDE (tools/sw-manifest.mjs)`);
+    assert.deepEqual(sw.files.filter(f => !all.includes(f)), [], `${d}: στη λίστα χωρίς να ανεβαίνουν, άρα δεν θα γινόταν ποτέ η εγκατάσταση`);
+  }
+  assert.deepEqual(max.files.filter(f => !app.files.includes(f)), ['src/max-contact.js', 'src/qr-2.0.4.js']);
+  assert.deepEqual(app.files.filter(f => !max.files.includes(f)), []);
+});
+
+on('χτίσιμο: δικό του VERSION στο /app/ και στο /max/, που αλλάζει όταν αλλάξει αρχείο της λίστας και μόνο τότε', t => {
+  const dir = copy(t), was = deploy(dir), same = (now, why) => assert.deepEqual([now.app.version, now.max.version], [was.app.version, was.max.version], why);
+  assert.match(was.app.version, /^[0-9a-f]{12}$/);
+  assert.match(was.max.version, new RegExp(`^${was.app.version}-max[0-9a-f]{6}$`));
+  // Τίποτα δεν άλλαξε για το κινητό: ούτε ένα byte διαφορετικό, αλλιώς θα τα κατέβαζε όλα ξανά χωρίς λόγο.
+  const other = deploy(dir, 'def5678'); same(other, 'άλλο commit, ίδια αρχεία'); assert.deepEqual([other.app.text, other.max.text], [was.app.text, was.max.text]);
+  edit(dir, 'src/map-ui.js'); edit(dir, 'landing/landing.js'); edit(dir, 'sw.js'); same(deploy(dir), 'άλλαξαν μόνο αρχεία έξω από τη λίστα');
+  // Ένα αρχείο της λίστας: νέο VERSION και στα δύο. Όπως ήταν: το παλιό VERSION (επιστροφή σε προηγούμενη έκδοση).
+  for(const f of ['src/dates.js', 'index.html', 'manifest.webmanifest']){
+    const before = fs.readFileSync(path.join(dir, f), 'utf8'); edit(dir, f, s => s + '\n'); const now = deploy(dir);
+    assert.notEqual(now.app.version, was.app.version, `${f} στο /app/`); assert.notEqual(now.max.version, was.max.version, `${f} στο /max/`);
+    fs.writeFileSync(path.join(dir, f), before); same(deploy(dir), `${f} όπως ήταν`);
+  }
+  // Ό,τι αλλάζει μόνο στο /max/ (δικό του αρχείο ή κάτι που γράφει το χτίσιμο): νέο VERSION εκεί, και το /app/ δεν κατεβάζει τίποτα.
+  for(const [f, change] of [['max-only/max-contact.js'], ['tools/build-pages.mjs', s => s.replace("'ergolav max'", "'ergolav μαξ'")]]){
+    const last = deploy(dir); edit(dir, f, change); const now = deploy(dir);
+    assert.equal(now.app.text, last.app.text, `${f}: το /app/ όπως ήταν`); assert.notEqual(now.max.version, last.max.version, `${f} στο /max/`);
+  }
+});
+
+on('χτίσιμο: αρχείο που μπαίνει ή βγαίνει αλλάζει μόνο του τη λίστα, χωρίς καμία εντολή', t => {
+  const dir = copy(t), was = deploy(dir);
+  fs.writeFileSync(path.join(dir, 'src/kainourgio.js'), 'export const a = 1;\n'); const more = deploy(dir);
+  for(const d of ['app', 'max']){ assert.ok(more[d].files.includes('src/kainourgio.js'), d); assert.notEqual(more[d].version, was[d].version, d); }
+  fs.rmSync(path.join(dir, 'src/kainourgio.js')); const back = deploy(dir);
+  assert.deepEqual([back.app.text, back.max.text], [was.app.text, was.max.text]);
+});
+
+test('διακόπτης ανάγκης: το χτίσιμο τον ανεβάζει όπως είναι και στα δύο. sw.js που δεν είναι ούτε αυτός ούτε έχει το μπλοκ σταματά το χτίσιμο', t => {
+  const dir = copy(t), off = read('tools/sw-off.js');
+  fs.writeFileSync(path.join(dir, 'sw.js'), off); const {app, max} = deploy(dir);
+  assert.deepEqual([app.text, max.text], [off, off]);
+  fs.writeFileSync(path.join(dir, 'sw.js'), "const VERSION = '';\nconst FILES = [];\n"); const r = pages(dir);
+  assert.notEqual(r.status, 0, 'αλλιώς θα ανέβαινε σαν να ήταν πατημένος ο διακόπτης'); assert.match(r.stderr, /<precache>/);
+});
+
+on('τοπικά (npm start): το sw.js σερβίρεται γεμάτο, και αλλαγή σε αρχείο δίνει νέα έκδοση χωρίς καμία εντολή', async t => {
+  const dir = copy(t), server = createService({root: dir, authOff: true, stateFile: null}); await new Promise(ok => server.listen(0, '127.0.0.1', ok)); t.after(() => server.close());
+  const get = async f => (await fetch(`http://127.0.0.1:${server.address().port}/${f}`)).text(), was = readSw(await get('sw.js'));
+  assert.deepEqual(was, {version: buildManifest().version, files: buildManifest().files});
+  edit(dir, 'src/dates.js'); assert.notEqual(readSw(await get('sw.js')).version, was.version);
+  // Ήδη χτισμένος φάκελος, ή ο διακόπτης ανάγκης: όπως είναι στον δίσκο.
+  const built = deploy(dir); fs.writeFileSync(path.join(dir, 'sw.js'), built.max.text); assert.equal(await get('sw.js'), built.max.text);
+  fs.writeFileSync(path.join(dir, 'sw.js'), read('tools/sw-off.js')); assert.equal(await get('sw.js'), read('tools/sw-off.js'));
 });
 
 test('precache: ό,τι ανεβαίνει (pages.yml), εκτός από βίντεο και αρχεία του hosting', () => {
@@ -42,6 +111,7 @@ test('precache: ό,τι ανεβαίνει (pages.yml), εκτός από βίν
     'vendor/fonts/commissioner-greek-wght-normal.woff2']) assert.ok(files.includes(f), f);
   for(const f of ['sw.js', '_headers', '.nojekyll', 'media/ergolav-social-x065.mp4']) assert.ok(!files.includes(f), f);
   assert.ok(skipped.some(s => s.file === 'media/ergolav-social-x065.mp4'));
+  assert.deepEqual(skipped.filter(s => !EXCLUDE.has(s.file)), [], 'πάνω από 2 MB: μίκρυνέ το, ή γράψε στο EXCLUDE (tools/sw-manifest.mjs) γιατί μένει έξω. Ποτέ σιωπηλά');
   for(const e of ['sw.js', 'manifest.webmanifest', 'icons']) assert.ok(deployed().includes(e), `το pages.yml ανεβάζει το ${e}`);
   for(const f of files) assert.ok(fs.statSync(path.join(ROOT, f)).size <= MAX_BYTES, f);
 });

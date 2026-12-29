@@ -1,6 +1,7 @@
-// Γράφει μέσα στο sw.js τη λίστα των αρχείων που κρατά ο service worker (precache) και το VERSION της.
-// Εκτέλεση: npm run sw:manifest   (μετά από ΚΑΘΕ αλλαγή σε αρχείο της εφαρμογής· το npm test αποτυγχάνει αλλιώς)
-//           node tools/sw-manifest.mjs --check   (μόνο έλεγχος: exit 1 αν το sw.js είναι παλιό)
+// Η λίστα των αρχείων που κρατά ο service worker (precache) και το VERSION της. Στο sw.js τα γράφει το χτίσιμο (tools/build-pages.mjs), από τα
+// αρχεία που ανεβαίνουν, και στις τοπικές δοκιμές ο server (server/app.mjs). Στο repo το sw.js τα έχει άδεια (EMPTY) και δεν αλλάζει μαζί με
+// την εφαρμογή: όσο ήταν γραμμένα εκεί, δύο PR συγκρούονταν πάντα στο VERSION, και κανείς δεν μπορούσε να το λύσει από το GitHub.
+// Εκτέλεση: npm run sw:manifest   (δείχνει τι κρατά το κινητό και τι μένει έξω· δεν γράφει τίποτα)
 //
 // Η λίστα βγαίνει από το ίδιο το tools/build-pages.mjs (APP_FILES, ό,τι ανεβαίνει στο /app/), ώστε ό,τι ανεβαίνει να
 // είναι και ό,τι κρατιέται. Έξω μένουν: τα αρχεία του hosting (.nojekyll, _headers), το ίδιο το sw.js, ό,τι είναι
@@ -27,8 +28,7 @@ export const EXCLUDE = new Map([
   ['src/map-ui.js', 'χάρτης: μόνο με MAP_ENABLED, όταν ανοίξει ο χάρτης'],
 ]);
 const NOT_APP = new Set(['.nojekyll', '_headers', 'sw.js']);
-export const BEGIN = '// <precache> — γράφεται από το `npm run sw:manifest`· μην το αλλάζεις με το χέρι.';
-export const END = '// </precache>';
+const OPEN = '// <precache>', END = '// </precache>';
 // Το sw.js είναι ο διακόπτης ανάγκης (tools/sw-off.js): καμία λίστα, κανένα VERSION.
 export const OFF_MARK = '// ergolav-sw: off';
 export const isOff = sw => sw.startsWith(OFF_MARK);
@@ -58,10 +58,10 @@ function walk(root, rel){
     .flatMap(n => walk(root, path.posix.join(rel, n)));
 }
 
-/** {version, files, skipped: [{file, bytes, reason}]} από τα αρχεία στον δίσκο. */
-export function buildManifest(root = ROOT){
+/** {version, files, skipped: [{file, bytes, reason}]} από τα αρχεία στον δίσκο. entries: ποια αρχεία και φάκελοι του root είναι η εφαρμογή. */
+export function buildManifest(root = ROOT, entries = deployed(root)){
   const files = [], skipped = [], h = crypto.createHash('sha256');
-  const all = [...new Set(deployed(root).filter(e => !NOT_APP.has(e)).flatMap(e => walk(root, e)))].sort();
+  const all = [...new Set(entries.filter(e => !NOT_APP.has(e)).flatMap(e => walk(root, e)))].sort();
   for(const file of all){
     const buf = fs.readFileSync(path.join(root, file));
     if(EXCLUDE.has(file)){ skipped.push({file, bytes: buf.length, reason: EXCLUDE.get(file)}); continue; }
@@ -72,36 +72,30 @@ export function buildManifest(root = ROOT){
   return {version: h.digest('hex').slice(0, 12), files, skipped};
 }
 
-export function block({version, files}){
-  return [BEGIN, `const VERSION = '${version}';`, 'const FILES = [', ...files.map(f => `  '${f}',`), '];', END].join('\n');
+function block({version, files}){
+  return [OPEN + ' — άδειο στο repo: τη λίστα και το VERSION τα γράφει το χτίσιμο, από τα αρχεία που ανεβαίνουν (tools/build-pages.mjs).',
+    `const VERSION = '${version}';`, `const FILES = [${files.map(f => `\n  '${f}',`).join('')}${files.length ? '\n' : ''}];`, END].join('\n');
 }
+/** Το μπλοκ όπως είναι στο repo. */
+export const EMPTY = block({version: 'dev', files: []});
 
-/** Το sw.js με νέο μπλοκ precache. */
+/** Το sw.js με γεμάτο μπλοκ precache, ό,τι κι αν έγραφε πριν. */
 export function render(sw, manifest){
-  const a = sw.indexOf(BEGIN), b = sw.indexOf(END);
-  if(a < 0 || b < a) throw new Error('sw.js: λείπουν οι γραμμές <precache> … </precache>');
+  const a = sw.indexOf(OPEN), b = sw.indexOf(END);
+  if(a < 0 || b < a) throw new Error('sw.js: λείπουν οι γραμμές <precache> … </precache>, και δεν είναι ο διακόπτης ανάγκης (tools/sw-off.js)');
   return sw.slice(0, a) + block(manifest) + sw.slice(b + END.length);
 }
 
-/** Ό,τι γράφει τώρα το sw.js: {version, files}. */
+/** Ό,τι γράφει ένα sw.js: {version, files}. */
 export function readSw(sw){
-  const version = /const VERSION = '([0-9a-f]+)';/.exec(sw)?.[1] ?? null;
+  const version = /^const VERSION = '([^']+)';$/m.exec(sw)?.[1] ?? null;
   const list = /const FILES = \[([\s\S]*?)\];/.exec(sw)?.[1] ?? '';
   return {version, files: [...list.matchAll(/'([^']+)'/g)].map(m => m[1])};
 }
 
 if(process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)){
-  const swPath = path.join(ROOT, 'sw.js');
-  const sw = fs.readFileSync(swPath, 'utf8');
-  if(isOff(sw)){ console.log('sw.js: ο service worker είναι ΑΠΕΝΕΡΓΟΠΟΙΗΜΕΝΟΣ (tools/sw-off.js)· τίποτα να γραφτεί.'); process.exit(0); }
-  const manifest = buildManifest();
-  const next = render(sw, manifest);
-  for(const s of manifest.skipped) console.log(`έξω: ${s.file} (${(s.bytes / 1024).toFixed(0)} KB) — ${s.reason}`);
-  if(process.argv.includes('--check')){
-    if(next !== sw){ console.error('Το sw.js είναι παλιό: τρέξε npm run sw:manifest'); process.exit(1); }
-    console.log(`sw.js εντάξει · VERSION ${manifest.version} · ${manifest.files.length} αρχεία`);
-  } else {
-    fs.writeFileSync(swPath, next);
-    console.log(`sw.js · VERSION ${manifest.version} · ${manifest.files.length} αρχεία`);
-  }
+  if(isOff(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))){ console.log('sw.js: ο service worker είναι ΑΠΕΝΕΡΓΟΠΟΙΗΜΕΝΟΣ (tools/sw-off.js)· το κινητό δεν κρατά τίποτα.'); process.exit(0); }
+  const {version, files, skipped} = buildManifest(), bytes = files.reduce((n, f) => n + fs.statSync(path.join(ROOT, f)).size, 0);
+  for(const s of skipped) console.log(`έξω: ${s.file} (${(s.bytes / 1024).toFixed(0)} KB) — ${s.reason}`);
+  console.log(`Το κινητό κρατά ${files.length} αρχεία, ${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB · VERSION ${version}. Δεν γράφτηκε τίποτα: τα βάζει στο sw.js το χτίσιμο.`);
 }

@@ -1,7 +1,7 @@
 // Εικονίδια αρχικής οθόνης (icons/*.png) από το ΕΠΙΣΗΜΟ λογότυπο: icons/ergolav-logo.jpg (τρίγωνο, πορτοκαλί
 // τετράγωνο, «ERGOLAV» σε σκούρο φόντο). Τα pixels του λογότυπου μπαίνουν όπως είναι: κόβεται μόνο το περιεχόμενο
 // (χωρίς τις άκρες της εικόνας) και κεντράρεται σε καθαρό φόντο ίδιου χρώματος.
-// Τρέχει όταν αλλάξει το λογότυπο· τα PNG μπαίνουν στο git. Μετά: npm run sw:manifest.
+// Τρέχει όταν αλλάξει το λογότυπο· τα PNG μπαίνουν στο git.
 // Εκτέλεση: node tools/icons.mjs   (Playwright + Chromium: PLAYWRIGHT_MODULE / CHROMIUM_PATH όπως στα browser tests)
 import fs from 'node:fs';
 import path from 'node:path';

@@ -57,7 +57,7 @@
    - `supabase functions deploy delete-account --project-ref <ref>`.
    - Δοκιμή με λογαριασμό δοκιμής: Ο λογαριασμός μου → Διαγραφή. Στα logs της function πρέπει να φαίνεται `"key":"sb_secret"`.
    - Αν γράφει `service_role`, το όνομα του κλειδιού δεν είναι ακριβώς `edge_functions`.
-5. **Εφαρμογή** (νέο PR): `SUPABASE_ANON_KEY` → το `sb_publishable_…` στο `src/config.js`, μετά `npm run sw:manifest`.
+5. **Εφαρμογή** (νέο PR): `SUPABASE_ANON_KEY` → το `sb_publishable_…` στο `src/config.js`.
    - Δοκιμή στο dev πρώτα: σύνδεση, στοιχεία, λογότυπο, συγχρονισμός.
    - Το «Verify JWT» της function μένει ενεργό, γιατί ελέγχει το token του χρήστη και όχι το κλειδί.
 6. **Έλεγχος ότι τίποτα δεν χρησιμοποιεί τα παλιά.** Η Supabase δεν δείχνει χρήση, άρα ο έλεγχος γίνεται με το χέρι:

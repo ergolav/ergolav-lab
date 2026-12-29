@@ -8,7 +8,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { buildManifest, render } from '../../tools/sw-manifest.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -22,10 +21,8 @@ const TEXT = 'Δύο μέτρα σωλήνα πολυστρωματικό και
 
 // ── Αντίγραφο της εφαρμογής και server ──
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ergolav-offline-'));
-for(const f of ['index.html', 'src', 'vendor', 'media', 'legal', 'icons', 'manifest.webmanifest', 'sw.js', '.nojekyll', '_headers', '.github'])
+for(const f of ['index.html', 'src', 'vendor', 'media', 'legal', 'icons', 'manifest.webmanifest', 'sw.js', '.nojekyll', '_headers'])
   fs.cpSync(path.join(REPO, f), path.join(TMP, f), {recursive: true});
-// Ποια αρχεία είναι η εφαρμογή το λέει το build-pages.mjs (tools/sw-manifest.mjs · deployed), και στο προσωρινό αντίγραφο.
-fs.mkdirSync(path.join(TMP, 'tools'), {recursive: true}); fs.copyFileSync(path.join(REPO, 'tools/build-pages.mjs'), path.join(TMP, 'tools/build-pages.mjs'));
 const srv = spawn(process.execPath, [path.join(REPO, 'server/app.mjs'), '--port', String(PORT), '--root', TMP], {stdio: 'ignore'});
 for(let i = 0; i < 50; i++){ try { await fetch(BASE); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
 
@@ -206,9 +203,8 @@ try {
   await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('test.fill.')).forEach(k => localStorage.removeItem(k)));
   await ctx.setOffline(false);
 
-  // ── 8. Νέα έκδοση: μπάρα, κανένα αυτόματο reload ──
+  // ── 8. Νέα έκδοση: μπάρα, κανένα αυτόματο reload. Το νέο VERSION το δίνει ο server (στο χτισμένο site: tests/new-version.mjs) ──
   fs.appendFileSync(path.join(TMP, 'src/dates.js'), '\n// νέα έκδοση (offline.e2e)\n');
-  fs.writeFileSync(path.join(TMP, 'sw.js'), render(fs.readFileSync(path.join(TMP, 'sw.js'), 'utf8'), buildManifest(TMP)));
   let loads = 0; p.on('load', () => loads++);
   await p.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
   await p.waitForSelector('#updateBar:not([hidden])', {timeout: 20000});

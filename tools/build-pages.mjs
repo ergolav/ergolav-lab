@@ -6,6 +6,8 @@
 //   _site/max/             η ΙΔΙΑ εφαρμογή με INTERNAL_BUILD = true: η ομάδα (TEAM_EMAIL_HASHES) βλέπει τους διακόπτες του
 //                          MAX_FLAGS, όλοι οι άλλοι το demo (docs/max.md). Δικό της scope, service worker και cache.
 //
+// Στο sw.js των δύο εφαρμογών γράφει εδώ τη λίστα των αρχείων και το VERSION (στο repo είναι άδεια, βλ. docs/offline.md).
+//
 // Στο repo η εφαρμογή μένει στη ρίζα (όλα τα paths της είναι σχετικά: ./sw.js, ./src/…, scope './'), οπότε τα tests,
 // ο server δοκιμών και τα ανοιχτά branches δεν αλλάζουν. Η μετακίνηση στο /app γίνεται μόνο εδώ.
 //
@@ -14,8 +16,8 @@
 //              και στο «Έκδοση» της εφαρμογής. Χωρίς αυτό: 'dev', χωρίς ?v=.
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { buildManifest, render, isOff } from './sw-manifest.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const APP_DIR = 'app';
@@ -39,10 +41,25 @@ export function build({out = path.join(repo, '_site'), version = ''} = {}){
     for(const f of NOT_PUBLIC) fs.rmSync(path.join(out, dir, f), {force: true});
   }
   maxify(path.join(out, MAX_DIR));
+  // Πριν από το stamp: το ?v= αλλάζει σε κάθε commit, και τα κινητά θα κατέβαζαν τα πάντα χωρίς να έχει αλλάξει κάτι.
+  const app = precache(path.join(out, APP_DIR));
+  precache(path.join(out, MAX_DIR), own => `${app}-max${own.slice(0, 6)}`);
   for(const f of fs.readdirSync(path.join(repo, 'landing'))) fs.cpSync(path.join(repo, 'landing', f), path.join(out, f), {recursive: true});
   for(const f of ROOT_FILES) fs.cpSync(path.join(repo, f), path.join(out, f));
   if(version) for(const dir of [APP_DIR, MAX_DIR]) stamp(path.join(out, dir), version);
   return out;
+}
+
+/**
+ * Γράφει στο sw.js του φακέλου τη λίστα και το VERSION των αρχείων που έχει ο ίδιος ο φάκελος: ό,τι ανεβαίνει είναι και ό,τι κρατά το κινητό.
+ * Ο διακόπτης ανάγκης (tools/sw-off.js, docs/security/incident.md) μένει όπως είναι. Οτιδήποτε άλλο χωρίς το μπλοκ <precache> σταματά το χτίσιμο.
+ */
+function precache(dir, name = hash => hash){
+  const file = path.join(dir, 'sw.js'), sw = fs.readFileSync(file, 'utf8');
+  if(isOff(sw)) return '';
+  const {version, files} = buildManifest(dir, APP_FILES);
+  fs.writeFileSync(file, render(sw, {version: name(version), files}));
+  return version;
 }
 
 /** Το αντίγραφο του /max/: INTERNAL_BUILD = true και όνομα «ergolav max» στο εικονίδιο. Φρουροί: αν δεν βρεθεί η γραμμή, σταματά. */
@@ -55,26 +72,8 @@ export function maxify(dir){
     js = js.replace(line, `export const ${name} = ${value};`);
   }
   fs.writeFileSync(config, js);
-  // Δική του VERSION στο sw.js του /max/: το config.js του διαφέρει από του /app/ (αλλιώς, αν άλλαζε μόνο το MAX_BUILD,
-  // τα κινητά θα κρατούσαν το παλιό config.js από την cache του service worker).
-  const sw = path.join(dir, 'sw.js');
   // Το QR και η κάρτα δεν αντιγράφονται στο /app/. Περιλαμβάνονται μόνο στη χωριστή cache του Max.
-  const hash = crypto.createHash('sha256').update(JSON.stringify(MAX_BUILD));
-  const extras = ['max-contact.js','qr-2.0.4.js'];
-  for(const name of extras){
-    const bytes=fs.readFileSync(path.join(repo,'max-only',name));
-    hash.update(name).update(bytes);
-    fs.writeFileSync(path.join(dir,'src',name),bytes);
-  }
-  const tag = hash.digest('hex').slice(0, 6);
-  const swJs = fs.readFileSync(sw, 'utf8');
-  // Χωρίς VERSION = ο διακόπτης ανάγκης (tools/sw-off.js, docs/security/incident.md): μένει όπως είναι.
-  if(/^const VERSION = '[0-9a-f]+';$/m.test(swJs)){
-    const marker='const FILES = [';
-    if(!swJs.includes(marker)) throw Error('Max build lacks precache list');
-    fs.writeFileSync(sw,swJs.replace(marker,marker+extras.map(name=>"\n  'src/"+name+"',").join(''))
-      .replace(/^const VERSION = '([0-9a-f]+)';$/m,"const VERSION = '$1-max"+tag+"';"));
-  }
+  for(const name of ['max-contact.js', 'qr-2.0.4.js']) fs.cpSync(path.join(repo, 'max-only', name), path.join(dir, 'src', name));
   const manifest = path.join(dir, 'manifest.webmanifest');
   const m = JSON.parse(fs.readFileSync(manifest, 'utf8'));
   m.name = m.short_name = 'ergolav max';

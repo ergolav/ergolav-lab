@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { isHoliday, dressUp } from '../src/holiday.js';
-import { isOff } from '../tools/sw-manifest.mjs';
+import { buildManifest } from '../tools/sw-manifest.mjs';
 
 const at = s => Date.parse(s), read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
@@ -26,12 +26,12 @@ test('ντύνει και ξεντύνει μόνο το εικονίδιο τη
 });
 
 test('οι εικόνες υπάρχουν, είναι μικρές, και τις ξέρει ο service worker (φαίνονται και χωρίς σήμα)', () => {
-  const sw = read('sw.js'), html = read('index.html');
+  const {files} = buildManifest(), html = read('index.html');
   for(const [f, size] of [['icons/holiday-mark.png', 128], ['icons/holiday-logo.png', 216]]){
     const png = fs.readFileSync(new URL('../' + f, import.meta.url));
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size], f);
     assert.ok(png.length < 20000, f);
-    if(!isOff(sw)) assert.ok(sw.includes(f), f);      // με τον διακόπτη ανάγκης (tools/sw-off.js) δεν υπάρχει λίστα
+    assert.ok(files.includes(f), f);
   }
   assert.match(html, /\.holiday \.lg-logo\{background-image:url\(icons\/holiday-logo\.png\)\}/);
   assert.ok(!/holiday/.test(read('manifest.webmanifest')), 'η εγκατάσταση κρατά το κανονικό εικονίδιο');

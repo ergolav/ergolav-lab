@@ -53,7 +53,7 @@ from auth.users where raw_user_meta_data ? 'trial';
 
 ## Αλλαγές
 
-Όλες στο `src/config.js`, μετά `npm run sw:manifest`, `npm test` και PR. Ισχύουν στο επόμενο άνοιγμα της εφαρμογής.
+Όλες στο `src/config.js`, μετά `npm test` και PR. Ισχύουν στο επόμενο άνοιγμα της εφαρμογής.
 
 | Θέλω | Τι αλλάζει |
 |---|---|

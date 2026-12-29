@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as CONFIG from '../src/config.js';
-import { buildManifest, readSw, EXCLUDE } from '../tools/sw-manifest.mjs';
+import { buildManifest, EXCLUDE } from '../tools/sw-manifest.mjs';
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const GZ = 'src/product-catalog.json.gz';
@@ -15,12 +15,10 @@ test('config: PRODUCT_CATALOG_ENABLED = false, με την αιτία', () => {
   assert.match(read('src/config.js'), /Κρυφό μέχρι να έχουμε άδειες προμηθευτών \(απόφαση Άγγελου 3\/12\)[\s\S]*export const PRODUCT_CATALOG_ENABLED = false;/);
 });
 
-test('το product-catalog.json.gz ΔΕΝ είναι στο precache του sw.js (ούτε στο εργαλείο, ούτε στο sw.js που ανεβαίνει)', () => {
+test('το product-catalog.json.gz ΔΕΝ είναι στο precache του sw.js (στο sw.js που ανεβαίνει: τελευταίο test)', () => {
   assert.ok(EXCLUDE.has(GZ), 'tools/sw-manifest.mjs: λείπει από το EXCLUDE');
   const {files} = buildManifest();
   assert.ok(!files.includes(GZ));
-  assert.ok(!readSw(read('sw.js')).files.includes(GZ));
-  assert.ok(!read('sw.js').includes('product-catalog.json.gz'));
   assert.ok(fs.statSync(new URL(`../${GZ}`, import.meta.url)).size > 2_000_000, 'το αρχείο υπάρχει ακόμα (ο κώδικας μένει)');
 });
 
@@ -50,11 +48,12 @@ test('τα «📊 Στατιστικά επιχείρησης» δεν επηρ�
   assert.doesNotMatch(read('src/app.js'), /PRODUCT_CATALOG_ENABLED[^\n]*stats/i);
 });
 
-test('το site που ανεβαίνει ΔΕΝ έχει τον κατάλογο των καταστημάτων, ούτε στο /app/ ούτε στο /max/', async t => {
+test('το site που ανεβαίνει ΔΕΝ έχει τον κατάλογο των καταστημάτων, ούτε στο /app/ ούτε στο /max/, ούτε στη λίστα του sw.js τους', async t => {
   const {build} = await import('../tools/build-pages.mjs'), os = await import('node:os'), path = await import('node:path'), files = await import('node:fs');
   const out = files.mkdtempSync(path.join(os.tmpdir(), 'ergolav-site-')); t.after(() => files.rmSync(out, {recursive: true, force: true}));
   build({out: path.join(out, 'site')});
   const all = files.readdirSync(path.join(out, 'site'), {recursive: true}).map(String);
   assert.ok(all.includes(path.join('app', 'src', 'app.js')) && all.includes(path.join('max', 'src', 'app.js')));
   assert.deepEqual(all.filter(f => /product-catalog\.json|\.gz$/.test(f)), []);
+  for(const d of ['app', 'max']) assert.ok(!files.readFileSync(path.join(out, 'site', d, 'sw.js'), 'utf8').includes(GZ), d);
 });

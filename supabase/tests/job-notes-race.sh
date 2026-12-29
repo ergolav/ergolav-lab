@@ -9,6 +9,7 @@ on() { "${psql[@]}" >/dev/null -c "$(as d1)" -c "select public.job_note_on('http
 "${psql[@]}" >/dev/null <<SQL
 insert into auth.users (id) select ('00000000-0000-4000-8000-0000000000d' || n)::uuid from generate_series(1, 2) n;
 insert into public.job_testers select id from auth.users where id::text like '%0000000000d_';
+select 'update public.job_testers set trades = ''{*}''' from information_schema.columns where table_schema = 'public' and table_name = 'job_testers' and column_name = 'trades' \gexec
 $(as d1) select public.job_create('$r', '{"trade":"Βαψίματα","area":"Α"}', 'Δοκιμή', '6900000000', 'Viber');
 $(as d2) select public.job_reply('$r', 'Δύο', 'τώρα', '', '');
 SQL

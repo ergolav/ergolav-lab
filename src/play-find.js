@@ -117,7 +117,7 @@ export function mountFind(root, {seeTech = () => {}, eur = String, live = null, 
       q('Πόσες απαντήσεις θέλεις;', chips('offers', OFFERS), true),
     () => input('name', 'Όνομα', 'maxlength="80"', 'name') + input('phone', 'Τηλέφωνο', 'type="tel" inputmode="tel" maxlength="30"', 'tel') +
       q('Πώς προτιμάς να σε βρει;', chips('contact', CONTACT)) +
-      `<label class="play-check"><input type="checkbox" data-ok ${d.ok ? 'checked' : ''}><span>Συμφωνώ να δουν το αίτημά μου${ph && photos.length ? ' και τις φωτογραφίες μου' : ''} τεχνικοί της περιοχής. Το τηλέφωνό μου το βλέπει μόνο όποιος διαλέξω.</span></label>`,
+      `<label class="play-check"><input type="checkbox" data-ok ${d.ok ? 'checked' : ''}><span>Συμφωνώ να δουν το αίτημά μου${ph && photos.length ? ' και τις φωτογραφίες μου' : ''} ${d.trade === 'Άλλο' ? 'όλοι οι τεχνικοί του ergolav' : 'οι τεχνικοί του ergolav αυτής της ειδικότητας'}, από κάθε περιοχή. Το όνομα και το τηλέφωνό μου τα βλέπει μόνο όποιος διαλέξω.</span></label>`,
     () => `<dl class="fd-sum">${summary(d, photos.length, !!live && !ph).map(([s, t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd><dd class="fd-edit"><button type="button" class="linkbtn" data-go="${s}" aria-label="Άλλαξε: ${t}">Άλλαξε</button></dd></div>`).join('')}</dl>
       ${photos.length ? `<div class="fd-photos">${photos.map((p, i) => `<div><img src="${pic(p)}" alt="Φωτογραφία ${i + 1}"></div>`).join('')}</div>` : ''}`
   ];

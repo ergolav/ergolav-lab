@@ -216,7 +216,7 @@
 1. `legal/privacy.html`: Α και Β, με νέα ημερομηνία. `legal/terms.html`: Γ, με νέα ημερομηνία.
 2. `index.html`: το παράθυρο «Διαγραφή λογαριασμού» (`acctDelWhat`), όπως στο Β8.
 3. `src/play-find.js`: η φράση της φόρμας (Δ). `src/play-push.js`: ο σύνδεσμος κάτω από την ερώτηση.
-4. `npm run sw:manifest` και `npm test`.
+4. `npm test`.
 
 Το `test/privacy.test.js` δεν αφήνει να ανοίξουν σε όλους τα αιτήματα (`REQUESTS_ENABLED`) και οι ειδοποιήσεις (`REQUEST_PUSH_ENABLED`) όσο το
 Απόρρητο δεν τα λέει. Τη λίστα της δοκιμής (`job_testers`) δεν μπορεί να την ελέγξει: για κάποιον εκτός ομάδας το προσέχουμε εμείς.

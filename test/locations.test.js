@@ -5,6 +5,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { buildManifest } from '../tools/sw-manifest.mjs';
 
 let data;
 function env(){
@@ -67,8 +68,8 @@ test('MAP_ENABLED=false: ΚΑΝΕΝΑ αίτημα σε tiles ή στη function
   for(const f of ['src/app.js', 'src/locations.js', 'src/locations-ui.js', 'src/day-map.js', 'src/calendar-ui.js', 'src/clients-ui.js'])
     assert.doesNotMatch(read(f), /openfreemap|functions\/v1\/geocode|geoapify/i, f);
   // Το precache δεν έχει τίποτα από τον χάρτη.
-  const sw = read('sw.js');
-  for(const f of ['maplibre-gl-csp.js', 'maplibre-gl-csp-worker.js', 'maplibre-gl.css'].map(f => 'vendor/maplibre-gl-5.7.3/' + f).concat('src/map-ui.js', 'src/map-style.js')) assert.ok(!sw.includes(`'${f}'`), f);
+  const {files} = buildManifest();
+  for(const f of ['maplibre-gl-csp.js', 'maplibre-gl-csp-worker.js', 'maplibre-gl.css'].map(f => 'vendor/maplibre-gl-5.7.3/' + f).concat('src/map-ui.js', 'src/map-style.js')) assert.ok(!files.includes(f), f);
   // Η μόνη εξάρτηση: MapLibre στο vendor/, με την άδειά του, χωρίς CDN, με worker από δικό μας αρχείο.
   assert.match(read('vendor/maplibre-gl-5.7.3/LICENSE'), /MapLibre contributors/);
   for(const f of ['maplibre-gl-csp.js', 'maplibre-gl-csp-worker.js', 'maplibre-gl.css']) assert.ok(read('src/map-ui.js').includes(`'vendor/maplibre-gl-5.7.3/${f}'`), f);

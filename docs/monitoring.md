@@ -33,7 +33,6 @@
 3. Client Keys (DSN) → το DSN (δημόσιο) μου το στέλνεις και ακολουθεί PR:
    - `SENTRY_DSN` στο `src/config.js`
    - το host του, π.χ. `https://o123.ingest.de.sentry.io`, στο `connect-src` του `index.html` και του `_headers`
-   - `npm run sw:manifest`
 
    Το `test/csp.test.js` και το `test/monitor.test.js` αποτυγχάνουν αν λείπει κάτι από αυτά.
 4. Alerts → «A new issue is created» → email και στους δύο.

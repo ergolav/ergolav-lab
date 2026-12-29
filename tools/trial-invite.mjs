@@ -40,5 +40,5 @@ if(process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.met
   const code = newCode();
   fs.writeFileSync(to, message(inviteUrl(code, {origin: 'https://ergolav.app', pathname: '/max/'})), {mode: 0o600});
   console.log(`export const TRIAL_HASHES = [\n  '${await trialHash(code)}',\n];`);
-  process.stderr.write(`Το μήνυμα είναι στο ${to}\nΑντικατέστησε τη γραμμή TRIAL_HASHES του src/config.js, τρέξε «npm run sw:manifest» και «npm test», και κάνε PR.\n`);
+  process.stderr.write(`Το μήνυμα είναι στο ${to}\nΑντικατέστησε τη γραμμή TRIAL_HASHES του src/config.js, τρέξε «npm test» και κάνε PR.\n`);
 }

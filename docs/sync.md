@@ -192,11 +192,11 @@ cascade`). Το κείμενο του παραθύρου λέει ό,τι και
      migration ξανατρέχει χωρίς πρόβλημα). Αν δεν θέλετε pg_cron, βλ. «Καθάρισμα σβησμένων».
 5. **Function διαγραφής:** `supabase functions deploy delete-account --project-ref myyecdraxrkkwojppglb` (μετά τη
    migration). Το **Verify JWT** μένει ενεργό.
-6. **Εφαρμογή** (νέο PR): `QUOTES_SYNC_ENABLED = true` στο `src/config.js`, ενημέρωση του `legal/privacy.html` (οι
-   προσφορές και οι πελάτες τους ανεβαίνουν πλέον στον λογαριασμό· σήμερα γράφει «μόνο στη συσκευή σου»), και
-   `npm run sw:manifest`. Μετά το deploy, έλεγχος σε δύο κινητά (παρακάτω).
+6. **Εφαρμογή** (νέο PR): `QUOTES_SYNC_ENABLED = true` στο `src/config.js` και ενημέρωση του `legal/privacy.html` (οι
+   προσφορές και οι πελάτες τους ανεβαίνουν πλέον στον λογαριασμό· σήμερα γράφει «μόνο στη συσκευή σου»).
+   Μετά το deploy, έλεγχος σε δύο κινητά (παρακάτω).
 
-**Απενεργοποίηση:** `QUOTES_SYNC_ENABLED = false` (+ `npm run sw:manifest`). Οι προσφορές μένουν σε κάθε κινητό,
+**Απενεργοποίηση:** `QUOTES_SYNC_ENABLED = false`. Οι προσφορές μένουν σε κάθε κινητό,
 όπως πριν, και στον λογαριασμό τίποτα δεν σβήνεται. Πλήρης αφαίρεση (σβήνει τις προσφορές από τον λογαριασμό!):
 `drop table public.quotes; drop function public.quotes_guard(); drop function public.purge_deleted_quotes();` και
 `select cron.unschedule('ergolav-purge-deleted-quotes');`.

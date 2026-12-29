@@ -3,6 +3,7 @@ import {analyzeMaterials,materialSnapshot,normalizeGeminiKey,requestGemini,MODEL
 // Enforce normal TLS verification in this service process.
 if(process.env.NODE_TLS_REJECT_UNAUTHORIZED==='0')delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
 import {resolveProviderModel} from './provider-models.mjs';
+import {APP_FILES} from '../tools/build-pages.mjs';import {EMPTY,buildManifest,render} from '../tools/sw-manifest.mjs';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 export function createService({root=repo,stateFile=path.join(repo,'.service-data','lab.json'),fetchImpl=fetch,analyze=analyzeMaterials,probe=requestGemini,resolveModel=resolveProviderModel,authOff=false}={}){
  let diagnostics=null;
@@ -75,6 +76,8 @@ export function createService({root=repo,stateFile=path.join(repo,'.service-data
    // Δοκιμές της ροής χωρίς λογαριασμό (--auth off): ο υποχρεωτικός λογαριασμός κλειστός ΜΟΝΟ σε αυτόν τον server δοκιμών.
    // Το GitHub Pages σερβίρει πάντα το src/config.js όπως είναι.
    if(authOff&&inApp==='src/config.js'&&fs.existsSync(file)){const src=fs.readFileSync(file,'utf8').replace(/export const AUTH_ENABLED = true/,'export const AUTH_ENABLED = false');res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'});return res.end(req.method==='HEAD'?undefined:src)}
+   // Χωρίς χτίσιμο το sw.js έχει άδειο μπλοκ <precache>: εδώ γεμίζει από τα αρχεία του φακέλου, όπως στο χτίσιμο. Κάθε αλλαγή σε αρχείο είναι αμέσως νέα έκδοση.
+   if(inApp==='sw.js'&&fs.existsSync(file)){const sw=fs.readFileSync(file,'utf8');if(sw.includes(EMPTY)){const full=render(sw,buildManifest(path.dirname(file),APP_FILES));res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'});return res.end(req.method==='HEAD'?undefined:full)}}
    const type={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.mp4':'video/mp4','.woff2':'font/woff2','.webmanifest':'application/manifest+json','.txt':'text/plain; charset=utf-8','.xml':'application/xml; charset=utf-8'}[path.extname(file)]||'application/octet-stream';return serve(file,type);
    function serve(file,type){if(!fs.existsSync(file)||!fs.statSync(file).isFile())return json(res,404,{error:'Δεν βρέθηκε.'});res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache'});if(req.method==='HEAD')res.end();else fs.createReadStream(file).pipe(res)}
   }catch(e){if(!res.headersSent)json(res,400,{error:e.message||'Η υπηρεσία δεν ολοκλήρωσε το αίτημα.'});else res.end()}

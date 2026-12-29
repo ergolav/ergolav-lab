@@ -3,6 +3,11 @@
 -- συναλλαγή που ακυρώνεται (rollback): δεν μένει τίποτα και δεν φεύγει καμία ειδοποίηση. Οι άλλες τρεις: job-notes-rls.sql, όπως πριν.
 -- Επιτυχία = «JOB NOTE WON RLS OK». Αποτυχία = κόκκινο σφάλμα «FAIL: …».
 begin;
+do $$ begin      -- με την 20261229000000: όλοι εγκεκριμένοι, όσο κρατά η δοκιμή
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'job_testers' and column_name = 'trades') then
+    execute $q$alter table public.job_testers alter column trades set default '{*}'$q$;
+  end if;
+end $$;
 
 insert into auth.users (id, email, aud, role)
 select ('00000000-0000-4000-8000-0000000000' || k)::uuid, 'won-' || k || '@example.invalid', 'authenticated', 'authenticated'

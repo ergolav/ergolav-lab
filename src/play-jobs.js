@@ -74,9 +74,12 @@ export function mountJobsNear(root, {trade, name, quote, eur, seeClient, live = 
   const retry = '<button type="button" class="ghost wide" data-retry>Δοκίμασε ξανά</button>';
   const state = () => !live.loaded() ? live.failed() ? `<div class="card"><b>Δεν φορτώθηκαν οι δουλειές</b><p>Έλεγξε τη σύνδεση στο internet.</p>${retry}</div>` : '<p class="lede" role="status">Φόρτωση…</p>' :
     !live.member() ? `<div class="card"><b>Σύντομα κοντά σου</b><p>${jobError({message: 'job_not_member'})}</p></div>` :
+    !approved() ? '<div class="card"><b>Δεν έχεις εγκριθεί ακόμα ως τεχνικός</b><p>Τα αιτήματα τα βλέπουν μόνο τεχνικοί που έχουμε εγκρίνει, στην ειδικότητά τους. Γράψε μας στο myergolav@gmail.com ποια δουλειά κάνεις.</p></div>' :
     live.failed() ? `<p class="fd-hint" role="status">Χωρίς σύνδεση. Βλέπεις ό,τι είχε φορτωθεί.</p>${retry}` : '';
+  // Χωρίς έγκριση, αλλά με δικό του αίτημα ή παλιά απάντηση: αυτά φαίνονται κανονικά.
+  const approved = () => !live || live.tech?.() !== false || all().length > 0;
   // Εκτός δοκιμής, ή χωρίς τίποτα φορτωμένο: μόνο το μήνυμα, όχι φίλτρα και «Καμία δουλειά».
-  const usable = () => !live || (live.member() && (live.loaded() || !live.failed()));
+  const usable = () => !live || (live.member() && approved() && (live.loaded() || !live.failed()));
   /** more: από πάνω φαίνεται ήδη το δικό του αίτημα. */
   function empty(more){
     if(live && !live.loaded()) return '';

@@ -100,6 +100,17 @@ schema > "$dir/before22.sql"
 "${psql[@]}" -f "$here/../migrations/20261228000000_job_safety.sql"   # ξανατρέξιμο
 for t in job-safety-rls job-note-won-rls job-notes-rls job-push-rls job-photos-rls job-requests-rls; do "${psql[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done   # και όλοι οι παλιοί κανόνες
 "$here/job-safety-race.sh" "${psql[@]}"
+schema > "$dir/before24.sql"
+"${psql[@]}" -f "$here/../migrations/20261229000000_job_trades.sql"
+"${psql[@]}" -c "insert into auth.users (id) values ('00000000-0000-4000-8000-0000000000aa'); insert into public.job_testers (user_id) values ('00000000-0000-4000-8000-0000000000aa')"
+"${psql[@]}" -f "$here/../migrations/20261229000000_job_trades.sql"   # ξανατρέξιμο, και δεν εγκρίνει όποιον μπήκε στο μεταξύ
+[ "$("${psql[@]}" -t -A -c "delete from public.job_testers where user_id = '00000000-0000-4000-8000-0000000000aa' returning cardinality(trades)")" = 0 ]
+for t in job-trades-rls job-safety-rls job-note-won-rls job-notes-rls job-push-rls job-photos-rls job-requests-rls; do "${psql[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
+"${psql[@]}" -c "delete from auth.users where id::text ~ '0000000000(d.|e.|aa)$'"
+"$here/job-safety-race.sh" "${psql[@]}"
+for again in 1 2; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t -A -f "$here/../rollback/20261229000000_job_trades.sql" | tail -1; done
+schema > "$dir/after24.sql"
+diff "$dir/before24.sql" "$dir/after24.sql" || { echo "FAIL: η αναίρεση της 24 άφησε κάτι"; exit 1; }
 schema > "$dir/before23.sql"
 "${psql[@]}" -f "$here/../migrations/20261228000001_private_price_sources.sql"
 "${psql[@]}" -f "$here/../migrations/20261228000001_private_price_sources.sql"   # ξανατρέξιμο
@@ -130,6 +141,7 @@ for again in 1 2; do PGOPTIONS='-c client_min_messages=warning' "${psql[@]}" -t 
 "${psql[@]}" < "$here"/../migrations/20261227*_job_note_won.sql
 "${psql[@]}" < "$here"/../migrations/20261228*_job_safety.sql
 "${psql[@]}" < "$here"/../migrations/20261228*_private_price_sources.sql
+"${psql[@]}" < "$here"/../migrations/20261229*_job_trades.sql
 "${psql[@]}" -t -A -f "$here/definer-grants.sql" | tail -1   # και για τις νέες SECURITY DEFINER
 # Όλες οι migrations εφαρμοσμένες: το migration-status.sql (που τρέχει και σε dev/prod) πρέπει να δώσει μόνο true.
 status="$("${psql[@]}" -t -A -F '|' -f "$here/migration-status.sql")"
@@ -140,5 +152,5 @@ open=("${psql[@]}" -d open_defaults)
 "${open[@]}" -f "$here/local-stub.sql"
 for what in tables functions sequences; do "${open[@]}" -c "alter default privileges in schema public grant all on $what to anon, authenticated, service_role"; done
 for m in "$here"/../migrations/*.sql; do PGOPTIONS='-c client_min_messages=warning' "${open[@]}" -f "$m"; done
-for t in job-push-rls job-notes-rls job-note-won-rls job-safety-rls private-price-sources-rls definer-grants; do "${open[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
+for t in job-push-rls job-notes-rls job-note-won-rls job-safety-rls job-trades-rls private-price-sources-rls definer-grants; do "${open[@]}" -t -A -f "$here/$t.sql" | grep -v '^$' | tail -1; done
 echo "MIGRATIONS OK"

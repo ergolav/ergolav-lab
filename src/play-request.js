@@ -132,7 +132,7 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     let next = data, bad = '';
     try {
       const out = await rpc('job_sync');
-      next = {member: out?.member === true, mine: Array.isArray(out?.mine) ? out.mine : [], near: Array.isArray(out?.near) ? out.near : []};
+      next = {member: out?.member === true, tech: out?.tech !== false, mine: Array.isArray(out?.mine) ? out.mine : [], near: Array.isArray(out?.near) ? out.near : []};
     } catch(e) { bad = ['offline', 'timeout'].includes(e?.message) || jobError(e) === JOB_MSG.timeout ? 'offline' : 'other'; }
     if(my !== turn || me !== uid) return;
     // Ίδιο περιεχόμενο: καμία οθόνη δεν ξαναζωγραφίζεται κάτω από το δάχτυλο.
@@ -204,6 +204,8 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     loaded: () => !!data,
     failed: () => failed,
     member: () => data?.member !== false,
+    /** Εγκεκριμένος τεχνικός (20261229000000_job_trades): αλλιώς η βάση δεν του δίνει αιτήματα άλλων. Βάση χωρίς αυτήν: ναι. */
+    tech: () => data?.tech !== false,
     mine: () => data?.mine || [],
     near: () => data?.near || [],
     report: (id, reply, reason, note) => rpc('job_report', {p_request: id, p_reply: reply || null, p_reason: reason, p_note: note}),

@@ -602,6 +602,14 @@ const nounish = w => /\p{L}{3,}/u.test(w) && !isLatin(w) && isContent(w) && !DOE
 const describes = (w, c) => !PART.test(w) && (DESCRIPTIVE.test(w) || (c === 'gen' ? /(ικ|μεν|ερ)(ησ|ου|ων)$|ιν(ησ|ου)$/ : /([^τ]ικ|μεν)(οσ|η|ο|ουσ|οι|εσ|α)$|[^ζπτ]ιν(οσ|η|ο|ουσ|οι|εσ)$/).test(w));
 
 const sizeWord = w => !!ariOf(w) || !!SIZE_UNIT[w] || /^(μισησ?$|ιντσ|τεταρτ)/.test(w);
+/** Ειπώθηκαν μετά το είδος i τα δικά του μέτρα; «τρεις διακόπτες σωλήνα δεκαεξάρι δέκα μέτρα» ναι, «δύο γωνίες σωλήνα πέντε μέτρα καλώδιο» όχι. */
+function measured(t, items, i){
+  for(let k = i + 1; k < t.length && !items[k]; k++){
+    const a = numAt(t, k); if(!a || unitOf(t[a.end + 1] || '') !== items[i].unit) continue;
+    const x = items.findIndex((it, j) => j > a.end + 1 && it); return x < 0 || items[x].unit !== items[i].unit || !t.slice(a.end + 2, x).every(w => describes(w, '') || sizeWord(w));
+  }
+  return false;
+}
 const WHERE = /^(κατω|πανω|πισω|μπροστα|μεσα|διπλα|κοντα|εξω)$/;
 /** Τίνος είναι το είδος στη θέση i: {head, link}, η λέξη που προσδιορίζει. null όταν το είδος αγοράζεται. */
 function headOf(t, items, i){
@@ -626,6 +634,7 @@ function headOf(t, items, i){
   if(H){
     if(H === it || H.includes?.includes(it.id)) return null;
     if(link) return {head: k, link};
+    if(it.unit !== H.unit && it.unit !== 'τεμ.' && measured(t, items, i)) return null;
     // «αλλαγή λεκάνης μπαταρίας»: λίστα σε γενική, και τα δύο αγοράζονται. «αλλαγή φλάντζας λεκάνης»: μόνο η φλάντζα.
     const listed = caseOf(t, k) === 'gen' || (caseOf(t, k) === 'maybe' && t.slice(0, k).some(x => DOES.test(x)));
     if(c === 'gen') return !listed || SMALL.has(H.id) || /^τουαλετ/.test(t[i]) || (H.id === 'tank' && it.id === 'wc') ? {head: k, link} : null;
@@ -714,7 +723,9 @@ const FEATURE = /^(τεταρτ|παροχ|αναχωρησ|κυκλωμα|θε�
 function otherCount(t, items, at){
   for(let k = 1; k < t.length; k++){
     const a = at.has(k) || items[k] ? null : numAt(t, k); if(!a) continue;
-    const p = items.findLastIndex((it, j) => it && j < k); let w = a.end + 1; while(w < t.length && !items[w] && describes(t[w], '')) w++;
+    const p = items.findLastIndex((it, j) => it && j < k), q = items.findLastIndex((it, j) => it && j < p && it !== items[p]), bare = p >= 0 && !t.slice(0, k).some((_, j) => j > q && ((!at.has(j) && numAt(t, j)) || (j > p && ariOf(t[j]))));
+    const its = j => bare && at.has(j) && !!ariOf(t[j]) && (ariAgrees(t[j], t[p]) || takesSize(items[p], {at: j, kind: 'ari', v: [ariOf(t[j])]}));      // «γωνίες δύο δεκαεξάρες»: δύο γωνίες, όχι άλλο προϊόν
+    let w = a.end + 1; while(w < t.length && !items[w] && (its(w) || describes(t[w], ''))) w++;
     if(p >= 0 && items[p].unit === 'τεμ.' && Number.isInteger(a.n) && a.n > 1 && t[w] && !items[w] && !items[w + 1] && nounish(t[w]) && /(εσ|α|οι|ουσ)$/.test(t[w]) && !FEATURE.test(t[w]) && !norm(items[p].name).includes(t[w].slice(0, 4))) return phraseAround(t, items, w, w, at);
     k = a.end;
   }

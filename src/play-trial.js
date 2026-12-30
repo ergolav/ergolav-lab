@@ -1,7 +1,8 @@
-// Η νέα έκδοση για όσους έχουν πρόσκληση (src/trial.js, docs/pilot.md): καλωσόρισμα που λέει τι κρατάμε και πού, χωρίς επιλογή ρόλου και
-// χωρίς αιτήματα πελατών. Μετά την τελευταία μέρα, αρχική χωρίς νέα προσφορά. Μόνο εμφάνιση: στη συσκευή γράφει μόνο την αποδοχή των όρων (src/consent.js), άρα το
+// Η νέα έκδοση για όσους έχουν πρόσκληση (src/trial.js, docs/pilot.md): πρώτα επιλογή ρόλου, και για τον τεχνικό καλωσόρισμα που λέει τι
+// κρατάμε και πού. Τα αιτήματα πελατών είναι κλειστά: το «Ψάχνω τεχνικό» το λέει, και δεν ζητά και δεν στέλνει τίποτα. Μετά την τελευταία μέρα, αρχική χωρίς νέα προσφορά. Μόνο εμφάνιση: στη συσκευή γράφει μόνο την αποδοχή των όρων (src/consent.js), άρα το
 // διαβάζει μία φορά, και ξανά σε άλλο κινητό, με άλλον λογαριασμό ή όταν αλλάξουν τα κείμενα.
-import { screen, steps, legalHere } from './play-preview.js';
+import { screen, steps, legalHere, pickTech, chose } from './play-preview.js';
+import { option, helmet, house } from './max-roles.js';
 import { isIos, iosBrowser, inApp } from './offline-ui.js';
 import { HELP_EMAIL } from './help.js';
 import { accepted, accept } from './consent.js';
@@ -69,7 +70,24 @@ export function mountInvite({show, cta, begin, over = false, until, url, uid = (
     <button class="primary" id="playBegin" type="button">Ξεκίνα</button>`);
   const note = !over && where(url);
   if(note) welcome.querySelector('.play-steps').before(note);
-  const choose = () => { show('s-welcome', over ? 'Δοκιμή' : 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus({preventScroll: true}); };
+  const greet = () => { show('s-welcome', over ? 'Δοκιμή' : 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus({preventScroll: true}); };
+  // Πρώτη οθόνη: ποιος είσαι. Ίδιες κάρτες με την έκδοση της ομάδας. Μετά την τελευταία μέρα δεν υπάρχει τίποτα να διαλέξει.
+  const roles = !over && screen('s-roles', `
+    <h1 tabindex="-1">Τι θες να κάνεις;</h1>
+    <p class="lede">Αλλάζεις επιλογή όποτε θέλεις.</p>
+    ${option('playTech', 'Είμαι τεχνικός', 'Φτιάξε προσφορές και οργάνωσε τους πελάτες σου.', helmet)}
+    ${option('playFind', 'Ψάχνω τεχνικό', 'Δεν έχει ανοίξει ακόμα στη δοκιμή.', house)}`);
+  const choose = over ? greet : () => { show('s-roles', 'Επιλογή'); chose(); cta(null); roles.querySelector('h1').focus({preventScroll: true}); };
+  if(roles){
+    const soon = screen('s-wait', `
+      <h1 tabindex="-1">Δεν έχει ανοίξει ακόμα</h1>
+      <p class="lede">Στη δοκιμή δουλεύει μόνο η πλευρά του τεχνικού. Όταν ανοίξει το «Ψάχνω τεχνικό», θα γράφεις εδώ τι χρειάζεσαι και θα σου απαντούν τεχνικοί.</p>
+      <p class="lede">Θες να δεις πώς φτιάχνεται μια προσφορά; Διάλεξε «Είμαι τεχνικός» και δοκίμασε με φανταστικό πελάτη.</p>
+      <button class="primary" id="soonBack" type="button">Πίσω στην επιλογή</button>`);
+    soon.querySelector('#soonBack').onclick = choose;
+    roles.querySelector('#playFind').onclick = () => { show('s-wait', 'Ψάχνω τεχνικό'); cta(null); soon.querySelector('h1').focus({preventScroll: true}); };
+    roles.querySelector('#playTech').onclick = () => { pickTech(true); accepted(uid()) ? begin() : greet(); };
+  }
   const ok = welcome.querySelector('#trialOk'), err = welcome.querySelector('#trialOkErr');
   if(ok) ok.onchange = () => { err.textContent = ''; };
   welcome.querySelector('#playBegin').onclick = () => {

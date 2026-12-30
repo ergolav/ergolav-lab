@@ -14,6 +14,15 @@ const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };
 const remember = () => { try { sessionStorage.setItem(SEEN, '1'); } catch { /* ιδιωτική περιήγηση: ξαναφαίνεται */ } };
 
+// Διάλεξε «Είμαι τεχνικός» σε αυτή την καρτέλα: μετά τη σύνδεση (ξαναφόρτωμα) ζητάμε τα στοιχεία επιχείρησης. Αλλιώς πρώτα ο ρόλος: ένας πελάτης
+// δεν έχει τέτοια στοιχεία. Σβήνεται όποτε ξαναφαίνεται η επιλογή ρόλου.
+const TECH = 'ergolav.play.tech';
+let techHere = false;      // ιδιωτική περιήγηση: ισχύει ως το ξαναφόρτωμα
+export const pickedTech = () => { try { return techHere || sessionStorage.getItem(TECH) === '1'; } catch { return techHere; } };
+/** Φαίνεται η επιλογή ρόλου. Όσο ανοίγει ο λογαριασμός το show κρατά άλλη οθόνη (app.js · moving), και τότε η επιλογή του μένει. */
+export const chose = () => { if($('s-roles').classList.contains('on')) pickTech(false); };
+export function pickTech(on){ techHere = on; try { on ? sessionStorage.setItem(TECH, '1') : sessionStorage.removeItem(TECH); } catch { /* μένει στη μνήμη */ } }
+
 // Η αρχική μετά την αποστολή ανοίγει με ξαναφόρτωμα (fresh του app.js): εδώ περνά ότι μόλις στάλθηκε, και από ποιον. Μία χρήση.
 const SENT = 'ergolav.play.went', SENT_MS = 5 * 60e3;
 const keepSent = uid => { try { sessionStorage.setItem(SENT, JSON.stringify({uid, at: Date.now()})); } catch { /* ιδιωτική περιήγηση: αρχική χωρίς μήνυμα */ } };
@@ -53,8 +62,9 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
     ${option('playTech', 'Είμαι τεχνικός', 'Φτιάξε προσφορές και οργάνωσε τους πελάτες σου.', helmet)}
     ${option('playFind', 'Ψάχνω τεχνικό', 'Βρες τεχνικό για το σπίτι, την πολυκατοικία ή το έργο σου.', house)}`);
   // Όποιος αφήσει τη σύνδεση και διαλέξει ξανά ρόλο: το αίτημά του μένει στη φόρμα, όχι στην καρτέλα για τον επόμενο.
-  const choose = () => { if(live) dropUnclaimed(); show('s-roles', 'Επιλογή'); cta(null); roles.querySelector('h1').focus({preventScroll: true}); void live?.refresh(); };
+  const choose = () => { if(live) dropUnclaimed(); show('s-roles', 'Επιλογή'); chose(); cta(null); roles.querySelector('h1').focus({preventScroll: true}); void live?.refresh(); };
   roles.querySelector('#playTech').onclick = () => {
+    pickTech(true);
     if(live) dropUnclaimed();
     if(seen()) return begin();
     show('s-welcome', 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus();
@@ -145,9 +155,9 @@ export async function readLegal(from){
 
 /** Η αρχική του τεχνικού. push: ειδοποιήσεις (src/push.js). busy(): μιλάει στο μικρόφωνο. mayLeave(): δεν χάνεται μισή προσφορά.
  *  leavePdf(id, before): η προσφορά έφυγε, στην αρχική από την αρχή, αν βλέπει ακόμα αυτήν (before: λίγο πριν φύγει).
- *  requests: false = χωρίς αλλαγή ρόλου και αιτήματα πελατών (δοκιμή με πρόσκληση, src/play-trial.js).
+ *  requests: false = χωρίς αιτήματα πελατών (δοκιμή με πρόσκληση, src/play-trial.js). roles: false = και χωρίς αλλαγή ρόλου (η δοκιμή τελείωσε).
  *  see(id, back): το αίτημα στην πλευρά του πελάτη. openQuote(id, back): το PDF αποθηκευμένης προσφοράς. back(): πού γυρίζει το «πίσω» τους. */
-export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, show, cta, home, profile, quotes, accept, eur, newClient = () => {}, live = null, markSent = () => {}, leavePdf = () => {}, push = null, busy, mayLeave = () => true, requests = true}){
+export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, show, cta, home, profile, quotes, accept, eur, newClient = () => {}, live = null, markSent = () => {}, leavePdf = () => {}, push = null, busy, mayLeave = () => true, requests = true, roles = true}){
   // Αρχική: πρώτα η νέα προσφορά με μεγάλο μικρόφωνο, μετά τα υπόλοιπα.
   const start = $('s-start');
   start.querySelector('h1').textContent = 'Τι δουλειά έχεις;';
@@ -171,12 +181,12 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
   note.after(nav, $('startGrid'));
   // Η ανάγνωση φωτογραφίας ζητά προσωπικό κλειδί AI: δεν ταιριάζει σε νέο χρήστη.
   $('photo').parentElement.hidden = true;
-  if(!requests) return {quoted(){}, refresh(){}, adsBack: home};
   const find = document.createElement('button');
   find.type = 'button'; find.id = 'roleChange';
   find.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7"/></svg><span><b>Αλλαγή ρόλου</b><small>Τεχνικός ή ψάχνω τεχνικό</small></span><i aria-hidden="true">›</i>';
   find.onclick = choose;
-  start.append(find);
+  if(roles) start.append(find);
+  if(!requests) return {quoted(){}, refresh(){}, adsBack: home};
 
   // Τα αιτήματα από το «Ψάχνω τεχνικό», στην αρχική του τεχνικού.
   // Με τη βάση: ποια προσφορά γράφεται για ποιο αίτημα. Μόνο κωδικοί, ανά λογαριασμό, στη συσκευή.

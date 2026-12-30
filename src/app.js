@@ -219,9 +219,11 @@ function show(id, step){
   // Δικό του αίτημα: ο πελάτης δεν έχει στοιχεία επιχείρησης, άρα δεν τα περιμένουμε.
   if(playHome && !authLocked && push?.waits('mine') && !['s-login', 's-account', 's-pchoice'].includes(id)) queueMicrotask(() => push.waits('mine') && openMine(push.take()));
 }
+// Η επιλογή ρόλου, όπου υπάρχει. Όταν τελειώσει η δοκιμή, όχι.
+function roleChoice(){ return !ENDED && (play || roles) || null; }
 // «Πίσω» πάνω αριστερά: παντού εκτός από την αρχική — και την πρώτη φόρμα στοιχείων, όταν δεν υπάρχει πού να γυρίσει.
 function syncBack(id){
-  $('navBack').hidden = (vision.roles && id === 's-roles') || (play && id === (TRIAL ? 's-welcome' : 's-roles')) || ['s-start', 's-outside'].includes(id) || (id === 's-profile' && !PROFILE && !profileBack) || ((authUi ? !authUi.canBack(id) : id === 's-login') && !(play && authLocked && id === 's-login'));
+  $('navBack').hidden = (vision.roles && id === 's-roles') || (play && id === (ENDED ? 's-welcome' : 's-roles')) || ['s-start', 's-outside'].includes(id) || (id === 's-profile' && !PROFILE && !profileBack && !roleChoice()) || ((authUi ? !authUi.canBack(id) : id === 's-login') && !(play && authLocked && id === 's-login'));
   // Με «‹ Πίσω» η κεφαλίδα στενεύει: σε μικρή οθόνη το κουμπί λογαριασμού γίνεται μόνο εικονίδιο.
   document.querySelector('header').classList.toggle('has-back', !$('navBack').hidden);
 }
@@ -345,6 +347,7 @@ $('brand').onclick = () => {
   const cur = document.querySelector('.screen.on')?.id;
   if(vision.roles && ['s-roles','s-requester'].includes(cur)) return;
   if(cur === 's-profile' || mic.listening || authLocked) return;
+  if(play && !PROFILE && ['s-roles', 's-welcome', 's-wait'].includes(cur)) return;      // δεν έχει πει ότι είναι τεχνικός: όχι στοιχεία επιχείρησης
   openProfile(returnHere());
 };
 
@@ -1895,7 +1898,7 @@ if(PILOT){
   $('clientMore').before(micRow);
   $('mic').after(type);
   if(!micSupported) start.querySelector('.mic-hint').textContent = 'Χωρίς μικρόφωνο';
-  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), see: (id, back) => play.see(id, back), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), eur, live, push, busy: () => mic.listening, requests: !TRIAL,
+  if(PLAY) playHome = playModule.mountPlay({type, choose: () => play.choose(), see: (id, back) => play.see(id, back), show, cta, home: () => toStart(), profile: () => PROFILE, quotes: () => authLocked ? [] : listQuotes(), eur, live, push, busy: () => mic.listening, requests: !TRIAL, roles: !ENDED,
     mayLeave: () => !jumped?.writing || confirm('Έχεις μισή προσφορά ανοιχτή. Αν φτιάξεις νέα, θα σβηστεί. Συνέχεια;'),
     accept: (id, back) => {
       // back: ο πελάτης αποδέχτηκε αυτήν που του είχε σταλεί, και στο μεταξύ εδώ άλλαξε → ισχύει εκείνη.
@@ -1990,7 +1993,7 @@ async function goBack(){
   if(cur === 's-history' || cur === 's-product-catalog') return toStart();
   if(cur === 's-profile'){
     const back = profileBack; profileBack = null;
-    if(!PROFILE) return back ? toLines() : undefined;     // χωρίς στοιχεία δεν βγαίνει PDF: πίσω στον έλεγχο
+    if(!PROFILE) return back ? toLines() : roleChoice()?.choose();     // χωρίς στοιχεία δεν βγαίνει PDF: πίσω στον έλεγχο. Πρώτη φορά: στην επιλογή ρόλου
     return back ? back() : toStart();
   }
 }
@@ -2065,7 +2068,7 @@ else if(playHome && !draft && !authLocked && PROFILE && push?.waits()) void open
 else if(playHome && !draft && !authLocked && push?.waits('mine')) void openMine(push.take());
 // Αποσυνδεμένος πελάτης από ειδοποίηση: μένει στη σύνδεση, και μετά ανοίγει το αίτημά του.
 else if(play && !draft && authLocked && push?.waits('mine')){ if(!account.notice && !/[?&](code|error)=/.test(location.search)){ $('lgStatus').textContent = 'Συνδέσου για να δεις το αίτημά σου.'; $('lgStatus').hidden = false; } }
-else if(play && !draft && (authLocked ? !account.notice && !/[?&](code|error)=/.test(location.search) : play.pending())) play.choose();
+else if(play && !draft && (authLocked ? !account.notice && !/[?&](code|error)=/.test(location.search) : play.pending() || (!PROFILE && !ENDED && !playModule.pickedTech()))) play.choose();
 const kept = draft && readWork(workUid());
 if(kept && kept.text.trim() === draft.text.trim() && kept.lines && draft.screen === 's-lines') resumeWork(kept);      // μαζί με τις τιμές που είχε διαλέξει
 else if(draft){
@@ -2093,7 +2096,7 @@ function closeOver(){
   else if(o.matches('.sheet')) $('veil').click();
   else return goBack();
 }
-const chooser = () => $('navBack').hidden && !authLocked && !TRIAL && (play || roles);
+const chooser = () => $('navBack').hidden && !authLocked && roleChoice();
 mountPhoneBack({
   place(){
     const s = document.querySelector('.screen.on'), o = over();

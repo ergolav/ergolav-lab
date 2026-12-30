@@ -1641,11 +1641,20 @@ async function change(w){
   await t.click('#histBack'); await t.waitForSelector('#s-history.on'); await t.locator('[data-a=edit]:visible').first().click(); await t.fill('#qeLab', '0'); const rows = await t.locator(E + ' .ln').count();
   for(let i = 0; i < rows; i++){ await t.fill(E + ' .ln input', '1'); await t.click('h1:visible'); await t.click(E + ' [data-a=rm]'); } assert.equal(await t.isDisabled('#ctaBtn'), true); await t.click('#playMsg button'); assert.equal(await t.locator(E + ' .ln').count(), 1); assert.equal(await t.isDisabled('#ctaBtn'), false);
   t.once('dialog', d => d.accept()); await t.click('#navBack'); await t.waitForSelector('#s-history.on'); assert.deepEqual(await all(), two, 'άλλαξε χωρίς αποθήκευση');
+  // Αντίγραφο σε PDF: ένα αρχείο, μία προσφορά ανά σελίδα. Πολλές: φαίνονται οι τρεις πρώτες. Αν φύγει στη μέση, σταματά.
+  await visit(t); await t.click('#backupOpen'); await t.waitForSelector('#s-backup.on'); await says(t, '#s-backup', /2 προσφορές\n2 πελάτες[^]*Κανένα ακόμα[^]*Αρ\. 1[^]*Αρ\. 2/); await big('αντίγραφο'); await step(t, 'backup');
+  const book = async () => { const [d] = await Promise.all([t.waitForEvent('download', {timeout: 40000}), t.click('#ctaBtn')]); assert.equal(d.suggestedFilename(), 'ergolav-prosfores.pdf'); return fs.readFileSync(await d.path(), 'latin1'); };
+  const pages = x => x.match(/\/Type\s*\/Page\b/g).length, one = await book(); assert.ok(one.startsWith('%PDF-')); assert.equal(pages(one), 2); await says(t, '#s-backup', /Μόλις τώρα[^]*Κατέβηκε το ergolav-prosfores\.pdf/); await says(t, '#ctaBtn', /^Κράτα αντίγραφο$/); await step(t, 'backup-done');
+  if(shots && w === 360) fs.writeFileSync(path.join(shots, 'backup.pdf'), Buffer.from(one, 'latin1'));
+  await t.evaluate(() => { const k = 'ergolav.quotes', o = 'ergolav.sync.owners', a = JSON.parse(localStorage[k]), own = JSON.parse(localStorage[o]); window.was = [localStorage[k], localStorage[o]]; for(let i = 3; i <= 12; i++){ const id = crypto.randomUUID(); a.push({...a[0], id, no: i}); own[id] = own[a[0].id]; } localStorage[k] = JSON.stringify(a); localStorage[o] = JSON.stringify(own); });
+  await t.click('#navBack'); await t.click('#backupOpen'); await says(t, '#s-backup', /12 προσφορές[^]*Και άλλες 9\./); assert.equal(await t.locator('#s-backup .pdf').count(), 3); const t0 = Date.now(); assert.equal(pages(await book()), 12); console.log('  12 προσφορές σε PDF:', Date.now() - t0, 'ms');
+  let late = 0; const count = () => late++; t.on('download', count); await t.click('#ctaBtn'); await says(t, '#ctaBtn', /Ετοιμάζω το PDF… \d+ από 12/); await t.click('#navBack'); await t.waitForSelector('#s-start.on'); await t.waitForTimeout(1500); assert.equal(late, 0, 'κατέβηκε ενώ είχε φύγει'); assert.equal(await t.isVisible('#cta'), false); t.off('download', count);
+  await t.evaluate(() => { [localStorage['ergolav.quotes'], localStorage['ergolav.sync.owners']] = window.was; });
   // Αποδεκτή από τον πελάτη: μόνο αντιγραφή.
   await t.evaluate(([uid, id]) => { const k = 'ergolav.play.links', v = JSON.parse(localStorage[k] || '{}'); v[uid] = {q: {}, sent: {}, next: null, ...v[uid], won: [id]}; localStorage[k] = JSON.stringify(v); }, [USERS.tech.id, q.id]);
   await list(); assert.deepEqual([await t.locator('[data-a=edit]:visible').count(), await t.locator('[data-a=copy]:visible').count()], [1, 2]);
   // Στο /app/ τίποτα από αυτά.
-  await visit(t, ORIGIN + '/app/'); assert.equal(await t.locator('#termsOpen,#s-qedit,#pdfActs,[data-a=edit]').count(), 0); assert.deepEqual(t.errors, []); await t.context().close();
+  await visit(t, ORIGIN + '/app/'); assert.equal(await t.locator('#termsOpen,#backupOpen,#s-backup,#s-qedit,#pdfActs,[data-a=edit]').count(), 0); assert.deepEqual(t.errors, []); await t.context().close();
   console.log('change', w, 'OK');
 }
 

@@ -8,7 +8,6 @@ import { mountSafety } from './play-safety.js';
 import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, sameQuote, leaveForGoogle, leftForGoogle, dropUnclaimed, readDraft, ago } from './play-request.js';
 export { ownTab, dropUnowned, dropUnclaimed, createLive, readDraft as claimDraft } from './play-request.js';
 export { quotesHub } from './play-calendar.js';
-export { mountBackup } from './play-backup.js';
 export { mountQuoteTools, PEN, DOWN } from './play-quotes.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';

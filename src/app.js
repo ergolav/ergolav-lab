@@ -3,7 +3,7 @@ if(window.top !== window.self){
   document.body.innerHTML = '<p style="padding:24px;font:17px system-ui">Η εφαρμογή ανοίγει μόνο απευθείας, όχι μέσα σε άλλη σελίδα.</p>';
   throw new Error('framed');
 }
-import { parse, calcParts, lineFor } from './parse.js';
+import { parse, calcParts, lineFor, forTrade } from './parse.js';
 import { createMic, micSupported, VOICE_OFFLINE } from './mic.js';
 import { readNotes, shrink, getKey, setKey, forgetKey, canRememberKey, isKeyRemembered, keyProvider } from './photo.js';
 import { makePdf, shareFiles, download } from './share.js';
@@ -384,7 +384,7 @@ function renderChips(text){
   const old = new Map([...box.children].map(c => [c.textContent, c]));
   // Ό,τι δεν είναι στον κατάλογο φαίνεται κι αυτό, ως «θέλει έλεγχο» (θα χρειαστεί τιμή) — ποτέ σιωπηλά χαμένο.
   let parsed;
-  try { parsed = parse(text); } catch { return; }          // τα τσιπάκια είναι βοήθεια· το σφάλμα φαίνεται στο «Βγάλε τιμές»
+  try { parsed = parse(text); forTrade(parsed.lines, PROFILE?.trade); } catch { return; }          // τα τσιπάκια είναι βοήθεια· το σφάλμα φαίνεται στο «Βγάλε τιμές»
   const next = parsed.lines.filter(l => (!l.unknown || l.keep) && !l.suggest).map(l => {
     const q = l.flag || l.sizeCheck || l.unknown;
     const label = `${fmtQty(l.qty)} ${l.unit} ${l.name}${q ? ' ?' : ''}`;
@@ -694,7 +694,7 @@ let WORK_IDS = [];
 function buildLines(text, warning){
   lastText = text;                         // για «Διόρθωσε το κείμενο» από την οθόνη ελέγχου
   let r;
-  try { r = parse(text); }
+  try { r = parse(text); forTrade(r.lines, PROFILE?.trade); }
   catch {
     // Ποτέ σιωπηλό πάγωμα: το κείμενο μένει, ο χρήστης ξέρει τι να κάνει.
     notice('Κάτι πήγε στραβά με την ανάλυση αυτού του κειμένου. Άλλαξε λίγο τη φράση (π.χ. γράψε «30 επί 60») και πάτα ξανά «Βγάλε τιμές».');

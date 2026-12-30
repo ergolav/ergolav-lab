@@ -32,6 +32,9 @@ jobs:
       # αρχεία του κινητού). Φρουροί μέσα στο script: import ή index.html χωρίς ?v= → σταματά το deploy.
       - name: Site στη ρίζα, εφαρμογή στο /app (tools/build-pages.mjs)
         run: node tools/build-pages.mjs --out _site --version ${GITHUB_SHA::7}
+        env:
+          # Τα ονόματα στα νομικά κείμενα, χωρισμένα με «;». Μυστικό, γιατί το repo είναι δημόσιο. Χωρίς αυτό γράφει «η ομάδα».
+          LEGAL_OWNERS: ${{ secrets.LEGAL_OWNERS }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

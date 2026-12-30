@@ -19,6 +19,7 @@ import { QUICK, MESSAGES, personalFrom, rewriteRequest, applyRewrite, rewriteSec
 import { createMic, micSupported } from './mic.js';
 import { makePdf } from './share.js';
 import { formatQty } from './number.js';
+import { createPhotos } from './analysis-photos.js';
 import { esc } from './html.js';
 
 // Μόνο ρητό true ανοίγει το bot· config χωρίς τη σημαία (π.χ. παλιό ή mock) = όπως πριν.
@@ -96,6 +97,8 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
   const syncThen = () => sync?.().then(r => { if(r?.pulled){ paintMyRules(); if(onScreen()) reload(); } });
   if(sync) globalThis.addEventListener?.('online', () => syncThen());
   let docs = [], without = [], items = [], file = null, attached = false, gen = 0;
+  const photos = createPhotos();
+  let photoAt = null, adding = false;
   const onScreen = () => $('s-analysis').classList.contains('on');
   const status = msg => { $('anStatus').textContent = msg || ''; $('anStatus').hidden = !msg; };
 
@@ -120,6 +123,7 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
   function render(){
     deselect();
     const q = quote();
+    photos.use(q.id ?? q.no);
     $('anNone').hidden = docs.length > 0;
     $('apdf').hidden = !docs.length;
     $('apdf').innerHTML = docs.length ? `${head()}
@@ -149,15 +153,17 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
   }
   // Η ετικέτα της περίπτωσης (μόνο με ALLAXE_BOT_ENABLED) φαίνεται μόνο εδώ: το data-html2canvas-ignore την κρατά έξω από το PDF.
   function taskHtml({id, analysis: a, lines, pick, frozen}, num){
+    const pics = photos.place(id, a.sections);
     const sec = s => `<h4 data-sel="${s.key}" tabindex="0">${esc(s.title)}</h4>` + (ordered(s.key) ? '<ol>' : '<ul>') +
-      s.items.map((it, i) => `<li data-sel="${s.key}" data-i="${i}" tabindex="0">${esc(it.text)}</li>`).join('') + (ordered(s.key) ? '</ol>' : '</ul>');
+      s.items.map((it, i) => `<li data-sel="${s.key}" data-i="${i}" tabindex="0">${esc(it.text)}${pics(s.key, it.id, frozen)}</li>`).join('') + (ordered(s.key) ? '</ol>' : '</ul>') + pics(s.key, null, frozen);
     const [first, ...rest] = ALLAXE_BOT_ENABLED ? a.sections.filter(s => s.items.length) : a.sections;
     return `<section class="an-task" data-task="${esc(id)}">
       <div class="an-top"><h3>${num}${esc(a.title)}</h3>
         ${pick ? `<p class="an-case" data-html2canvas-ignore>${esc(pickTag(pick, CASE_DATA))}</p>` : ''}
-        ${pick && !frozen ? `<button type="button" class="an-change" data-change="${esc(id)}" data-html2canvas-ignore>✏️ Άλλαξέ το</button>` : ''}
+        ${pick && !frozen ? `<div class="an-acts" data-html2canvas-ignore><button type="button" class="an-change" data-change="${esc(id)}">✏️ Άλλαξέ το</button><button type="button" class="an-photo" data-photo-add="${esc(id)}">📷 Πρόσθεσε φωτογραφία</button></div>` : ''}
         <div class="an-for">Αφορά: ${lines.map(l => `${esc(l.desc || l.name)} · ${formatQty(l.qty)} ${esc(l.unit)}`).join(', ')}</div>
         ${a.requires_licensed_professional ? `<p class="an-lic">${esc(LICENSED_NOTE)}</p>` : ''}
+        ${pics(null, null, frozen)}
         <div class="an-sec">${sec(first)}</div></div>
       ${rest.map(s => `<div class="an-sec">${sec(s)}</div>`).join('')}
       ${!ALLAXE_BOT_ENABLED || a.typical_duration ? `<p class="an-dur"><b>Διάρκεια:</b> ${esc(a.typical_duration)}</p>` : ''}
@@ -170,6 +176,7 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
     if(attached){ attached = false; onDiscard(); }
     deselect();
     if(!docs.length) return restoreCta();
+    if(adding) return cta('Βάζω τις φωτογραφίες…', null, true);      // μόλις μπουν, ξαναπερνά από εδώ
     cta('Ετοιμάζω το PDF της ανάλυσης…', null, true);
     try {
       const f = await makePdf($('apdf'), fileName());
@@ -233,7 +240,7 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
 
   // ── Επιλογή σημείου: πάτημα σε ενότητα ή βήμα → «Άλλαξέ το»
   let selEl = null;
-  function deselect(){ selEl?.classList.remove('sel'); selEl?.querySelector('.sel-go')?.remove(); selEl = null; }
+  function deselect(){ selEl?.classList.remove('sel'); selEl?.querySelectorAll('.sel-go,.sel-photo').forEach(x => x.remove()); selEl = null; }
   function select(el){
     // Με ALLAXE_BOT_ENABLED το «Άλλαξέ το» με AI (worker/REWRITE_URL) δεν ανοίγει ποτέ· ανοίγει το bot χωρίς AI.
     const task = el.closest('[data-task]').dataset.task;
@@ -250,11 +257,42 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
       if(ALLAXE_BOT_ENABLED) return openBot(task, el.dataset.sel, el.dataset.i == null ? null : Number(el.dataset.i));
       openRewrite(task, el.dataset.sel, el.dataset.i == null ? null : Number(el.dataset.i));
     };
-    el.append(b);
+    const ph = document.createElement('button');
+    ph.type = 'button'; ph.className = 'sel-photo'; ph.textContent = '📷 Πρόσθεσε φωτογραφία';
+    ph.onclick = e => {
+      e.stopPropagation();
+      const s = docs.find(d => d.id === task)?.analysis.sections.find(x => x.key === el.dataset.sel);
+      pickPhotos({task, section: el.dataset.sel, item: el.dataset.i == null ? null : s?.items[Number(el.dataset.i)]?.id ?? null});
+    };
+    // Πριν από τις φωτογραφίες που έχει ήδη το σημείο, δίπλα στο κείμενό του.
+    const strip = el.querySelector('.an-photos');
+    if(strip) strip.before(b, ph); else el.append(b, ph);
   }
+
+  // ── «Πρόσθεσε φωτογραφία»: κάμερα ή συλλογή, σε εργασία, ενότητα ή σημείο (src/analysis-photos.js)
+  function pickPhotos(at){
+    if(adding) return;
+    photoAt = at;
+    $('anPhotoInput').click();
+  }
+  $('anPhotoInput').onchange = async e => {
+    const files = [...e.target.files], at = photoAt;
+    e.target.value = '';
+    if(!files.length || !at || adding) return;
+    adding = true;
+    prepare();                             // το παλιό PDF δεν στέλνεται όσο μπαίνουν οι νέες
+    try { await photos.add(files, at); } finally { adding = false; }
+    if(!onScreen()) return;                // γύρισε στην προσφορά: μπαίνουν στο επόμενο άνοιγμα της ανάλυσης
+    render(); prepare();
+    $('apdf').querySelector('.an-photo-note')?.scrollIntoView({block: 'nearest'});
+  };
   $('apdf').addEventListener('click', e => {
     const ch = e.target.closest('[data-change]');
     if(ch) return openBot(ch.dataset.change, null, null);
+    const add = e.target.closest('[data-photo-add]');
+    if(add) return pickPhotos({task: add.dataset.photoAdd, section: null, item: null});
+    const rm = e.target.closest('[data-photo-del]');
+    if(rm){ if(!adding){ photos.remove(Number(rm.dataset.photoDel)); render(); prepare(); } return; }
     const el = e.target.closest('[data-sel]'); if(el) select(el); else deselect();
   });
 

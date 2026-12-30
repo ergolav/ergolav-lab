@@ -1854,7 +1854,7 @@ installationPanel=mountInstallation(()=>({number:quoteNo,lines:okLines().map(l=>
 // Ανάλυση εργασιών (δεύτερο PDF) από τις έτοιμες αναλύσεις, με «Άλλαξέ το» και «Οι κανόνες μου».
 analysisPanel = mountAnalysis({
   show, cta,
-  quote: () => ({no: SHOWN.no, at: SHOWN.at, client: SHOWN.client, profile: SHOWN.profile, lines: okLines(), status: getQuote(SHOWN.id ?? SHOWN.no)?.status ?? SHOWN.status, voice: lastText}),
+  quote: () => ({id: SHOWN.id, no: SHOWN.no, at: SHOWN.at, client: SHOWN.client, profile: SHOWN.profile, lines: okLines(), status: getQuote(SHOWN.id ?? SHOWN.no)?.status ?? SHOWN.status, voice: lastText}),
   head: () => pdfHead(SHOWN),
   fileName: () => `Analysi-Ergasion-${SHOWN.no}-${greeklish(clientName())}`.replace(/[^\w.-]+/g, '-').replace(/-+$/, '') + '.pdf',
   quoteFile,

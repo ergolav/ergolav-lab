@@ -5,6 +5,7 @@
 // Καθαρές συναρτήσεις (χωρίς DOM)· το πεδίο υπογραφής είναι στο src/signature-ui.js.
 import { sha256 } from './sha256.js';
 import { esc } from './html.js';
+import { cleanTerms } from './terms.js';
 
 export const MAX_PNG = 40000;            // χαρακτήρες του data URL (~30 KB εικόνα)· και στη βάση (check)
 export const MAX_NAME = 120;
@@ -12,11 +13,13 @@ const PNG = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 
 /** Το περιεχόμενο που «υπογράφεται»: ό,τι βλέπει ο πελάτης στην προσφορά (όχι η ώρα του PDF, η κατάσταση ή η ημερομηνία
- *  της δουλειάς). Σταθερή σειρά πεδίων, ώστε ίδιο περιεχόμενο = ίδιο αποτύπωμα σε κάθε κινητό. */
+ *  της δουλειάς). Σταθερή σειρά πεδίων, ώστε ίδιο περιεχόμενο = ίδιο αποτύπωμα σε κάθε κινητό.
+ *  Οι όροι του τεχνικού μπαίνουν μόνο αν υπάρχουν: όσες υπογράφηκαν πριν από αυτούς μένουν έγκυρες. */
 export function contentOf(q){
+  const t = cleanTerms(q.terms);
   return JSON.stringify([q.no, q.title ?? '', q.client ?? '', q.vatRate,
     (q.rows || []).map(r => [r.name, r.qty, r.unit, r.mat]),
-    [q.sum?.mat, q.sum?.lab, q.sum?.net, q.sum?.vat, q.sum?.total]]);
+    [q.sum?.mat, q.sum?.lab, q.sum?.net, q.sum?.vat, q.sum?.total], ...(t ? [[t.days, t.dep, t.note]] : [])]);
 }
 export const hashQuote = q => sha256(contentOf(q));
 

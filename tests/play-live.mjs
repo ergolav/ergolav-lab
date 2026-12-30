@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,updates,signout,own,offers,sending,accepted,skipped,safe,approval,outside,google,opening,trial,trialover → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,updates,signout,own,offers,sending,accepted,skipped,safe,approval,outside,google,opening,trial,trialover,change → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -1603,7 +1603,7 @@ async function trialover(w){
   await p.evaluate(() => { sessionStorage['ergolav.draft'] = '{"screen":"s-listen","text":"δύο βρύσες","client":""}'; }); p.over = true; await visit(p); await p.waitForSelector('#s-start.on'); await says(p, '#s-start', /Η δοκιμή τελείωσε[^]*30 Νοεμβρίου/); assert.equal(await p.isVisible('#workBox'), false, 'μισή προσφορά μετά το τέλος'); assert.deepEqual([await p.innerText('#demoBar'), await p.innerText('#step')], ['Η δοκιμή τελείωσε', 'Αρχική']);
   for(const id of ['#mic', '#pilotType', '#client', '#playClient', '#cta', '.play-voice']) assert.equal(await p.locator(id + ':visible').count(), 0, id); await step(p, 'over-home');
   // Από τις προσφορές ανοίγει το PDF και στέλνεται· από πουθενά νέα.
-  await p.locator('#startGrid button:visible').filter({hasText: 'Προσφορές'}).click(); await p.waitForSelector('#s-history.on'); await step(p, 'over-list'); assert.equal(await p.locator('#histNew:visible').count(), 0); await p.locator('#s-history').getByText('Μαρία Δοκιμή').first().click(); await p.waitForSelector('#s-pdf.on');
+  await p.locator('#startGrid button:visible').filter({hasText: 'Προσφορές'}).click(); await p.waitForSelector('#s-history.on'); await step(p, 'over-list'); assert.equal(await p.locator('#histNew:visible').count(), 0); assert.equal(await p.locator('#s-history [data-a=edit],#s-history [data-a=copy]').count(), 0); await p.locator('#s-history').getByText('Μαρία Δοκιμή').first().click(); await p.waitForSelector('#s-pdf.on');
   await says(p, '#ctaBtn', /Στείλε/); await step(p, 'over-pdf'); assert.equal(await p.getByRole('button', {name: 'Νέα προσφορά'}).count(), 0); assert.deepEqual([p.told.length, p.errors], [p.told.length, []]);
   // Και από την καρτέλα του πελάτη: τη βλέπει, χωρίς δρόμο για νέα προσφορά.
   await p.click('#histBack').catch(() => {}); await visit(p); await p.waitForSelector('#s-start.on'); await p.locator('#startGrid button:visible').filter({hasText: 'Πελάτες'}).click(); await p.waitForSelector('#s-clients.on'); await p.locator('#s-clients').getByText('Μαρία Δοκιμή').first().click(); await p.waitForTimeout(300); await step(p, 'over-client');
@@ -1614,7 +1614,42 @@ async function trialover(w){
   console.log('trialover', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos, daily, back, push, updates, signout, own, offers, sending, accepted, skipped, safe, approval, outside, google, opening, trial, trialover}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+/** Διόρθωση, αντιγραφή και «Οι όροι μου» (src/play-quotes.js): όλη η διαδρομή, από τη λίστα και από το PDF. */
+async function change(w){
+  db.reset(); const t = await tech('tech', w, 'Τεχνικός Ένα'); await role(t, '#playTech'); await t.waitForSelector('#s-start.on');
+  const all = () => t.evaluate(() => JSON.parse(localStorage['ergolav.quotes'] || '[]')), E = '#s-qedit', money = async (sel, c) => says(t, sel, new RegExp((c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '\\.')));
+  const list = async () => { await visit(t); await t.locator('#startGrid button:visible').filter({hasText: 'Προσφορές'}).click(); await t.waitForSelector('#s-history.on'); await t.click('[data-view="list"]'); };
+  const big = async name => { for(const b of await t.locator('.screen.on :is(button,input,textarea):visible').all()){ const r = await b.boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= t.w + .5 && (r.height >= 44 || /INPUT|TEXTAREA/.test(await b.evaluate(e => e.tagName))), name + ': ' + await b.evaluate(e => e.outerHTML.slice(0, 120))); } };
+  // Όροι πρώτα: δείγμα χωρίς καμία προσφορά, αποθήκευση, και ερώτηση αν φύγει χωρίς να αποθηκεύσει.
+  await t.locator('#termsOpen').scrollIntoViewIfNeeded(); await step(t, 'change-home'); await t.click('#termsOpen'); await t.waitForSelector('#s-terms.on'); await says(t, '#s-terms .foot', /15 ημέρες/); assert.equal(await t.locator('#s-terms .dep').count(), 0);
+  await t.click('[data-set=days][data-v="30"]'); await t.click('[data-set=dep][data-v="30"]'); await t.fill('#termsNote', 'Δεν περιλαμβάνονται μερεμέτια.'); await says(t, '#s-terms .foot', /30 ημέρες[^]*μερεμέτια/); await says(t, '#s-terms .dep', /Προκαταβολή 30%[^]*53,57/); await big('όροι'); await step(t, 'change-terms');
+  t.once('dialog', d => d.dismiss()); await t.click('#navBack'); assert.equal(await t.isVisible('#s-terms.on'), true, 'χάθηκαν οι όροι'); await t.click('#ctaBtn'); await says(t, '#playMsg', /σε κάθε νέα προσφορά/); await t.click('#navBack'); await t.waitForSelector('#s-start.on');
+  await t.fill('#client', 'Μαρία Δοκιμή'); await writeQuote(t); await says(t, '#pdf .foot', /30 ημέρες[^]*μερεμέτια/); assert.equal(await t.isVisible('#pdfActs'), false, 'στη φρέσκια η διόρθωση είναι το «Πίσω»');
+  const [q] = await all(); assert.deepEqual(q.terms, {days: 30, dep: 30, note: 'Δεν περιλαμβάνονται μερεμέτια.'}); await money('#pdf .dep', Math.round(q.sum.total * .3));
+  // Διόρθωση από τη λίστα: ποσότητα, εργασία, λάθος αριθμός, ίδιος αριθμός προσφοράς.
+  await list(); await big('λίστα'); await step(t, 'change-list'); await t.click('[data-a=edit]:visible'); await t.waitForSelector(E + '.on'); await t.click(E + ' [data-i="0"] [data-a=more]'); assert.equal(await t.evaluate(() => document.activeElement.dataset.a), 'more');
+  await t.fill('#qeLab', '1.5'); assert.equal(await t.isDisabled('#ctaBtn'), true); await step(t, 'change-bad'); await t.fill('#qeLab', '90'); assert.equal(await t.isDisabled('#ctaBtn'), false); await big('διόρθωση'); await step(t, 'change-edit');
+  t.once('dialog', d => d.dismiss()); await t.click('#navBack'); assert.equal(await t.isVisible(E + '.on'), true, 'χάθηκε η διόρθωση');
+  const r = q.rows[0], mat = q.sum.mat - r.mat + Math.round(r.mat * (r.qty + 1) / r.qty), total = mat + 9000 + Math.round((mat + 9000) * q.vatRate / 100);
+  await money(E + ' .t.big', total); await t.click('#ctaBtn'); await t.waitForSelector('#s-pdf.on'); await says(t, '#playMsg', /Αρ\. 1 άλλαξε/); await money('#pdf .g', total); await says(t, '#ctaBtn', /^Στείλε ξανά/); await step(t, 'change-pdf'); await big('PDF');
+  const [e, ...no] = await all(); assert.equal(no.length, 0); assert.deepEqual([e.id, e.no, e.sum.total, e.status, e.client_id, e.terms.days], [q.id, 1, total, 'draft', q.client_id, 30]);
+  // Αντιγραφή από το PDF: θέλει όνομα, και ρωτά για πελάτη με το ίδιο όνομα.
+  await t.click('#pdfActs [data-a=copy]'); await t.waitForSelector(E + '.on'); await says(t, E, /νέα προσφορά με Αρ\. 2/); await t.click('#ctaBtn'); await says(t, '#playMsg', /Γράψε πρώτα τον νέο πελάτη/); assert.equal((await all()).length, 1);
+  await t.fill('#qeClient', 'Μαρία Δοκιμή'); await t.click('#ctaBtn'); await t.waitForSelector('#sameAsk[open]'); await step(t, 'change-same'); await t.click('#sameNo'); await t.waitForSelector('#s-pdf.on'); await says(t, '#pdfTitle', /Αρ\. 2/); await money('#pdf .g', total);
+  const two = await all(), c = two.find(x => x.no === 2); assert.equal(two.length, 2); assert.ok(c.client_id && c.client_id !== q.client_id, 'ενώθηκε με άλλον πελάτη'); assert.deepEqual([c.sum.total, c.status, c.scheduled_date, c.terms.dep], [total, 'draft', null, 30]);
+  // Αφαίρεση και αναίρεση. Άδεια προσφορά δεν αποθηκεύεται.
+  await t.click('#histBack'); await t.waitForSelector('#s-history.on'); await t.locator('[data-a=edit]:visible').first().click(); await t.fill('#qeLab', '0'); const rows = await t.locator(E + ' .ln').count();
+  for(let i = 0; i < rows; i++){ await t.fill(E + ' .ln input', '1'); await t.click('h1:visible'); await t.click(E + ' [data-a=rm]'); } assert.equal(await t.isDisabled('#ctaBtn'), true); await t.click('#playMsg button'); assert.equal(await t.locator(E + ' .ln').count(), 1); assert.equal(await t.isDisabled('#ctaBtn'), false);
+  t.once('dialog', d => d.accept()); await t.click('#navBack'); await t.waitForSelector('#s-history.on'); assert.deepEqual(await all(), two, 'άλλαξε χωρίς αποθήκευση');
+  // Αποδεκτή από τον πελάτη: μόνο αντιγραφή.
+  await t.evaluate(([uid, id]) => { const k = 'ergolav.play.links', v = JSON.parse(localStorage[k] || '{}'); v[uid] = {q: {}, sent: {}, next: null, ...v[uid], won: [id]}; localStorage[k] = JSON.stringify(v); }, [USERS.tech.id, q.id]);
+  await list(); assert.deepEqual([await t.locator('[data-a=edit]:visible').count(), await t.locator('[data-a=copy]:visible').count()], [1, 2]);
+  // Στο /app/ τίποτα από αυτά.
+  await visit(t, ORIGIN + '/app/'); assert.equal(await t.locator('#termsOpen,#s-qedit,#pdfActs,[data-a=edit]').count(), 0); assert.deepEqual(t.errors, []); await t.context().close();
+  console.log('change', w, 'OK');
+}
+
+const parts = {journey, accounts, edges, photos, daily, back, push, updates, signout, own, offers, sending, accepted, skipped, safe, approval, outside, google, opening, trial, trialover, change}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); await (await pushing)?.close(); server.close(); }

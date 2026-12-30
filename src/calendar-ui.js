@@ -24,9 +24,10 @@ const count = n => n === 1 ? '1 προσφορά' : `${n} προσφορές`;
  * show/cta: της εφαρμογής. onOpen(no): άνοιγμα του PDF της προσφοράς (ίδιο με το ιστορικό). onNew(): νέα προσφορά.
  * onChange(): άλλαξε κάτι (σβήσιμο, ημερομηνία, κατάσταση). now(): η ώρα (για τα τεστ).
  * hub: οι Προσφορές της νέας έκδοσης (src/play-calendar.js): «Μήνας | Λίστα | Κέρδη», μέρες που γεμίζουν, «Βρες μου κενό». null: όπως πριν.
+ * tools: «Διόρθωση» και «Αντιγραφή» σε κάθε προσφορά (νέα έκδοση, src/play-quotes.js): (q) → html των κουμπιών, και open(κλειδί, αντίγραφο). null: όπως πριν.
  * dayMap(el, jobs, day): χάρτης της μέρας (MAP_ENABLED)· με αυτό η μέρα έχει εναλλαγή «Λίστα / Χάρτης». null: όπως πριν.
  */
-export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, now = Date.now, dayMap = null, hub = null}){
+export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, now = Date.now, dayMap = null, hub = null, tools = null}){
   const root = $('s-history');
   const VIEWS = ['month', 'list', hub ? 'money' : 'stats'];
   let view = (() => { try { const saved = localStorage.getItem(VIEW); return VIEWS.includes(saved) ? saved : 'month'; } catch { return 'month'; } })();
@@ -146,7 +147,7 @@ export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, no
         <span class="cal-main"><b>${name ? esc(name) : 'Χωρίς όνομα πελάτη'}</b>
           <small>${[area && esc(area), `Αρ. ${q.no}`, list && q.title && esc(q.title)].filter(Boolean).join(' · ')}</small>
           <small class="cal-st"><i class="dot"></i>${STATUS[q.status]}${span ? ` · <span class="nw">${esc(span)}</span>` : ''}${q.scheduled_from_created ? ' · <em class="cal-created nw">ημ. δημιουργίας</em>' : ''}</small></span>
-        <span class="num cal-sum">${eur(q.sum.total)}</span></button>${acts}
+        <span class="num cal-sum">${eur(q.sum.total)}</span></button>${acts}${tools ? `<div class="cal-acts new">${tools.buttons(q, ref(q))}</div>` : ''}
       <div class="cal-acts">
         ${none && !hub ? '' : `<button type="button" data-a="date" ${ref(q)} aria-label="${none ? 'Βάλε μέρα' : 'Άλλαξε ημερομηνία'}">${hub ? CAL : '📅 '}${none ? 'Βάλε μέρα' : 'Ημερομηνία'}</button>`}
         <button type="button" data-a="status" ${ref(q)} aria-label="Άλλαξε κατάσταση"><i class="dot"></i>Κατάσταση</button>
@@ -217,6 +218,7 @@ export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, no
     if(a === 'find') return hub.find();
     if(a === 'cost-new' || b.dataset.cost) return hub.expense(b.dataset.cost ? +b.dataset.cost : null);
     if(a === 'open') return onOpen(no);
+    if(a === 'edit' || a === 'copy') return tools?.open(no, a === 'copy');
     if(a === 'new') return onNew();
     if(a === 'date') return openDate(no);
     if(a === 'status') return openStatus(no);

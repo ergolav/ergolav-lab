@@ -8,13 +8,14 @@ import { wipeClients } from './clients.js';
 import { wipeLocations } from './locations.js';
 import { wipeWorkArea } from './work-area.js';
 import { wipeStamp } from './stamp.js';
+import { wipeTerms } from './terms.js';
 import { forgetClientSync } from './clients-sync.js';
 import { forgetLocationSync } from './locations-sync.js';
 import { wipeExpenses } from './expenses.js';
 import { PROFILE, LOGOS, PROFILE_BACKUP } from './profile.js';
 import { QUOTE_ANALYSES } from './allaxe-store.js';
 
-const COUNTER = 'ergolav.quoteNo', LINKS = 'ergolav.play.links', OWNERS = 'ergolav.sync.owners', BY_UID = ['ergolav.expenses', 'ergolav.stamp', 'ergolav.workArea', LINKS, 'ergolav.sync.quotes', 'ergolav.sync.clients', 'ergolav.sync.locations'];
+const COUNTER = 'ergolav.quoteNo', LINKS = 'ergolav.play.links', OWNERS = 'ergolav.sync.owners', BY_UID = ['ergolav.expenses', 'ergolav.stamp', 'ergolav.terms', 'ergolav.workArea', LINKS, 'ergolav.sync.quotes', 'ergolav.sync.clients', 'ergolav.sync.locations'];
 const OF_PROFILE = [PROFILE, 'ergolav.account.profileSynced', 'ergolav.account.pendingUpload'], SECRET = ['ergolav.apiKey', 'ergolav.anthropicKey'], QUEUE = 'ergolav.missingQueue';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const storage = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
@@ -42,7 +43,7 @@ export function localData(uid){
   if(!uid) return '';
   const o = owners(), n = (k, one, many) => k ? `${k} ${k === 1 ? one : many}` : '';
   return [n(list('ergolav.quotes').filter(q => o[q.id] === uid).length, 'προσφορά', 'προσφορές'), n(list('ergolav.clients').filter(c => c.uid === uid).length, 'πελάτης', 'πελάτες'),
-    map('ergolav.expenses')[uid]?.length && 'έξοδα', map('ergolav.stamp')[uid] && 'σφραγίδα', map('ergolav.workArea')[uid]?.shop && 'διεύθυνση βάσης',
+    map('ergolav.expenses')[uid]?.length && 'έξοδα', map('ergolav.stamp')[uid] && 'σφραγίδα', map('ergolav.terms')[uid] && 'όροι προσφοράς', map('ergolav.workArea')[uid]?.shop && 'διεύθυνση βάσης',
     keys().some(k => k?.startsWith('ergolav.max.') && k.includes(uid)) && 'σημειώσεις εργασιών', !staysShared(uid) && Object.keys(map('ergolav.prices')).length && 'δικές σου τιμές'].filter(Boolean).join(', ');
 }
 
@@ -51,7 +52,7 @@ export function deviceOnly(uid){
   if(!uid) return '';
   // Τοποθεσία που ξαναφτιάχνεται μόνη της από τη διεύθυνση του πελάτη δεν χάνεται. Χάνονται η θέση, οι σημειώσεις και οι έξτρα διευθύνσεις.
   const at = new Map(list('ergolav.clients').map(c => [c.id, c.address || ''])), place = l => l.uid === uid && (l.lat != null || l.access_notes || (l.address_text || '') !== (at.get(l.client_id) ?? ''));
-  return [list('ergolav.locations').some(place) && 'οι θέσεις στον χάρτη', map('ergolav.expenses')[uid]?.length && 'τα έξοδα', map('ergolav.stamp')[uid] && 'η σφραγίδα', map('ergolav.workArea')[uid]?.shop && 'η διεύθυνση της βάσης σου',
+  return [list('ergolav.locations').some(place) && 'οι θέσεις στον χάρτη', map('ergolav.expenses')[uid]?.length && 'τα έξοδα', map('ergolav.stamp')[uid] && 'η σφραγίδα', map('ergolav.terms')[uid] && 'οι όροι σου', map('ergolav.workArea')[uid]?.shop && 'η διεύθυνση της βάσης σου',
     keys().some(k => k?.startsWith('ergolav.max.') && k.includes(uid)) && 'οι σημειώσεις εργασιών', keys().includes('ergolav.work.' + uid) && 'η προσφορά που έχεις στη μέση', oversized(uid) && 'μια πολύ μεγάλη ανάλυση'].filter(Boolean).join(', ');
 }
 
@@ -61,7 +62,7 @@ export function eraseLocal(uid){
   if(!uid || !storage()) return false;
   // Χαλασμένος κατάλογος «ποια προσφορά είναι ποιανού»: δεν μαντεύουμε, και δεν λέμε ότι σβήστηκαν.
   const torn = raw(OWNERS) !== null && !json(OWNERS), shared = sharedWith(uid).length > 0, no = raw(COUNTER), o = owners(), quotes = list('ergolav.quotes'), mine = quotes.filter(q => o[q.id] === uid), rest = quotes.filter(q => !mine.includes(q)), me = map(PROFILE);
-  wipeLocalQuotes(uid); wipeClients(uid); wipeLocations(uid); wipeWorkArea(uid); wipeStamp(uid); wipeExpenses(uid); forgetClientSync(uid); forgetLocationSync(uid);
+  wipeLocalQuotes(uid); wipeClients(uid); wipeLocations(uid); wipeWorkArea(uid); wipeStamp(uid); wipeTerms(uid); wipeExpenses(uid); forgetClientSync(uid); forgetLocationSync(uid);
   const links = map(LINKS); delete links[uid]; Object.keys(links).length ? put(LINKS, JSON.stringify(links)) : del(LINKS);
   // Εργασίες, αποστολές και σημειώσεις του Max έχουν τον λογαριασμό μέσα στο κλειδί· οι ειδοποιήσεις, μέσα στην τιμή.
   for(const k of keys()) if(k?.startsWith('ergolav.') && k.includes(uid)) del(k);

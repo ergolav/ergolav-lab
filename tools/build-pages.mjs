@@ -33,7 +33,31 @@ export const MAX_DIR = 'max';
 /** Ό,τι αλλάζει στο src/config.js του /max/. Οι διακόπτες της ομάδας είναι στο MAX_FLAGS του config.js (src/team.js). */
 export const MAX_BUILD = {INTERNAL_BUILD: true};
 
-export function build({out = path.join(repo, '_site'), version = ''} = {}){
+/** Οι υπεύθυνοι στα νομικά κείμενα. Στο repo, που είναι δημόσιο, γράφεται μόνο «η ομάδα»: τα ονόματα έρχονται στη δημοσίευση από το μυστικό
+ *  LEGAL_OWNERS του GitHub Actions, χωρισμένα με «;». Χωρίς αυτό ανεβαίνουν τα κείμενα όπως είναι στο repo. */
+const TEAM = 'η ομάδα που φτιάχνει το ergolav. Δεν είναι εταιρεία.';
+export const OWNER_TEXTS = {
+  'privacy.html': ['Υπεύθυνη για τα στοιχεία σου είναι ' + TEAM, who => `Υπεύθυνοι για τα στοιχεία σου είναι, από κοινού: ${who}. Φτιάχνουν μαζί το ergolav, χωρίς εταιρεία. Γράφεις σε ένα email και απευθύνεσαι σε όλους.`],
+  'terms.html': ['το παρέχει ' + TEAM, who => `το παρέχουν: ${who}. Φτιάχνουν μαζί το ergolav, χωρίς εταιρεία.`],
+  'data.html': ['(β) της ομάδας που φτιάχνει το ergolav, που δεν είναι εταιρεία, ', who => `(β) όσων παρέχουν το ergolav, χωρίς εταιρεία: ${who}, `],
+  'trial.html': ['Τη δοκιμή την κάνει ' + TEAM, who => `Τη δοκιμή την κάνουν: ${who}. Φτιάχνουν μαζί το ergolav, χωρίς εταιρεία.`],
+};
+/** «Α;Β;Γ» → «Α, Β και Γ». Μόνο γράμματα, κενά, παύλες, τελείες: το λάθος δεν γράφει τι βρήκε, γιατί τα logs είναι δημόσια. */
+export function ownerNames(list = ''){
+  const names = list.split(';').map(n => n.trim()).filter(Boolean);
+  if(names.some(n => !/^[\p{L}][\p{L} .-]+$/u.test(n))) throw new Error('LEGAL_OWNERS: μόνο ονόματα, χωρισμένα με «;»');
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} και ${names.at(-1)}` : names.join('');
+}
+function owners(dir, who){
+  if(who) for(const [f, [team, text]] of Object.entries(OWNER_TEXTS)){
+    const file = path.join(dir, 'legal', f), html = fs.readFileSync(file, 'utf8');
+    if(html.split(team).length !== 2) throw new Error(`legal/${f} χωρίς τη φράση για την ομάδα`);
+    fs.writeFileSync(file, html.replace(team, () => text(who)));
+  }
+}
+
+export function build({out = path.join(repo, '_site'), version = '', legalOwners = ''} = {}){
+  const who = ownerNames(legalOwners);
   fs.rmSync(out, {recursive: true, force: true});
   for(const dir of [APP_DIR, MAX_DIR]){
     fs.mkdirSync(path.join(out, dir), {recursive: true});
@@ -41,6 +65,7 @@ export function build({out = path.join(repo, '_site'), version = ''} = {}){
     for(const f of NOT_PUBLIC) fs.rmSync(path.join(out, dir, f), {force: true});
   }
   maxify(path.join(out, MAX_DIR));
+  for(const dir of [APP_DIR, MAX_DIR]) owners(path.join(out, dir), who);
   for(const dir of [APP_DIR, MAX_DIR]){ slim(path.join(out, dir)); preload(path.join(out, dir)); }
   // Πριν από το stamp: το ?v= αλλάζει σε κάθε commit, και τα κινητά θα κατέβαζαν τα πάντα χωρίς να έχει αλλάξει κάτι.
   const app = precache(path.join(out, APP_DIR));
@@ -136,6 +161,7 @@ export function stamp(appDir, v){
 
 if(process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)){
   const args = process.argv.slice(2), value = (flag, fallback) => args.includes(flag) ? args[args.indexOf(flag) + 1] : fallback;
-  const out = build({out: path.resolve(value('--out', path.join(repo, '_site'))), version: value('--version', '')});
+  const out = build({out: path.resolve(value('--out', path.join(repo, '_site'))), version: value('--version', ''), legalOwners: process.env.LEGAL_OWNERS});
+  if(!process.env.LEGAL_OWNERS) console.log('Νομικά κείμενα χωρίς ονόματα: λείπει το LEGAL_OWNERS.');
   console.log(`Pages: ${path.relative(repo, out) || out} (site στη ρίζα, εφαρμογή στο ${APP_DIR}/, εσωτερική στο ${MAX_DIR}/)`);
 }

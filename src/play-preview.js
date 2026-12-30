@@ -155,7 +155,7 @@ export function mountPlay({type, choose, see = () => {}, openQuote = () => {}, s
   $('micNote').textContent = 'π.χ. «Μία μπαταρία νιπτήρα, εργασία 80 ευρώ»';
   const note = document.createElement('p');
   note.className = 'play-voice';
-  note.textContent = 'Η φωνή γίνεται κείμενο από την υπηρεσία του browser. Μην υπαγορεύεις στοιχεία πελάτη.';
+  note.textContent = 'Τη φωνή σου την κάνει κείμενο η υπηρεσία του browser (Google ή Apple), όχι εμείς. Μην υπαγορεύεις στοιχεία πελάτη.';
   const more = document.createElement('details');
   more.id = 'playClient';
   more.innerHTML = '<summary>Τηλέφωνο, διεύθυνση και μέρα</summary>';

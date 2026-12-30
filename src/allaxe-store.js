@@ -116,13 +116,17 @@ export function removeEditRule(key, at = Date.now()){ const r = editRules(); del
 export const METRICS = 'ergolav.botMetrics';
 export const MAX_METRICS = 1000;
 const ALLOWED = ['ev', 'step', 'choice', 'material', 'analysis', 'outcome', 'engine'];
+let metering = true;
+/** false: ούτε γράφονται νέες μετρήσεις ούτε φεύγουν όσες περιμένουν (δοκιμή με πρόσκληση). */
+export function setMetering(on){ metering = on !== false; }
 export function track(event){
+  if(!metering) return false;
   const e = {t: Date.now()};
   for(const k of ALLOWED) if(typeof event?.[k] === 'string' && event[k].length <= 80) e[k] = event[k];
   const list = Array.isArray(read(METRICS, [])) ? read(METRICS, []) : [];
   return write(METRICS, [...list, e].slice(-MAX_METRICS));
 }
-export const metrics = () => { const l = read(METRICS, []); return Array.isArray(l) ? l : []; };
+export const metrics = () => { if(!metering) return []; const l = read(METRICS, []); return Array.isArray(l) ? l : []; };
 
 /** Αντίγραφο όλων όσων αλλάζει το bot (για την «Αναίρεση»)· restore το ξαναγράφει ακριβώς. */
 const KEYS = () => [CASE_RULES, SPEECH_RULE, SPEECH_RULE_AT, QUOTE_ANALYSES, EDIT_RULES, LIBRARY, DELETED, MISSING_QUEUE];

@@ -1059,7 +1059,8 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play :is(.cal-acts.new,#pdfActs) button{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--pen);border-color:var(--pen);background:var(--pen-soft)}
 .play .cal-acts.new button{flex:1 1 0;width:auto}
 .play #pdfActs:not([hidden]){display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin:14px 0}
-.play #pdfActs button{min-height:52px;background:none}
+.play #pdfCopy:not([hidden]){display:block;min-height:48px;margin:10px auto 0}
+.play #pdfActs button{min-height:52px;padding:8px 6px;font-size:15px;white-space:nowrap;background:none}
 .play #pdfActs svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .play .qe-lines{display:flex;flex-direction:column;gap:10px;margin-top:18px}
 .play .qe-lines .ln{animation:none}

@@ -1209,7 +1209,7 @@ function pdfMode(fromHistory){
   $('histBack').hidden = !fromHistory;
   // Καρτέλα πελάτη: από την προσφορά στον πελάτη της (μόνο αν υπάρχει ακόμα στη συσκευή).
   $('clientCardOpen').hidden = !clientsUi || !getClient(SHOWN?.client_id);
-  if(quoteTools){ $('pdfActs').hidden = !fromHistory || ENDED; $('pdfActs').innerHTML = toolButtons(SHOWN); }
+  if(quoteTools){ $('pdfActs').hidden = $('pdfCopy').hidden = !fromHistory || ENDED; $('pdfActs').innerHTML = toolButtons(SHOWN); }
   $('pdfTitle').textContent = fromHistory ? `Προσφορά Αρ. ${SHOWN.no}` : 'Έτοιμη για τον πελάτη';
   document.querySelector('#s-pdf .installation-entry').hidden = fromHistory || !AI_ANALYSIS_ENABLED;
   // Η ανάλυση εργασιών βγαίνει από τις γραμμές της προσφοράς που φτιάχνεται τώρα (το ιστορικό κρατά μόνο το PDF).
@@ -1432,7 +1432,7 @@ const syncHistoryButton = () => {
 let histReturn = null;
 const calendar = mountCalendar({show, cta, onOpen: key => { histReturn = null; $('histBack').textContent = PLAY || calendar.view === 'list' ? '← Προσφορές' : '← Ημερολόγιο'; openSaved(key); }, onNew: () => fresh(),
   onChange: () => { syncHistoryButton(); quoteSync?.changed(); clientsUi?.refresh(); },
-  hub: PLAY ? playModule.quotesHub() : null, tools: PLAY && !ENDED ? {buttons: toolButtons, open: (key, copy) => { histReturn = null; quoteTools.open(key, copy, () => calendar.open({reset: false})); }} : null, dayMap: MAP_ENABLED ? (el, jobs, day) => renderDayMap(el, jobs, day) : null});
+  hub: PLAY ? playModule.quotesHub() : null, tools: PLAY && !ENDED ? {buttons: toolButtons, open: key => { histReturn = null; quoteTools.open(key, false, () => calendar.open({reset: false})); }, save: (key, b) => saveQuotePdf(key, b)} : null, dayMap: MAP_ENABLED ? (el, jobs, day) => renderDayMap(el, jobs, day) : null});
 $('historyOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'month'}); };
 $('quotesOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: PLAY ? 'month' : 'list'}); };
 $('statsOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'stats'}); };
@@ -1457,10 +1457,27 @@ const clientsUi = CLIENTS_ENABLED ? mountClients({show, cta, showEmpty: PILOT, q
 $('clientCardOpen').onclick = () => { const id = SHOWN?.client_id, from = SHOWN; if(id) clientsUi?.openCard(id, () => from?.fromHistory ? openSaved(from.id ?? from.no) : (show('s-pdf', 'Προεπισκόπηση'), pdfMode(false), renderPdf(SHOWN), quoteCta())); };
 $('histNew').onclick = () => fresh();
 // ─── Νέα έκδοση: διόρθωση και αντιγραφή αποθηκευμένης προσφοράς, και «Οι όροι μου» (src/play-quotes.js) ───
-// Όποια έχει αποδεχτεί ο πελάτης μέσα από την εφαρμογή δεν αλλάζει: μόνο αντιγράφεται.
+// Όποια έχει αποδεχτεί ο πελάτης μέσα από την εφαρμογή δεν αλλάζει.
 function toolButtons(q, attr = ''){
-  const {PEN, COPY} = playModule, fixed = !!playHome?.closed?.(q.id);
-  return `${fixed ? '' : `<button type="button" class="ghost" data-a="edit" ${attr}>${PEN}Διόρθωση</button>`}<button type="button" class="ghost" data-a="copy" ${attr}>${COPY}Αντιγραφή</button>`;
+  const {PEN, DOWN} = playModule, fixed = !!playHome?.closed?.(q.id);
+  return `${fixed ? '' : `<button type="button" class="ghost" data-a="edit" ${attr}>${PEN}Διόρθωση</button>`}<button type="button" class="ghost" data-a="pdf" ${attr}>${DOWN}Κατέβασε PDF</button>`;
+}
+const paperHtml = q => pdfHead(q) + pdfBody(q) + (SIGNATURE_ENABLED ? signsHtml({stamp: getStamp(), techName: q.profile.name, acceptance: acceptanceHtml(q, eur)}) : '');
+/** Κατεβάζει το PDF μιας αποθηκευμένης προσφοράς στη συσκευή, χωρίς να αλλάξει οθόνη. Δεν τη σημειώνει ως σταλμένη. */
+async function saveQuotePdf(key, button){
+  const q = getQuote(key), html = button.innerHTML;
+  if(!q) return quoteTools.say('Η προσφορά δεν υπάρχει πια σε αυτή τη συσκευή.');
+  button.disabled = true; button.textContent = 'Ετοιμάζω…';
+  try {
+    // Στην οθόνη του PDF το αρχείο φτιάχνεται ήδη, για την αποστολή.
+    const shown = onPdfScreen() && SHOWN?.id === q.id, el = document.createElement('div');
+    el.className = 'pdf'; el.innerHTML = paperHtml(q);
+    const file = shown && (pdfFile || await pdfWait) || await makePdf(el, pdfName(q));
+    if(authLocked) return;
+    download(file);
+    quoteTools.say(`Κατέβηκε το ${file.name}. Θα το βρεις στις «Λήψεις».`);
+  } catch(e) { quoteTools.say(e.message || 'Δεν έγινε το PDF. Δοκίμασε ξανά.'); }
+  finally { button.disabled = false; button.innerHTML = html; }
 }
 if(PLAY){
   quoteTools = playModule.mountQuoteTools({show, cta, eur, get: getQuote, save: saveQuote, newId, number: () => lastQuoteNo() + 1, taken: takeQuoteNo, locked: q => !!playHome?.closed?.(q.id),
@@ -1479,14 +1496,20 @@ if(PLAY){
   const acts = document.createElement('div');
   acts.id = 'pdfActs'; acts.hidden = true;
   $('pdf').before(acts);
-  acts.onclick = e => { const a = e.target.closest('button')?.dataset.a, key = SHOWN?.id ?? SHOWN?.no; if(a) quoteTools.open(key, a === 'copy', () => openSaved(key)); };
+  const same = document.createElement('button');
+  same.type = 'button'; same.id = 'pdfCopy'; same.className = 'linkbtn'; same.hidden = true;
+  same.textContent = 'Φτιάξε ίδια προσφορά για νέο πελάτη';
+  $('pdf').after(same);
+  const tool = copy => { const key = SHOWN?.id ?? SHOWN?.no; quoteTools.open(key, copy, () => openSaved(key)); };
+  acts.onclick = e => { const b = e.target.closest('button'); if(b?.dataset.a === 'edit') tool(false); else if(b) void saveQuotePdf(SHOWN?.id ?? SHOWN?.no, b); };
+  same.onclick = () => tool(true);
   const row = document.createElement('div');
   row.className = 'alt'; row.hidden = ENDED;
   row.innerHTML = '<button class="ghost" id="termsOpen" type="button">📝 Οι όροι μου</button>';
   $('startGrid').append(row);
   // Και μετά το τέλος της δοκιμής: οι προσφορές είναι δικές του.
   backup = playModule.mountBackup({show, cta, quotes: () => authLocked ? [] : listQuotes(), uid: workUid, home: () => toStart(),
-    paper: q => pdfHead(q) + pdfBody(q) + (SIGNATURE_ENABLED ? signsHtml({stamp: getStamp(), techName: q.profile.name, acceptance: acceptanceHtml(q, eur)}) : '')});
+    paper: paperHtml});
   const keep = document.createElement('div');
   keep.className = 'alt';
   keep.innerHTML = '<button class="ghost" id="backupOpen" type="button">💾 Αντίγραφο σε PDF</button>';
@@ -1712,15 +1735,15 @@ const greeklish = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/ου/g, 'ou').replace(/Ου/g, 'Ou').replace(/ΟΥ/g, 'OU')
   .replace(/./g, c => { const l = c.toLowerCase(), t = GR[l]; return t ? (c === l ? t : t[0].toUpperCase() + t.slice(1)) : c; });
 // Όνομα, κείμενο και αριθμός από την προσφορά που φαίνεται (νέα ή από το ιστορικό).
-const clientName = () => (SHOWN?.client || '').split(',')[0].trim() || 'Πελάτης';
+const clientName = (q = SHOWN) => (q?.client || '').split(',')[0].trim() || 'Πελάτης';
+const pdfName = q => `Prosfora-${q.no}-${greeklish(clientName(q))}`.replace(/[^\w.-]+/g, '-').replace(/-+$/, '') + '.pdf';
 const shareText = () =>
   `Καλησπέρα σας, σας στέλνω την προσφορά για ${SHOWN.title}. Σύνολο ${eur(SHOWN.sum.total)} με ΦΠΑ.`;
 
 async function preparePdf(){
   pdfFile = null;
   cta('Ετοιμάζω το PDF…', null, true);
-  const name = `Prosfora-${SHOWN.no}-${greeklish(clientName())}`.replace(/[^\w.-]+/g, '-').replace(/-+$/, '') + '.pdf';
-  const job = pdfWait = makePdf($('pdf'), name);
+  const job = pdfWait = makePdf($('pdf'), pdfName(SHOWN));
   try {
     const file = await job;
     if(pdfWait !== job) return;

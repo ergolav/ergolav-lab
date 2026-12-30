@@ -9,7 +9,7 @@ import { readRequest, onRequest, syncQuote, dropUnowned, createLive, jobError, s
 export { ownTab, dropUnowned, dropUnclaimed, createLive, readDraft as claimDraft } from './play-request.js';
 export { quotesHub } from './play-calendar.js';
 export { mountBackup } from './play-backup.js';
-export { mountQuoteTools, PEN, COPY } from './play-quotes.js';
+export { mountQuoteTools, PEN, DOWN } from './play-quotes.js';
 import { option, helmet, house } from './max-roles.js';
 const SEEN = 'ergolav.play.seen';
 const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch { return false; } };

@@ -537,7 +537,18 @@ details.an-side li b{display:inline;font-size:14px;color:var(--ink)}
 .bot-undo{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;background:var(--ink);color:var(--paper);border-radius:14px;padding:6px 6px 6px 14px;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 6px 20px #0004}
 .bot-undo button{min-height:44px;padding:0 14px;border-radius:10px;background:var(--paper);color:var(--ink);font-weight:700}
 .apdf li.flash,.apdf h4.flash{background:#D7F2E2;box-shadow:0 0 0 3px #D7F2E2;transition:background 1s,box-shadow 1s}
-.apdf .an-change{margin:8px 0 0;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid #2140A8;background:#fff;color:#2140A8;font-weight:700;font-size:14px}
+.apdf .an-acts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.apdf .an-change,.apdf .an-photo{min-height:44px;padding:0 11px;border-radius:22px;border:1px solid #2140A8;background:#fff;color:#2140A8;font-weight:700;font-size:13px;white-space:nowrap}
+@media(max-width:400px){.apdf .an-acts{gap:4px}.apdf .an-change,.apdf .an-photo{padding:0 8px;font-size:12px}}
+.apdf .sel-photo{display:inline-block;margin:6px 0 2px 6px;padding:6px 12px;border-radius:999px;border:1px solid #2140A8;background:#fff;color:#2140A8;font-size:13px;font-weight:700;min-height:36px;vertical-align:middle;white-space:nowrap}
+/* Φωτογραφίες του έργου. inline-block και όχι flex: το html2pdf βάζει κενό πριν από όποια δεν χωράει στη σελίδα. Χωρίς object-fit: δεν το ξέρει το html2canvas. */
+.apdf .an-photos{margin-top:6px;font-size:0;cursor:default}
+.apdf .an-photos figure{position:relative;display:inline-block;vertical-align:top;width:48%;min-width:112px;margin:0 2% 2px 0;padding-top:6px;break-inside:avoid;page-break-inside:avoid}
+.apdf .an-photos figure.tall{width:31%}
+.apdf .an-photos img{display:block;width:100%;height:auto;border-radius:6px}
+.apdf .an-photos button{position:absolute;top:6px;right:0;width:44px;height:44px;padding:0;background:none}
+.apdf .an-photos button span{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;background:#1A1D21;color:#fff;font-size:18px;line-height:28px;text-align:center}
+.apdf .an-photo-note{font-size:12px;line-height:1.45;color:#5E646B}
 #rulesList[data-old]:not([data-old=""])::before{content:attr(data-old);display:block;font-size:13px;color:var(--dim);margin-top:10px}
 #botRules{margin-top:14px}
 #botRules>p,#anMyRules>p{color:var(--dim);font-size:13px;margin-top:4px}
@@ -1816,7 +1827,8 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
     <section class="screen" id="s-analysis">
       <button class="linkbtn" id="anBack">← Πίσω στην προσφορά</button>
       <h1>Ανάλυση εργασιών</h1>
-      <p class="lede">Έτσι θα τη δει ο πελάτης. Πάτα μια ενότητα ή ένα βήμα για να το αλλάξεις.</p>
+      <p class="lede">Έτσι θα τη δει ο πελάτης. Πάτα μια ενότητα ή ένα βήμα για να το αλλάξεις ή να βάλεις φωτογραφία.</p>
+      <input type="file" id="anPhotoInput" accept="image/*" multiple hidden>
       <p class="an-status" id="anStatus" role="status" hidden></p>
       <p class="notice" id="anNone" hidden>Καμία γραμμή αυτής της προσφοράς δεν έχει έτοιμη ανάλυση.</p>
       <div class="pdf apdf" id="apdf"></div>

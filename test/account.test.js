@@ -159,7 +159,7 @@ test('πριν ανοίξει ο λογαριασμός: πραγματική δ
   const cfg = await import('../src/config.js');
   const legal = ['terms', 'privacy'].map(n => fs.readFileSync(new URL(`../legal/${n}.html`, import.meta.url), 'utf8'));
   for(const html of legal){
-    assert.ok(/Προσωρινό κείμενο, υπό νομικό έλεγχο/.test(html));
+    assert.ok(/Προσωρινό κείμενο, για τη δοκιμαστική περίοδο/.test(html));
     assert.ok(/script-src 'none'/.test(html), 'οι σελίδες δεν τρέχουν κώδικα');
   }
   assert.ok(/Φρανκφούρτη/.test(legal[1]) && /Διαγραφή λογαριασμού/.test(legal[1]));   // τι ανεβαίνει: test/privacy.test.js

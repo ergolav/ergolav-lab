@@ -1242,6 +1242,7 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play .play-legal>div{max-height:74vh;overflow:auto;overscroll-behavior:contain;margin-bottom:12px;padding:0 4px;outline:0}
 .play .play-legal h1{font-size:24px;margin:4px 0}.play .play-legal h2{font-size:18px;margin:22px 0 4px}
 .play .play-legal p,.play .play-legal li{font-size:16px;line-height:1.55}.play .play-legal ul{padding-left:20px}.play .play-legal a{color:var(--pen)}
+.play .play-legal h3{font-size:16px;margin:16px 0 4px}.play .play-legal .scroll{overflow-x:auto;margin:12px 0}.play .play-legal table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.45}.play .play-legal table:has(thead){min-width:520px}.play .play-legal :is(th,td){border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
 .play .fd-card{border:1px solid var(--line);border-radius:18px;background:var(--paper);padding:18px;margin-bottom:16px}
 .play #s-wait .fd-tag{display:inline-block;padding:3px 10px;border-radius:9px;background:var(--warn-soft);color:color-mix(in srgb,var(--warn) 86%,var(--ink));font-weight:600;font-size:13px}
 .play .fd-who{display:flex;align-items:center;gap:14px;margin:16px 0}
@@ -1377,7 +1378,7 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
         <button class="google-btn" id="lgGoogle" type="button">
           <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l7.9-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6C6.6 42.6 14.6 48 24 48z"/></svg>
           Συνέχεια με Google</button>
-        <p class="privacy legal-g">Με το «Συνέχεια με Google» αποδέχεσαι τους <a href="legal/terms.html">Όρους</a> και το <a href="legal/privacy.html">Απόρρητο</a>.</p>
+        <p class="privacy legal-g">Με το «Συνέχεια με Google» δηλώνεις ότι είσαι 18 ετών και πάνω και αποδέχεσαι τους <a href="legal/terms.html">Όρους</a>. Τι κάνουμε με τα στοιχεία σου το λέει το <a href="legal/privacy.html">Απόρρητο</a>.</p>
         <p class="or"><span>ή με email και κωδικό</span></p>
         <div class="tabs" role="tablist">
           <button class="tab" id="tabIn" role="tab" type="button" aria-selected="true" aria-controls="pIn">Σύνδεση</button>
@@ -1410,7 +1411,7 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
           <li data-r="digit">Τουλάχιστον 1 αριθμός (0–9)</li>
           <li data-r="match">Ίδιος και στις δύο φορές</li>
         </ul>
-          <label class="terms"><input type="checkbox" id="upTerms"> <span>Αποδέχομαι τους <a href="legal/terms.html">Όρους</a> και το <a href="legal/privacy.html">Απόρρητο</a></span></label>
+          <label class="terms"><input type="checkbox" id="upTerms"> <span>Είμαι 18 ετών και πάνω και αποδέχομαι τους <a href="legal/terms.html">Όρους</a>. Διάβασα το <a href="legal/privacy.html">Απόρρητο</a>.</span></label>
           <small class="ferr" id="upTermsErr" role="alert" hidden></small>
         </div>
       </div>

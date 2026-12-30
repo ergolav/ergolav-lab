@@ -104,6 +104,7 @@ export const TEAM_EMAIL_HASHES = [
 // της ομάδας. Εδώ μόνο το SHA-256 του κωδικού (tools/trial-invite.mjs), ΠΟΤΕ ο σύνδεσμος. Κενή λίστα = καμία δοκιμή.
 export const TRIAL_HASHES = [
   'cb91763f4f19d1bf643bcc018d37948881f672eeadb95cc2be4cf49005bfc990',
+  'd90db4c4029b5b80e534fe0589af067d4773798d5b546c590afe25958c2b2a56',
 ];
 // Από τότε δεν φτιάχνονται νέες προσφορές. Όσες έχει ο καθένας, και οι πελάτες του, φαίνονται και στέλνονται όπως πριν.
 export const TRIAL_UNTIL = '2027-02-01T00:00:00+02:00';

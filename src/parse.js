@@ -1338,6 +1338,16 @@ function isTitle(seg){
 /** Γραμμή για υλικό του καταλόγου (π.χ. όταν ο χρήστης διάλεξε «Ντουζιέρα» αντί για «σετ ντους»). */
 export const lineFor = (id, qty) => makeLine(CATALOG.find(c => c.id === id), qty, []);
 
+/** Σκέτος «διακόπτης» από ηλεκτρολόγο: φωτός, όχι νερού. Μόνο όταν δεν ειπώθηκε τύπος, και μόνο αν το προφίλ δεν λέει και υδραυλικός. */
+export function forTrade(lines, trade){
+  const t = norm(String(trade || ''));
+  if(/ηλεκτρολ/.test(t) && !/υδραυλ/.test(t)) for(const l of lines) if(l.id === 'valve' && !l.typeSaid && !l.flag && !l.sizeCheck){
+    const o = l.options.find(o => o.family === 'electric');
+    if(o) Object.assign(l, l.pick(o));
+  }
+  return lines;
+}
+
 // ── Καθάρισμα εξόδου LLM / σημειώσεων πριν την ανάλυση ──
 const HEADER_WORDS = new Set(['υλικο','υλικα','ποσοτητα','ποσοτ','μοναδα','περιγραφη','τιμη','κωδικοσ','ποσο','αα','item','items','qty','quantity','description','unit','price']);
 const PREAMBLE = /(οριστε|ακολουθ|παρακατω|διαβασα|μεταγραφ|σημειωσεισ που|here (are|is)|following|below)/;

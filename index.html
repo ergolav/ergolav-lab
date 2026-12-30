@@ -1128,6 +1128,7 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play #s-done>.card:not(:has(button)):not(:has(.stat)){display:none}
 .play .play-check{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;margin:18px 0;font-size:15px;line-height:1.45}
 .play .play-check input{width:24px;height:24px;margin:0;accent-color:var(--pen)}
+.play .play-check + p.ferr{margin:-8px 0 14px;font-size:15px;color:var(--err)}
 .play .primary{color:var(--paper)}
 .play #playClient{margin-top:12px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
 .play #playClient summary{min-height:52px;display:flex;align-items:center;justify-content:space-between;list-style:none;font-weight:600}

@@ -44,8 +44,9 @@ export function screen(id, html){
   return el;
 }
 
-/** Οι οθόνες πριν από οτιδήποτε άλλο: δουλεύουν και χωρίς λογαριασμό. bell, seen: ειδοποιήσεις στο αίτημα του πελάτη (src/play-find.js). */
-export function mountIntro({show, cta, begin, eur, live = null, login = () => {}, bell, seen: viewed}){
+/** Οι οθόνες πριν από οτιδήποτε άλλο: δουλεύουν και χωρίς λογαριασμό. bell, seen: ειδοποιήσεις στο αίτημα του πελάτη (src/play-find.js).
+ *  terms {need, ask(ρόλος, συνέχεια)}: όροι που δέχεται πριν μπει σε ρόλο, στη θέση του καλωσορίσματος (δοκιμή με πρόσκληση, src/play-trial.js). */
+export function mountIntro({show, cta, begin, eur, live = null, login = () => {}, bell, seen: viewed, terms = null}){
   document.documentElement.classList.add('play');
   addEventListener('pagehide', () => dropUnowned());
   addEventListener('pageshow', e => { 
@@ -66,21 +67,22 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
   roles.querySelector('#playTech').onclick = () => {
     pickTech(true);
     if(live) dropUnclaimed();
+    if(terms) return terms.need() ? terms.ask('tech', begin) : begin();
     if(seen()) return begin();
     show('s-welcome', 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus();
   };
   let from = null;      // πού γυρίζει το «πίσω» από το «Ψάχνω τεχνικό», αν δεν το άνοιξε από εδώ
   const seek = (back = null, id = '') => { from = back; show('s-wait', 'Ψάχνω τεχνικό'); cta(null); find.open(id); };
-  roles.querySelector('#playFind').onclick = () => seek();
+  roles.querySelector('#playFind').onclick = () => terms?.need() ? terms.ask('find', seek) : seek();
 
-  const welcome = screen('s-welcome', `
+  const welcome = !terms && screen('s-welcome', `
     <div class="lg-logo" role="img" aria-label="ergolav"></div>
     <h1 tabindex="-1">Πες τη δουλειά.<br>Πάρε την προσφορά.</h1>
     <p class="lede">Το ergolav γράφει την προσφορά σου όσο είσαι ακόμα στον πελάτη.</p>
     <ol class="play-steps">${steps.map(([t, d]) => `<li><div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol>
     <button class="primary" id="playBegin" type="button">Ξεκίνα</button>
     <p class="play-free">Δωρεάν όσο είμαστε σε δοκιμή. Αργότερα θα έχει συνδρομή.</p>`);
-  welcome.querySelector('#playBegin').onclick = () => { remember(); begin(); };
+  if(welcome) welcome.querySelector('#playBegin').onclick = () => { remember(); begin(); };
 
   // Όροι και Απόρρητο ανοίγουν πάνω από τη σύνδεση: όποιος έφευγε από τη σελίδα για να τα διαβάσει έχανε το αίτημά του.
   legalHere($('s-login'), $('s-account'));
@@ -101,7 +103,7 @@ export function mountIntro({show, cta, begin, eur, live = null, login = () => {}
   return {
     /** Κάθε φορά που ανοίγει οθόνη. */
     at: id => safety?.at(id),
-    pending: () => !seen(),
+    pending: () => terms ? terms.need() : !seen(),
     choose,
     /** Αίτημα που περίμενε τη σύνδεση: ανοίγει συμπληρωμένο. */
     resume(){ if(!live?.user() || !readDraft(live.user())) return false; show('s-wait', 'Ψάχνω τεχνικό'); cta(null); return find.resume(); },

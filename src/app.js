@@ -67,8 +67,9 @@ const trial = await trialFor({team: TEAM, search: location.search, user: storedS
 const TRIAL = !!trial.state, ENDED = trial.state === 'over';
 // Όποιος είναι στη δοκιμή δεν μετριέται, ούτε στη νέα έκδοση ούτε στο /app/ (legal/trial.html).
 if(TRIAL || invited(storedSession()?.user)) setMetering(false);
-// Αιτήματα με τη βάση (REQUESTS_ENABLED). Στο /max/ ισχύει και πριν από τη σύνδεση, που δεν ξέρουμε ακόμα αν είναι της ομάδας. Στη δοκιμή ποτέ.
-const LIVE = CONFIG.INTERNAL_BUILD === true && !TRIAL && (CONFIG.REQUESTS_ENABLED === true || CONFIG.MAX_FLAGS.REQUESTS_ENABLED === true);
+// Αιτήματα με τη βάση (REQUESTS_ENABLED). Στο /max/ ισχύει και πριν από τη σύνδεση, που δεν ξέρουμε ακόμα αν είναι της ομάδας.
+// Στη δοκιμή μόνο με TRIAL_REQUESTS_ENABLED και ως την τελευταία μέρα, και μόνο η πλευρά του πελάτη.
+const LIVE = CONFIG.INTERNAL_BUILD === true && (!TRIAL || (CONFIG.TRIAL_REQUESTS_ENABLED === true && !ENDED)) && (CONFIG.REQUESTS_ENABLED === true || CONFIG.MAX_FLAGS.REQUESTS_ENABLED === true);
 // Έφυγε για το Google αλλά αυτό δεν είναι επιστροφή (?code, ?error, ή «πίσω» μέσα σε 2′ χωρίς σύνδεση): το αίτημα που περίμενε σβήνει.
 if(LIVE) try {
   const at = +sessionStorage.getItem('ergolav.play.return'), age = Date.now() - at, back = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
@@ -112,7 +113,7 @@ const getDb = async () => {
 };
 // Ειδοποιήσεις για νέα αιτήματα (REQUEST_PUSH_ENABLED, docs/push.md). Και στο απλό /max/, ώστε η αποσύνδεση από εκεί να τις σταματά.
 // updates: και οι προσωπικές, δηλαδή απάντηση, επιλογή, προσφορά (REQUEST_UPDATES_ENABLED).
-const PUSH = LIVE && SW_ENABLED && (CONFIG.REQUEST_PUSH_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_PUSH_ENABLED === true);
+const PUSH = LIVE && !TRIAL && SW_ENABLED && (CONFIG.REQUEST_PUSH_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_PUSH_ENABLED === true);
 const push = PUSH ? (await import('./push.js' + new URL(import.meta.url).search)).createPush({user: () => storedSession()?.user?.id ?? null, db: getDb,
   url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, updates: CONFIG.REQUEST_UPDATES_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_UPDATES_ENABLED === true}) : null;
 // Πάτημα σε ειδοποίηση πριν ετοιμαστεί η σελίδα: περιμένει, όπως και το ?job= της διεύθυνσης. openMine: δικό του αίτημα, στην πλευρά του πελάτη.
@@ -122,7 +123,7 @@ if(push){
   push.arrive();
   navigator.serviceWorker?.addEventListener('message', e => { if(typeof e.data?.job === 'string') void openJob(e.data.job); else if(typeof e.data?.mine === 'string') void openMine(e.data.mine); });
 }
-const live = LIVE ? playModule?.createLive({photos: PHOTOS, safety: CONFIG.REQUEST_SAFETY_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_SAFETY_ENABLED === true, current: () => storedSession()?.user?.id, getDb, announce: push && ((...what) => push.announce(...what))}) ?? null : null;
+const live = LIVE ? playModule?.createLive({photos: PHOTOS, safety: CONFIG.REQUEST_SAFETY_ENABLED === true || CONFIG.MAX_FLAGS.REQUEST_SAFETY_ENABLED === true, current: () => storedSession()?.user?.id, getDb, announce: push && ((...what) => push.announce(...what)), join: TRIAL ? joinTrial : null}) ?? null : null;
 // Η δημόσια εφαρμογή δεν εισάγει τα modules του τεστ. Κρατάμε το ?v του Pages.
 const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all([
   PLAY ? null : import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),      // «Εργασίες και εισπράξεις»: όχι στη νέα έκδοση
@@ -1924,6 +1925,25 @@ if(TRIAL && PLAY && ENDED) trialModule.closeHome(lastDay());
 // Το «Δημιουργία λογαριασμού» δεν κάνει τίποτα όταν είναι ήδη διαλεγμένο (πίσω και ξανά): ανοίγουμε εμείς την οθόνη.
 function openLogin(){ $(ENDED ? 'tabIn' : 'tabUp').click(); if(document.querySelector('.screen.on')?.id !== 's-login'){ show('s-login', 'Σύνδεση'); cta(null); } }
 // Ποιος δέχτηκε τους όρους της δοκιμής, πότε και ποια έκδοση (src/consent.js). Ό,τι δεν γίνει τώρα, γίνεται στο επόμενο άνοιγμα.
+// Η πρόσκληση μπαίνει ως πελάτης στη βάση (20261231000000_trial_join) μόλις ανοίξει το «Ψάχνω τεχνικό», όχι νωρίτερα: ο λογαριασμός ξέρει τον
+// κωδικό, οι όροι έχουν γραφτεί, και η βάση ελέγχει και τα δύο. false: δεν μπήκε, ξαναδοκιμάζει στην επόμενη ανάγνωση.
+async function joinTrial(){
+  const uid = storedSession()?.user?.id;
+  if(!uid || !PLAY || trial.state !== 'open' || !$('s-wait')?.classList.contains('on')) return false;
+  try {
+    if(!await rememberTrial() || !await record(getDb, uid)) return false;
+    const db = await getDb();
+    if(db?.userId !== uid) return false;
+    const {data, error} = await db.client.rpc('job_join');
+    return !error && data === true;
+  } catch { return false; }
+}
+let remembering = null;
+/** Ο λογαριασμός θυμάται την πρόσκληση. true = τη θυμάται. */
+function rememberTrial(){
+  if(joined(storedSession()?.user) === trial.code) return Promise.resolve(true);
+  return remembering ??= getDb().then(async db => db?.userId === pilotOwner.id && !(await db.client.auth.updateUser({data: {trial: trial.code}})).error).catch(() => false).finally(() => { remembering = null; });
+}
 function recordTerms(){ if(PLAY && trial.state === 'open') void record(getDb, storedSession()?.user?.id || ''); }
 if(PLAY || INTRO){
   for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
@@ -1932,7 +1952,7 @@ if(PLAY || INTRO){
     if(TRIAL) recordTerms();
     PROFILE ? toStart() : openProfile(null);
   };
-  play = TRIAL ? trialModule.mountInvite({show, cta, begin, over: ENDED, until: lastDay(), url: inviteUrl(trial.code), uid: () => storedSession()?.user?.id || ''})
+  play = TRIAL ? trialModule.mountInvite({show, cta, begin, over: ENDED, until: lastDay(), url: inviteUrl(trial.code), uid: () => storedSession()?.user?.id || '', live, eur, login: () => openLogin()})
     : playModule.mountIntro({show, cta, eur, live, bell: () => playHome?.bell?.() || '', seen: push?.updates ? id => void push.clear('mine', id) : undefined, login: () => openLogin(), begin});
   // «Προσθήκη στην οθόνη Αφετηρίας» από εδώ: το εικονίδιο ανοίγει την προεπισκόπηση, όχι το απλό Max. Στο iPhone ειδοποιήσεις έρχονται μόνο έτσι.
   // Στο iPhone το εικονίδιο έχει δική του, άδεια μνήμη: με πρόσκληση, κρατά τη διεύθυνση όπως είναι τώρα, μαζί με τον κωδικό της.
@@ -2111,8 +2131,7 @@ mountPhoneBack({
 });
 // Ο λογαριασμός θυμάται την πρόσκληση: ανοίγει και σε άλλο κινητό, ή στο εικονίδιο του iPhone, χωρίς τον σύνδεσμο. Ό,τι δεν γίνει τώρα (χωρίς
 // σήμα), γίνεται στο επόμενο άνοιγμα. Έτσι ξέρουμε και πόσοι μπήκαν στη δοκιμή (docs/pilot.md).
-if(PLAY && trial.state === 'open' && joined(storedSession()?.user) !== trial.code)
-  void getDb().then(db => db?.userId === pilotOwner.id && db.client.auth.updateUser({data: {trial: trial.code}})).catch(() => {});
+if(PLAY && trial.state === 'open') void rememberTrial();
 recordTerms();
 // Συνδεδεμένος από πριν (πριν υπάρξει η οδηγία): μία φορά και σε αυτόν, στο Safari του iPhone.
 if(!authLocked && !OUTSIDE && !ENDED && account.enabled && authGate().required) offlineUi.iosHint();
@@ -2121,9 +2140,11 @@ if(!authLocked && !OUTSIDE && !ENDED && account.enabled && authGate().required) 
 if(live){
   const on = () => document.querySelector('.screen.on')?.id;
   let beat = 0;
-  void live.refresh();
-  document.addEventListener('visibilitychange', () => { if(liveViewer()) void live.refresh(); });
+  // Στη δοκιμή ο τεχνικός δεν έχει αιτήματα: ρωτά τη βάση μόνο όποιος βλέπει την επιλογή ρόλου ή το «Ψάχνω τεχνικό».
+  const cares = () => !TRIAL || ['s-roles', 's-wait'].includes(on());
+  if(cares()) void live.refresh();
+  document.addEventListener('visibilitychange', () => { if(liveViewer() && cares()) void live.refresh(); });
   // Μόνο όταν αλλάζει η ίδια η σύνδεση: άλλες εγγραφές από άλλη καρτέλα δεν διακόπτουν κάποιον που συνδέεται εδώ.
   window.addEventListener('storage', e => { if(e.key === null || /^sb-.+-auth-token$/.test(e.key)) liveViewer('other'); });
-  setInterval(() => { beat++; if(liveViewer() && (on() === 's-ads' || (on() === 's-wait' && play.polling()) || (on() === 's-start' && beat % 3 === 0 && !document.hidden))) void live.refresh(); }, 10000);
+  setInterval(() => { beat++; if(liveViewer() && (on() === 's-ads' || (on() === 's-wait' && play.polling()) || (on() === 's-start' && !TRIAL && beat % 3 === 0 && !document.hidden))) void live.refresh(); }, 10000);
 }

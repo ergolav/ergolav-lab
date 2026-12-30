@@ -1,13 +1,11 @@
 // Η νέα έκδοση για όσους έχουν πρόσκληση (src/trial.js, docs/pilot.md): καλωσόρισμα που λέει τι κρατάμε και πού, χωρίς επιλογή ρόλου και
-// χωρίς αιτήματα πελατών. Μετά την τελευταία μέρα, αρχική χωρίς νέα προσφορά. Μόνο εμφάνιση: στη συσκευή γράφει μόνο το «το είδα».
+// χωρίς αιτήματα πελατών. Μετά την τελευταία μέρα, αρχική χωρίς νέα προσφορά. Μόνο εμφάνιση: στη συσκευή γράφει μόνο την αποδοχή των όρων (src/consent.js), άρα το
+// διαβάζει μία φορά, και ξανά σε άλλο κινητό, με άλλον λογαριασμό ή όταν αλλάξουν τα κείμενα.
 import { screen, steps, legalHere } from './play-preview.js';
 import { isIos, iosBrowser, inApp } from './offline-ui.js';
 import { HELP_EMAIL } from './help.js';
+import { accepted, accept } from './consent.js';
 
-// Στη συσκευή και όχι στην καρτέλα, όπως στην προεπισκόπηση: το διαβάζει μία φορά, και ξανά μόνο σε άλλο κινητό, όπου ισχύει από την αρχή.
-export const SEEN = 'ergolav.trial.seen';
-const seen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch { return false; } };
-const remember = () => { try { localStorage.setItem(SEEN, '1'); } catch { /* ξαναφαίνεται στο επόμενο άνοιγμα */ } };
 const $ = id => document.getElementById(id);
 const mail = `<a href="mailto:${HELP_EMAIL}">${HELP_EMAIL}</a>`;
 
@@ -39,8 +37,9 @@ function where(url){
   return p;
 }
 
-/** Οι οθόνες πριν από την αρχική. Ίδια χειριστήρια με το mountIntro του src/play-preview.js. over: πέρασε η τελευταία μέρα (until: «31 Ιανουαρίου»). */
-export function mountInvite({show, cta, begin, over = false, until, url}){
+/** Οι οθόνες πριν από την αρχική. Ίδια χειριστήρια με το mountIntro του src/play-preview.js. over: πέρασε η τελευταία μέρα (until: «31 Ιανουαρίου»).
+ *  uid(): ο συνδεδεμένος λογαριασμός, '' χωρίς σύνδεση. */
+export function mountInvite({show, cta, begin, over = false, until, url, uid = () => ''}){
   document.documentElement.classList.add('play');
   document.documentElement.classList.toggle('trial-over', over);
   $('demoBar').textContent = over ? 'Η δοκιμή τελείωσε' : 'Δοκιμή ως ' + until;
@@ -57,22 +56,29 @@ export function mountInvite({show, cta, begin, over = false, until, url}){
     <ol class="play-steps">${steps.map(([t, d]) => `<li><div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol>
     <div class="card play-know"><b>Πριν ξεκινήσεις</b>
       <ul>
-        <li>Είναι δοκιμή, δωρεάν, ως τις ${until}. Αργότερα θα έχει συνδρομή.</li>
+        <li>Είναι δοκιμή, δωρεάν, ως τις ${until}. Αργότερα μπορεί να έχει συνδρομή.</li>
         <li>Οι προσφορές, οι πελάτες και οι υπογραφές τους μένουν <strong>μόνο σε αυτό το κινητό</strong>. Αν το χάσεις, αλλάξεις κινητό ή σβήσεις τα δεδομένα του browser, χάνονται. Κράτα τα PDF.</li>
         <li>Στον λογαριασμό σου κρατάμε το email, τα στοιχεία της επιχείρησής σου, τις δικές σου τιμές, τους κανόνες και τις αναλύσεις που φτιάχνεις, και ότι είσαι στη δοκιμή. Τον σβήνεις όποτε θέλεις.</li>
         <li>Για τα στοιχεία των πελατών σου υπεύθυνος είσαι εσύ.</li>
         <li>Κάτι δεν δουλεύει; Γράψε μας: ${mail}</li>
       </ul>
-      <p>Πατώντας «Ξεκίνα» δηλώνεις ότι είσαι επαγγελματίας, 18 ετών και πάνω, και δέχεσαι τους <a href="legal/trial.html">όρους της δοκιμής</a>.</p>
-      <p class="privacy legal"><a href="legal/terms.html">Όροι</a> · <a href="legal/privacy.html">Απόρρητο</a></p>
+      <label class="play-check"><input type="checkbox" id="trialOk" aria-describedby="trialOkErr"><span>Είμαι επαγγελματίας, 18 ετών και πάνω, και δέχομαι τους <a href="legal/trial.html">όρους της δοκιμής</a> και τους <a href="legal/terms.html">Όρους Χρήσης</a>.</span></label>
+      <p class="ferr" id="trialOkErr" role="alert"></p>
+      <p class="privacy legal">Τι κάνουμε με τα στοιχεία σου: <a href="legal/privacy.html">Απόρρητο</a></p>
     </div>
     <button class="primary" id="playBegin" type="button">Ξεκίνα</button>`);
   const note = !over && where(url);
   if(note) welcome.querySelector('.play-steps').before(note);
   const choose = () => { show('s-welcome', over ? 'Δοκιμή' : 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus({preventScroll: true}); };
-  welcome.querySelector('#playBegin').onclick = () => { if(!over) remember(); begin(); };
+  const ok = welcome.querySelector('#trialOk'), err = welcome.querySelector('#trialOkErr');
+  if(ok) ok.onchange = () => { err.textContent = ''; };
+  welcome.querySelector('#playBegin').onclick = () => {
+    if(ok && !ok.checked){ err.textContent = 'Για να ξεκινήσεις, τσέκαρε ότι δέχεσαι τους όρους.'; ok.focus(); return; }
+    if(ok) accept(uid());
+    begin();
+  };
   legalHere(welcome, $('s-login'), $('s-account'));
-  return {pending: () => !over && !seen(), choose, back: choose, resume: () => false, polling: () => false, see(){}};
+  return {pending: () => !over && !accepted(uid()), choose, back: choose, resume: () => false, polling: () => false, see(){}};
 }
 
 /** Η αρχική μετά την τελευταία μέρα: προσφορές και πελάτες όπως πριν, χωρίς τίποτα για νέα προσφορά. */

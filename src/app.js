@@ -55,6 +55,8 @@ import { watchNet, online, probe, onNet, NO_NET } from './net.js';
 import * as CONFIG from './config.js';
 import { isTeam, flagsFor, pilotFor, playFor, introFor, outsideFor, visionFor } from './team.js';
 import { trialFor, joined, invited, lastDay, inviteUrl } from './trial.js';
+import { record } from './consent.js';
+import { setMetering } from './allaxe-store.js';
 import { mountHelp } from './help.js';
 // Κατάλογος προϊόντων: κρυφός μέχρι τις άδειες προμηθευτών (src/config.js). Μόνο το true τον ανοίγει.
 const PRODUCT_CATALOG_ENABLED = CONFIG.PRODUCT_CATALOG_ENABLED === true;
@@ -69,6 +71,8 @@ const TEAM = CONFIG.INTERNAL_BUILD === true && await isTeam(storedSession()?.use
 // Δοκιμή με υδραυλικούς (src/trial.js, docs/pilot.md): με πρόσκληση, η νέα έκδοση και εκτός ομάδας. ENDED: πέρασε η ημερομηνία, βλέπει μόνο ό,τι έχει φτιάξει.
 const trial = await trialFor({team: TEAM, search: location.search, user: storedSession()?.user});
 const TRIAL = !!trial.state, ENDED = trial.state === 'over';
+// Όποιος είναι στη δοκιμή δεν μετριέται, ούτε στη νέα έκδοση ούτε στο /app/ (legal/trial.html).
+if(TRIAL || invited(storedSession()?.user)) setMetering(false);
 // Αιτήματα με τη βάση (REQUESTS_ENABLED). Στο /max/ ισχύει και πριν από τη σύνδεση, που δεν ξέρουμε ακόμα αν είναι της ομάδας. Στη δοκιμή ποτέ.
 const LIVE = CONFIG.INTERNAL_BUILD === true && !TRIAL && (CONFIG.REQUESTS_ENABLED === true || CONFIG.MAX_FLAGS.REQUESTS_ENABLED === true);
 // Έφυγε για το Google αλλά αυτό δεν είναι επιστροφή (?code, ?error, ή «πίσω» μέσα σε 2′ χωρίς σύνδεση): το αίτημα που περίμενε σβήνει.
@@ -2119,13 +2123,16 @@ if(PILOT){
 if(TRIAL && PLAY && ENDED) trialModule.closeHome(lastDay());
 // Το «Δημιουργία λογαριασμού» δεν κάνει τίποτα όταν είναι ήδη διαλεγμένο (πίσω και ξανά): ανοίγουμε εμείς την οθόνη.
 function openLogin(){ $(ENDED ? 'tabIn' : 'tabUp').click(); if(document.querySelector('.screen.on')?.id !== 's-login'){ show('s-login', 'Σύνδεση'); cta(null); } }
+// Ποιος δέχτηκε τους όρους της δοκιμής, πότε και ποια έκδοση (src/consent.js). Ό,τι δεν γίνει τώρα, γίνεται στο επόμενο άνοιγμα.
+function recordTerms(){ if(PLAY && trial.state === 'open') void record(getDb, storedSession()?.user?.id || ''); }
 if(PLAY || INTRO){
   for(const id of ['s-roles', 's-welcome', 's-wait']) AUTH_OPEN.add(id);
   const begin = () => {
     if(authLocked) return openLogin();     // πρώτα διάλεξε και είδε τι κάνει, μετά λογαριασμός
+    if(TRIAL) recordTerms();
     PROFILE ? toStart() : openProfile(null);
   };
-  play = TRIAL ? trialModule.mountInvite({show, cta, begin, over: ENDED, until: lastDay(), url: inviteUrl(trial.code)})
+  play = TRIAL ? trialModule.mountInvite({show, cta, begin, over: ENDED, until: lastDay(), url: inviteUrl(trial.code), uid: () => storedSession()?.user?.id || ''})
     : playModule.mountIntro({show, cta, eur, live, bell: () => playHome?.bell?.() || '', seen: push?.updates ? id => void push.clear('mine', id) : undefined, login: () => openLogin(), begin});
   // «Προσθήκη στην οθόνη Αφετηρίας» από εδώ: το εικονίδιο ανοίγει την προεπισκόπηση, όχι το απλό Max. Στο iPhone ειδοποιήσεις έρχονται μόνο έτσι.
   // Στο iPhone το εικονίδιο έχει δική του, άδεια μνήμη: με πρόσκληση, κρατά τη διεύθυνση όπως είναι τώρα, μαζί με τον κωδικό της.
@@ -2309,6 +2316,7 @@ mountPhoneBack({
 // σήμα), γίνεται στο επόμενο άνοιγμα. Έτσι ξέρουμε και πόσοι μπήκαν στη δοκιμή (docs/pilot.md).
 if(PLAY && trial.state === 'open' && joined(storedSession()?.user) !== trial.code)
   void getDb().then(db => db?.userId === pilotOwner.id && db.client.auth.updateUser({data: {trial: trial.code}})).catch(() => {});
+recordTerms();
 // Συνδεδεμένος από πριν (πριν υπάρξει η οδηγία): μία φορά και σε αυτόν, στο Safari του iPhone.
 if(!authLocked && !OUTSIDE && !ENDED && account.enabled && authGate().required) offlineUi.iosHint();
 // Αιτήματα με τη βάση: στο άνοιγμα, όταν η σελίδα ξαναγίνεται ορατή, και κάθε 10″ όσο είναι ανοιχτή η σχετική οθόνη. Στην αρχική του

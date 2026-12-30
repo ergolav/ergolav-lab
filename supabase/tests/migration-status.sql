@@ -64,6 +64,8 @@ select migration, coalesce(applied, false) as applied from (values
   ('20261229000000_job_trades',      -- αν ξανατρέξει μόνο η 17, η 19 ή η 22, βλέπουν πάλι όλοι όλα τα αιτήματα ή τις ειδοποιήσεις: γίνεται false
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'job_testers' and column_name = 'trades')
     and (select prosrc like '%job_trade_in%' from pg_proc where oid = to_regprocedure('public.job_push_take(uuid, uuid)'))
-    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'job_requests' and qual like '%job_trade_ok%'))
+    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'job_requests' and qual like '%job_trade_ok%')),
+  ('20261230000000_legal_acceptances',
+    to_regclass('public.legal_acceptances') is not null and not has_table_privilege('authenticated', 'public.legal_acceptances', 'UPDATE, DELETE'))
 ) as m(migration, applied)
 order by migration;

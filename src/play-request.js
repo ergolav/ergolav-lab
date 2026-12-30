@@ -107,10 +107,11 @@ const RPC_TIMEOUT_MS = 15000, PHOTO_TIMEOUT_MS = 60000;
  * getDb(): {client, userId} ή null χωρίς σήμα (src/account.js). Μία πηγή για όλες τις οθόνες· οι οθόνες ακούν με onRequest.
  * Κάθε απάντηση που άργησε και ανήκει σε προηγούμενο λογαριασμό, ή ξεκίνησε πριν από μια αλλαγή, πετιέται.
  * current(): ο λογαριασμός που είναι συνδεδεμένος τώρα στη συσκευή. Αν δεν είναι αυτός της οθόνης, τίποτα δεν φεύγει.
+ * join(): μπαίνει στη δοκιμή ως πελάτης, αν μπορεί (src/app.js · joinTrial). true = συμμετέχει. Μόνο όταν η βάση πει ότι δεν συμμετέχει.
  * announce(id, kind, part): ειδοποίησε όποιον αφορά (src/push.js): νέο αίτημα, απάντηση, επιλογή, προσφορά, αποδοχή. Μόλις καταχωρηθεί,
  * και στο άνοιγμα για τα πρόσφατα, αν τότε κόπηκε η σύνδεση (news). Το «μία φορά» το κρατά η βάση.
  */
-export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, photos = false, safety = false, announce = null}){
+export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, photos = false, safety = false, announce = null, join = null}){
   const shots = new Map();      // φωτογραφίες που ήρθαν: μόνο στη μνήμη, σβήνουν με τον λογαριασμό
   let uid = null, data = null, failed = '', turn = 0, flying = null;
   const stale = () => !!current && (current() || null) !== uid;
@@ -131,7 +132,8 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     const my = ++turn, me = uid;
     let next = data, bad = '';
     try {
-      const out = await rpc('job_sync');
+      let out = await rpc('job_sync');
+      if(out?.member === false && join && await join()) out = await rpc('job_sync');
       next = {member: out?.member === true, tech: out?.tech !== false, mine: Array.isArray(out?.mine) ? out.mine : [], near: Array.isArray(out?.near) ? out.near : []};
     } catch(e) { bad = ['offline', 'timeout'].includes(e?.message) || jobError(e) === JOB_MSG.timeout ? 'offline' : 'other'; }
     if(my !== turn || me !== uid) return;
@@ -162,7 +164,7 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
   // αποτύχει, η οθόνη δείχνει ήδη ό,τι επιβεβαιώθηκε (confirmed).
   async function act(fn, args, confirmed){
     const me = uid;
-    const out = await rpc(fn, args);
+    const out = await rpc(fn, args).catch(async e => { if(e?.message !== 'job_not_member' || !join || !await join()) throw e; return rpc(fn, args); });
     turn++; flying = null;
     if(me === uid){
       data = structuredClone(data || {member: true, mine: [], near: []});
@@ -203,7 +205,8 @@ export function createLive({getDb, current = null, timeoutMs = RPC_TIMEOUT_MS, p
     addPhoto: (id, n, b64) => rpc('job_photo_add', {p_request: id, p_n: n, p_image: b64}, PHOTO_TIMEOUT_MS),
     loaded: () => !!data,
     failed: () => failed,
-    member: () => data?.member !== false,
+    /** Με join() δεν λέμε «δεν συμμετέχεις» πριν δοκιμάσει να στείλει: μπαίνει μόνος του, αλλιώς το λέει η αποστολή. */
+    member: () => data?.member !== false || !!join,
     /** Εγκεκριμένος τεχνικός (20261229000000_job_trades): αλλιώς η βάση δεν του δίνει αιτήματα άλλων. Βάση χωρίς αυτήν: ναι. */
     tech: () => data?.tech !== false,
     mine: () => data?.mine || [],

@@ -66,6 +66,8 @@ select migration, coalesce(applied, false) as applied from (values
     and (select prosrc like '%job_trade_in%' from pg_proc where oid = to_regprocedure('public.job_push_take(uuid, uuid)'))
     and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'job_requests' and qual like '%job_trade_ok%')),
   ('20261230000000_legal_acceptances',
-    to_regclass('public.legal_acceptances') is not null and not has_table_privilege('authenticated', 'public.legal_acceptances', 'UPDATE, DELETE'))
+    to_regclass('public.legal_acceptances') is not null and not has_table_privilege('authenticated', 'public.legal_acceptances', 'UPDATE, DELETE')),
+  ('20261231000000_trial_join',
+    to_regprocedure('public.job_join()') is not null and to_regclass('public.job_joined') is not null and not has_table_privilege('authenticated', 'public.job_invites', 'SELECT'))
 ) as m(migration, applied)
 order by migration;

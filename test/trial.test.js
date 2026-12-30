@@ -73,12 +73,18 @@ test('ο σύνδεσμος που αντιγράφεται ανοίγει τη 
 test('config: μόνο αποτυπώματα, σωστή ημερομηνία, και κανένας διακόπτης που στέλνει στοιχεία πελατών ή θέλει τη βάση', () => {
   for(const h of CONFIG.TRIAL_HASHES) assert.match(h, /^[0-9a-f]{64}$/);
   assert.match(CONFIG.TRIAL_UNTIL, /^\d{4}-\d\d-\d\dT00:00:00\+0[23]:00$/); assert.ok(Date.parse(CONFIG.TRIAL_UNTIL) > 0);
-  // Ό,τι δεν είναι εδώ θέλει απόφαση: τα αιτήματα στέλνουν στοιχεία πελατών, και το Απόρρητο δεν τα λέει ακόμα (docs/privacy-requests-draft.md).
+  // Ό,τι δεν είναι εδώ θέλει απόφαση. Τα αιτήματα (TRIAL_REQUESTS_ENABLED) ανοίγουν μόνο την πλευρά του πελάτη, με τους όρους της 31/12 και τη migration 26.
   assert.deepEqual(Object.keys(CONFIG.TRIAL_FLAGS).sort(), ['CLIENTS_ENABLED', 'DEMO_MODE', 'SIGNATURE_ENABLED']);
   assert.deepEqual([CONFIG.LOCATIONS_ENABLED, CONFIG.REQUESTS_ENABLED, CONFIG.QUOTES_SYNC_ENABLED, CONFIG.PRODUCT_CATALOG_ENABLED, CONFIG.PRICE_COMPARE_ENABLED], [false, false, false, false, false], 'οι υδραυλικοί παίρνουν τα υπόλοιπα από τις δημόσιες τιμές');
   const app = read('src/app.js');
   assert.match(app, /^const FLAGS = TRIAL && PLAY \? \{\.\.\.CONFIG, \.\.\.CONFIG\.TRIAL_FLAGS\} :/m);
-  assert.match(app, /^const LIVE = CONFIG\.INTERNAL_BUILD === true && !TRIAL && /m);
+  assert.match(app, /^const LIVE = CONFIG\.INTERNAL_BUILD === true && \(!TRIAL \|\| \(CONFIG\.TRIAL_REQUESTS_ENABLED === true && !ENDED\)\) && /m);
+  assert.match(app, /^const PUSH = LIVE && !TRIAL && /m);
+  if(CONFIG.TRIAL_REQUESTS_ENABLED){
+    assert.match(read('legal/trial.html'), /Αν ψάχνεις τεχνικό/); const sql = read('supabase/migrations/20261231000000_trial_join.sql');
+    for(const h of CONFIG.TRIAL_HASHES) assert.ok(sql.includes(`'${h}', '${CONFIG.TRIAL_UNTIL}'`), 'η βάση δεν ξέρει αυτή την πρόσκληση, ή ως πότε');
+    assert.ok(sql.includes(`'${TRIAL_SALT}'`)); assert.match(sql, /values \(me, '\{\}'\)/, 'μπαίνει μόνο ως πελάτης');
+  }
   assert.match(app, /mountPlay\(\{[^\n]*requests: !TRIAL,/);
 });
 

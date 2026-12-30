@@ -1,7 +1,8 @@
 // Η νέα έκδοση για όσους έχουν πρόσκληση (src/trial.js, docs/pilot.md): πρώτα επιλογή ρόλου, και για τον τεχνικό καλωσόρισμα που λέει τι
-// κρατάμε και πού. Τα αιτήματα πελατών είναι κλειστά: το «Ψάχνω τεχνικό» το λέει, και δεν ζητά και δεν στέλνει τίποτα. Μετά την τελευταία μέρα, αρχική χωρίς νέα προσφορά. Μόνο εμφάνιση: στη συσκευή γράφει μόνο την αποδοχή των όρων (src/consent.js), άρα το
+// κρατάμε και πού. Με TRIAL_REQUESTS_ENABLED το «Ψάχνω τεχνικό» στέλνει αιτήματα, αφού δεχτεί τους όρους.
+// Χωρίς αυτό λέει ότι δεν έχει ανοίξει, και δεν ζητά και δεν στέλνει τίποτα. Μετά την τελευταία μέρα, αρχική χωρίς νέα προσφορά. Μόνο εμφάνιση: στη συσκευή γράφει μόνο την αποδοχή των όρων (src/consent.js), άρα το
 // διαβάζει μία φορά, και ξανά σε άλλο κινητό, με άλλον λογαριασμό ή όταν αλλάξουν τα κείμενα.
-import { screen, steps, legalHere, pickTech, chose } from './play-preview.js';
+import { screen, steps, legalHere, pickTech, chose, mountIntro } from './play-preview.js';
 import { option, helmet, house } from './max-roles.js';
 import { isIos, iosBrowser, inApp } from './offline-ui.js';
 import { HELP_EMAIL } from './help.js';
@@ -39,8 +40,8 @@ function where(url){
 }
 
 /** Οι οθόνες πριν από την αρχική. Ίδια χειριστήρια με το mountIntro του src/play-preview.js. over: πέρασε η τελευταία μέρα (until: «31 Ιανουαρίου»).
- *  uid(): ο συνδεδεμένος λογαριασμός, '' χωρίς σύνδεση. */
-export function mountInvite({show, cta, begin, over = false, until, url, uid = () => ''}){
+ *  uid(): ο συνδεδεμένος λογαριασμός, '' χωρίς σύνδεση. live, eur, login: η βάση των αιτημάτων και ό,τι θέλει η πλευρά του πελάτη (src/play-preview.js)· χωρίς live, κλειστή. */
+export function mountInvite({show, cta, begin, over = false, until, url, uid = () => '', live = null, eur, login}){
   document.documentElement.classList.add('play');
   document.documentElement.classList.toggle('trial-over', over);
   $('demoBar').textContent = over ? 'Η δοκιμή τελείωσε' : 'Δοκιμή ως ' + until;
@@ -52,17 +53,11 @@ export function mountInvite({show, cta, begin, over = false, until, url, uid = (
     <button class="primary" id="playBegin" type="button">Μπες</button>
     <p class="play-free">Θες να συνεχίσεις; Γράψε μας: ${mail}</p>` : `
     <div class="lg-logo" role="img" aria-label="ergolav"></div>
-    <h1 tabindex="-1">Πες τη δουλειά.<br>Πάρε την προσφορά.</h1>
-    <p class="lede">Το ergolav γράφει την προσφορά σου όσο είσαι ακόμα στον πελάτη.</p>
-    <ol class="play-steps">${steps.map(([t, d]) => `<li><div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol>
+    <h1 tabindex="-1"></h1>
+    <p class="lede"></p>
+    <ol class="play-steps"></ol>
     <div class="card play-know"><b>Πριν ξεκινήσεις</b>
-      <ul>
-        <li>Είναι δοκιμή, δωρεάν, ως τις ${until}. Αργότερα μπορεί να έχει συνδρομή.</li>
-        <li>Οι προσφορές, οι πελάτες και οι υπογραφές τους μένουν <strong>μόνο σε αυτό το κινητό</strong>. Αν το χάσεις, αλλάξεις κινητό ή σβήσεις τα δεδομένα του browser, χάνονται. Κράτα τα PDF.</li>
-        <li>Στον λογαριασμό σου κρατάμε το email, τα στοιχεία της επιχείρησής σου, τις δικές σου τιμές, τους κανόνες και τις αναλύσεις που φτιάχνεις, και ότι είσαι στη δοκιμή. Τον σβήνεις όποτε θέλεις.</li>
-        <li>Για τα στοιχεία των πελατών σου υπεύθυνος είσαι εσύ. Αν δεν είσαι επαγγελματίας, δοκίμασέ το με φανταστικούς πελάτες.</li>
-        <li>Κάτι δεν δουλεύει; Γράψε μας: ${mail}</li>
-      </ul>
+      <ul id="trialKnow"></ul>
       <label class="play-check"><input type="checkbox" id="trialOk" aria-describedby="trialOkErr"><span>Είμαι 18 ετών και πάνω, και δέχομαι τους <a href="legal/trial.html">όρους της δοκιμής</a> και τους <a href="legal/terms.html">Όρους Χρήσης</a>.</span></label>
       <p class="ferr" id="trialOkErr" role="alert"></p>
       <p class="privacy legal">Τι κάνουμε με τα στοιχεία σου: <a href="legal/privacy.html">Απόρρητο</a></p>
@@ -70,9 +65,36 @@ export function mountInvite({show, cta, begin, over = false, until, url, uid = (
     <button class="primary" id="playBegin" type="button">Ξεκίνα</button>`);
   const note = !over && where(url);
   if(note) welcome.querySelector('.play-steps').before(note);
+  // Ίδιοι όροι και για τους δύο ρόλους. Αλλάζει τι λέμε πριν, και πού συνεχίζει.
+  let after = begin;
+  const free = `Είναι δοκιμή, δωρεάν, ως τις ${until}. Αργότερα μπορεί να έχει συνδρομή.`, help = `Κάτι δεν δουλεύει; Γράψε μας: ${mail}`;
+  const say = {
+    tech: ['Πες τη δουλειά.<br>Πάρε την προσφορά.', 'Το ergolav γράφει την προσφορά σου όσο είσαι ακόμα στον πελάτη.', steps, [free,
+      'Οι προσφορές, οι πελάτες και οι υπογραφές τους μένουν <strong>μόνο σε αυτό το κινητό</strong>. Αν το χάσεις, αλλάξεις κινητό ή σβήσεις τα δεδομένα του browser, χάνονται. Κράτα τα PDF.',
+      'Στον λογαριασμό σου κρατάμε το email, τα στοιχεία της επιχείρησής σου, τις δικές σου τιμές, τους κανόνες και τις αναλύσεις που φτιάχνεις, και ότι είσαι στη δοκιμή. Τον σβήνεις όποτε θέλεις.',
+      'Για τα στοιχεία των πελατών σου υπεύθυνος είσαι εσύ. Αν δεν είσαι επαγγελματίας, δοκίμασέ το με φανταστικούς πελάτες.', help]],
+    find: ['Γράψε τι χρειάζεσαι.<br>Διάλεξε τεχνικό.', 'Στέλνεις ένα αίτημα και σου απαντούν τεχνικοί.', [
+      ['Γράψε το αίτημα', 'Τι δουλειά είναι, πού και πότε. Βάζεις και φωτογραφίες, αν θέλεις.'],
+      ['Διάλεξε τεχνικό', 'Βλέπεις ποιοι απάντησαν και διαλέγεις έναν.'],
+      ['Δες την προσφορά', 'Την αποδέχεσαι μόνο αν σου κάνει.']], [free,
+      'Το αίτημα και τις φωτογραφίες τα βλέπουν <strong>οι τεχνικοί που έχουμε εγκρίνει</strong>. Το όνομα και το τηλέφωνό σου τα βλέπει μόνο όποιος διαλέξεις.',
+      'Οι τεχνικοί της δοκιμής είναι λίγοι και μπορεί να μην απαντήσει κανείς. Μην το χρησιμοποιείς για κάτι επείγον.',
+      'Δεν στέλνουμε ειδοποίηση. Για να δεις αν σου απάντησαν, άνοιξε ξανά την εφαρμογή.', help]]
+  };
+  const fill = role => {
+    const [title, lede, how, know] = say[role];
+    welcome.querySelector('h1').innerHTML = title; welcome.querySelector('.lede').textContent = lede;
+    welcome.querySelector('.play-steps').innerHTML = how.map(([t, d]) => `<li><div><b>${t}</b><span>${d}</span></div></li>`).join('');
+    welcome.querySelector('#trialKnow').innerHTML = know.map(x => `<li>${x}</li>`).join('');
+  };
+  if(!over) fill('tech');
   const greet = () => { show('s-welcome', over ? 'Δοκιμή' : 'Καλωσόρισες'); cta(null); welcome.querySelector('h1').focus({preventScroll: true}); };
+  // Με ανοιχτά αιτήματα: οι οθόνες της ομάδας, με τους όρους της δοκιμής στη θέση του καλωσορίσματος.
+  const intro = live && !over && mountIntro({show, cta, begin, eur, live, login,
+    terms: {need: () => !accepted(uid()), ask(role, go){ after = go; fill(role); greet(); }}});
+  if(intro) $('demoBar').textContent = 'Δοκιμή ως ' + until;
   // Πρώτη οθόνη: ποιος είσαι. Ίδιες κάρτες με την έκδοση της ομάδας. Μετά την τελευταία μέρα δεν υπάρχει τίποτα να διαλέξει.
-  const roles = !over && screen('s-roles', `
+  const roles = !over && !intro && screen('s-roles', `
     <h1 tabindex="-1">Τι θες να κάνεις;</h1>
     <p class="lede">Αλλάζεις επιλογή όποτε θέλεις.</p>
     ${option('playTech', 'Είμαι τεχνικός', 'Φτιάξε προσφορές και οργάνωσε τους πελάτες σου.', helmet)}
@@ -93,8 +115,9 @@ export function mountInvite({show, cta, begin, over = false, until, url, uid = (
   welcome.querySelector('#playBegin').onclick = () => {
     if(ok && !ok.checked){ err.textContent = 'Για να ξεκινήσεις, τσέκαρε ότι δέχεσαι τους όρους.'; ok.focus(); return; }
     if(ok) accept(uid());
-    begin();
+    after();
   };
+  if(intro){ legalHere(welcome); return intro; }
   legalHere(welcome, $('s-login'), $('s-account'));
   return {pending: () => !over && !accepted(uid()), choose, back: choose, resume: () => false, polling: () => false, see(){}};
 }

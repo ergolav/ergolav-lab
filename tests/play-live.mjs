@@ -1,6 +1,6 @@
 // Αιτήματα ανάμεσα σε συσκευές (REQUESTS_ENABLED): τρία ξεχωριστά κινητά (πελάτης, τεχνικός, άλλος τεχνικός), ολόκληρη η
 // διαδρομή, 360 και 320 px. Ψεύτικη βάση στη μνήμη του test, πλασματικά στοιχεία, κανένα εξωτερικό αίτημα. Από τη ρίζα.
-// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,updates,signout,own,offers,sending,accepted,skipped,safe,approval,outside,google,opening,trial,trialover,rolefirst,change → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
+// PLAY_ONLY=journey,accounts,edges,photos,daily,back,push,updates,signout,own,offers,sending,accepted,skipped,safe,approval,outside,google,opening,trial,trialfind,trialover,rolefirst,change → μόνο αυτά. PLAY_ALL=1 → το daily τυπώνει όλες τις αποτυχίες αντί να σταματά στην πρώτη. PLAY_WIDTH=360 ή 320 → μόνο το ένα μέγεθος. PLAY_PSQL='psql -h … -p … -U postgres' → αντί για την ψεύτικη, αληθινή τοπική PostgreSQL με τη migration. PLAY_SHOTS=φάκελος → στιγμιότυπα.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -34,7 +34,7 @@ const NOTED = `self.noted = []; { const s = ServiceWorkerRegistration.prototype.
 let noting = false;      // REQUEST_UPDATES_ENABLED: μόνο στο updates. Τα αρχεία του service worker έρχονται από τον server, που δεν ξέρει ποιο κινητό ρωτά.
 /** Αρχείο της εφαρμογής, με την ομάδα και τους διακόπτες του test. */
 let safety = true;       // REQUEST_SAFETY_ENABLED: ανοιχτό για την ομάδα από τις 28/12, άρα και σε όλα τα tests. Κλειστό μόνο στην αρχή του safe
-function file(name, photos = true, push = true, over = false){
+function file(name, photos = true, push = true, over = false, closed = false){
   const f = path.join(out, name.endsWith('/') ? name + 'index.html' : name);
   if(!f.startsWith(out + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return null;
   const type = MIME[f.split('.').pop()] || 'application/octet-stream';
@@ -42,6 +42,7 @@ function file(name, photos = true, push = true, over = false){
   if(!f.endsWith('config.js')) return [fs.readFileSync(f), type];
   return [fs.readFileSync(f, 'utf8').replace('TEAM_EMAIL_HASHES = [', 'TEAM_EMAIL_HASHES = [' + hashes.map(h => `'${h}',`).join('')).replace(/, REQUEST\w*_ENABLED: true/g, '')
     .replace('TRIAL_HASHES = [', `TRIAL_HASHES = ['${inviteHash}',`).replace(/TRIAL_UNTIL = '[^']+'/, x => over ? "TRIAL_UNTIL = '2026-12-01T00:00:00+02:00'" : x)
+    .replace('TRIAL_REQUESTS_ENABLED = true', x => closed ? 'TRIAL_REQUESTS_ENABLED = false' : x)
     .replace('MAX_FLAGS = {', `MAX_FLAGS = {REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: ${photos}, REQUEST_PUSH_ENABLED: ${push}, REQUEST_UPDATES_ENABLED: ${noting}, REQUEST_SAFETY_ENABLED: ${safety}, `), type];
 }
 
@@ -64,6 +65,8 @@ function fakeDb(){
           return {...pub(r), ...(r.status !== 'open' && rel !== 'picked' && {photos: []}), rel, reply: y ? {...y, user: undefined} : null, contact: rel === 'picked' ? r.contact : null, quote: rel === 'picked' ? r.quote : null};
         })};
     },
+    // Όπως στην 20261231000000_trial_join. Την αποδοχή των όρων την ελέγχει το SQL test.
+    job_join(me){ if(members.has(me)) return true; if(meta[me]?.trial !== INVITE) return false; members.add(me); pending.add(me); return true; },
     job_create(me, a){
       if(R.has(a.p_id)) return a.p_id;
       if([...R.values()].filter(r => r.user === me && r.status === 'open' && !r.expired).length >= 3) fail('job_limit_open');
@@ -135,7 +138,7 @@ function fakeDb(){
     },
     job_note_done: a => service.job_push_done(a)
   };
-  return {call: (me, fn, args) => { if(fn !== 'job_sync' && !members.has(me)) fail('job_not_member'); return structuredClone(fns[fn](me, args)); }, service: (fn, a) => structuredClone(service[fn](a)), devices: me => [...devices.values()].filter(d => d.user === me).map(d => d.trades),
+  return {call: (me, fn, args) => { if(!['job_sync', 'job_join'].includes(fn) && !members.has(me)) fail('job_not_member'); return structuredClone(fns[fn](me, args)); }, service: (fn, a) => structuredClone(service[fn](a)), devices: me => [...devices.values()].filter(d => d.user === me).map(d => d.trades),
     notes: me => [...devices.values()].filter(d => d.user === me).map(d => [d.trades, !!d.mine]),
     approve: (me, on) => { if(on) pending.delete(me); else pending.add(me); }, count: () => [...R.values()].length, reports: () => reports.map(r => [...r]), reset: () => { R.clear(); devices.clear(); blocks.length = reports.length = 0; }, expire: id => { R.get(id).expired = true; }, age: (id, days) => { R.get(id).at = new Date(Date.now() - days * 864e5).toISOString(); }};
 }
@@ -255,7 +258,7 @@ async function phone(who, width, {profile, photos = true, push = null, ...device
     if(url.origin === ORIGIN){
       if(p.net === 'down' && req.method() === 'HEAD') return route.abort('internetdisconnected');
       if(p.wait.page && url.pathname === '/max/') await new Promise(r => setTimeout(r, p.wait.page));
-      const [body, contentType] = file(url.pathname, photos, !!push, p.over) || [];
+      const [body, contentType] = file(url.pathname, photos, !!push, p.over, p.closed) || [];
       return body ? route.fulfill({body, contentType}) : route.abort();
     }
     if(req.method() === 'OPTIONS') return route.fulfill({status: 200, headers: cors});
@@ -1547,8 +1550,8 @@ async function trial(w){
   const about = p => p.evaluate(() => ({ids: ['roleChange', 'adsOpen', 's-roles', 's-wait', 's-ads', 'pushBox', 'roleTech'].filter(id => document.getElementById(id)), map: [...document.querySelectorAll('#startGrid button')].filter(b => b.offsetParent).map(b => b.innerText.trim())}));
   const ROLES = ['roleChange', 's-roles', 's-wait'];
   // Από τον σύνδεσμο: πρώτα ο ρόλος, μετά καλωσόρισμα, Όροι και Απόρρητο χωρίς να φύγει, λογαριασμός, στοιχεία (χωρίς πόλη), αρχική.
-  const p = await phone(null, w), seen = await screens(p, 'playClient'); await visit(p, INVITED); await p.waitForSelector('#s-roles.on'); await wide(p, 'trial-roles'); assert.equal(await p.isVisible('#navBack'), false);
-  // «Ψάχνω τεχνικό»: λέει ότι δεν έχει ανοίξει, δεν ζητά τίποτα, και γυρίζει.
+  const p = await phone(null, w), seen = await screens(p, 'playClient'); await visit(p, INVITED); await p.waitForSelector('#s-roles.on'); p.closed = true; await visit(p); await p.waitForSelector('#s-roles.on'); await wide(p, 'trial-roles'); assert.equal(await p.isVisible('#navBack'), false);
+  // Με κλειστό το TRIAL_REQUESTS_ENABLED το «Ψάχνω τεχνικό» λέει ότι δεν έχει ανοίξει, δεν ζητά τίποτα, και γυρίζει.
   await p.click('#playFind'); await says(p, '#s-wait.on', /Δεν έχει ανοίξει ακόμα/); assert.equal(await p.locator('#s-wait :is(input,textarea)').count(), 0); await wide(p, 'trial-soon'); await p.click('#navBack'); await p.waitForSelector('#s-roles.on'); await p.click('#playFind'); await p.click('#soonBack'); await p.waitForSelector('#s-roles.on');
   await p.click('#playTech'); await p.waitForSelector(W + '.on'); await p.click('#navBack'); await p.waitForSelector('#s-roles.on'); await p.click('#playTech');
   assert.equal(await p.innerText('#demoBar'), 'Δοκιμή ως ' + day); assert.match(await p.innerText(W), new RegExp(`Είναι δοκιμή, δωρεάν, ως τις ${day}[^]*μόνο σε αυτό το κινητό[^]*ότι είσαι στη δοκιμή[^]*myergolav@gmail\\.com`));
@@ -1611,6 +1614,28 @@ async function trial(w){
   console.log('trial', w, 'OK');
 }
 
+/** Προσκεκλημένος που ψάχνει τεχνικό: όροι, αίτημα, λογαριασμός, απάντηση, επιλογή. Ποτέ στοιχεία επιχείρησης, ποτέ αιτήματα άλλων. */
+async function trialfind(w){
+  db.reset(); delete meta[USERS.guest.id]; const G = USERS.guest.id, t = await tech('tech', w, 'Τεχνικός Ένα');
+  const p = await phone(null, w), seen = await screens(p, 'playClient'); await visit(p, INVITED); await p.waitForSelector('#s-roles.on'); await step(p, 'find-roles');
+  assert.equal(await p.innerText('#demoBar'), 'Δοκιμή ως ' + lastDay()); assert.doesNotMatch(await p.innerText('#playFind'), /Δεν έχει ανοίξει/);
+  await p.click('#playFind'); await says(p, '#s-welcome.on', /Γράψε τι χρειάζεσαι[^]*τεχνικοί που έχουμε εγκρίνει[^]*Δεν στέλνουμε ειδοποίηση/); await step(p, 'find-terms'); assert.doesNotMatch(await p.innerText('#s-welcome'), /υπογραφές/);
+  await p.click('#s-welcome a[href$="trial.html"]'); await says(p, '.play-legal[open]', /Αν ψάχνεις τεχνικό/); await p.click('.play-legal .primary');
+  await p.click('#playBegin'); await says(p, '#trialOkErr', /τσέκαρε/); await p.check('#trialOk'); await p.click('#playBegin'); await p.waitForSelector('#s-wait.on'); await step(p, 'find-form');
+  assert.deepEqual(p.sent, []); await form(p); await next(p); await login(p, 'guest'); await p.waitForSelector('#s-wait.on .fd-sum'); await next(p); await says(p, '#s-wait', /Δεν έχει απαντήσει κανείς ακόμα/); await step(p, 'find-sent');
+  assert.ok(p.sent.includes('job_join')); assert.deepEqual([p.legal, meta[G]], [[{document: 'trial', version: VERSION}], {trial: INVITE}]); assert.equal(await p.locator('.play-push').count(), 0, 'ειδοποιήσεις στη δοκιμή');
+  // Ο εγκεκριμένος τεχνικός το βλέπει χωρίς όνομα, απαντά, και ο πελάτης τον διαλέγει.
+  await role(t, '#playTech'); await t.click('#adsOpen'); await says(t, '#s-ads', /Διαρροή/); assert.doesNotMatch(await t.innerText('#s-ads'), /Μαρία|6900000001/);
+  const id = db.call(USERS.tech.id, 'job_sync', {}).near[0].id; db.call(USERS.tech.id, 'job_reply', {p_request: id, p_name: 'Τεχνικός Ένα', p_available: 'Αύριο', p_price: '70', p_note: ''});
+  await visit(p); await p.waitForSelector('#s-roles.on'); await says(p, '#playFind', /1 απάντηση/); await p.click('#playFind'); await p.click('[data-choose]'); await says(p, '#s-wait', /Διάλεξες/); await step(p, 'find-picked');
+  // Αιτήματα άλλων δεν έρχονται ποτέ, ούτε στον ρόλο του τεχνικού.
+  db.call(USERS.client.id, 'job_create', {p_id: randomUUID(), p_request: {trade: 'Υδραυλικός', jobs: ['Ξένο'], text: '', area: 'Αλλού'}, p_name: 'Άλλος', p_phone: '6900000002', p_contact: 'Viber'}); assert.deepEqual(db.call(G, 'job_sync', {}).near, []);
+  await p.click('#navBack'); await p.click('#playTech'); await p.waitForSelector('#s-profile.on'); assert.equal(await p.locator('#adsOpen').count(), 0);
+  // Κλείνει ο διακόπτης: η κάρτα το λέει, και τίποτα δεν ρωτά τη βάση. Τελειώνει η δοκιμή: δεν υπάρχει επιλογή.
+  p.closed = true; p.sent = []; await visit(p); await p.waitForSelector('#s-profile.on'); await p.click('#navBack'); await p.click('#playFind'); await says(p, '#s-wait.on', /Δεν έχει ανοίξει ακόμα/); assert.deepEqual(p.sent, []);
+  never(seen, 'προσκεκλημένος πελάτης'); assert.deepEqual([p.errors, t.errors], [[], []]); await p.context().close(); await t.context().close(); console.log('trialfind', w, 'OK');
+}
+
 /** Μετά την τελευταία μέρα: ό,τι έφτιαξε μένει και στέλνεται, νέα προσφορά δεν φτιάχνεται από πουθενά. */
 async function trialover(w){
   const p = await phone('guest', w, {profile: {name: 'Υδραυλικά Δοκιμή', trade: 'Υδραυλικός', phone: '6911111111'}}); await visit(p, INVITED); await p.click('#playTech'); await p.check('#trialOk'); await p.click('#playBegin'); await p.waitForSelector('#s-start.on'); await p.fill('#client', 'Μαρία Δοκιμή'); await writeQuote(p);
@@ -1626,7 +1651,7 @@ async function trialover(w){
   assert.equal(await p.getByRole('button', {name: /[Νν]έα προσφορά/}).count(), 0);
   // Χωρίς σύνδεση: το λέει πρώτα, και ανοίγει τη σύνδεση (όχι νέο λογαριασμό).
   await visit(p); await signOut(p); await visit(p); await p.waitForSelector('#s-welcome.on'); await says(p, '#s-welcome', /Η δοκιμή τελείωσε[^]*δεν σβήστηκε/); await step(p, 'over-welcome');
-  await p.click('#playBegin'); await p.waitForSelector('#s-login.on'); assert.equal(await p.isVisible('#inEmail'), true); await login(p, 'guest'); await p.waitForSelector('#s-start.on'); await says(p, '#s-start', /Η δοκιμή τελείωσε/); assert.deepEqual([p.sent, p.errors], [[], []]); await p.context().close();
+  await p.click('#playBegin'); await p.waitForSelector('#s-login.on'); assert.equal(await p.isVisible('#inEmail'), true); await login(p, 'guest'); await p.waitForSelector('#s-start.on'); await says(p, '#s-start', /Η δοκιμή τελείωσε/); assert.deepEqual([p.sent.filter(x => x !== 'job_sync'), p.errors], [[], []]); await p.context().close();
   console.log('trialover', w, 'OK');
 }
 
@@ -1679,7 +1704,7 @@ async function change(w){
   console.log('change', w, 'OK');
 }
 
-const parts = {journey, accounts, edges, photos, daily, back, push, updates, signout, own, offers, sending, accepted, skipped, safe, approval, outside, google, opening, trial, trialover, rolefirst, change}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
+const parts = {journey, accounts, edges, photos, daily, back, push, updates, signout, own, offers, sending, accepted, skipped, safe, approval, outside, google, opening, trial, trialfind, trialover, rolefirst, change}, only = process.env.PLAY_ONLY?.split(',') || Object.keys(parts);
 try {
   for(const w of [360, 320]) if(!process.env.PLAY_WIDTH || +process.env.PLAY_WIDTH === w)for(const k of only) await parts[k](w);
 } finally { await browser.close(); await (await pushing)?.close(); server.close(); }

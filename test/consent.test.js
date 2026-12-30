@@ -10,10 +10,12 @@ globalThis.localStorage = {getItem: k => mem.get(k) ?? null, setItem: (k, v) => 
 const db = (userId, answer = {error: null}, sent = []) => ({sent, get: async () => ({userId, client: {from: t => ({insert: async row => { sent.push([t, row]); return answer; }})}})});
 beforeEach(() => { mem.clear(); });
 
-test('η έκδοση είναι η ημερομηνία που γράφουν τα κείμενα', () => {
+test('η έκδοση είναι η ημερομηνία που γράφουν οι όροι της δοκιμής, και τη δέχεται η βάση', () => {
   const months = ['Ιανουαρίου', 'Φεβρουαρίου', 'Μαρτίου', 'Απριλίου', 'Μαΐου', 'Ιουνίου', 'Ιουλίου', 'Αυγούστου', 'Σεπτεμβρίου', 'Οκτωβρίου', 'Νοεμβρίου', 'Δεκεμβρίου'];
   const [y, m, d] = VERSION.split('-').map(Number);
-  for(const f of ['terms', 'data', 'trial', 'privacy']) assert.ok(fs.readFileSync(new URL(`../legal/${f}.html`, import.meta.url), 'utf8').includes(`Τελευταία αλλαγή: ${d} ${months[m - 1]} ${y}`), f);
+  const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  assert.ok(read('legal/trial.html').includes(`Τελευταία αλλαγή: ${d} ${months[m - 1]} ${y}`));
+  assert.ok(VERSION >= read('supabase/migrations/20261231000000_trial_join.sql').match(/a\.version >= '([\d-]+)'/)[1]);
 });
 
 test('πριν τη σύνδεση περιμένει, μετά δένεται με τον λογαριασμό και στέλνεται μία φορά, χωρίς χρήστη και ώρα', async () => {

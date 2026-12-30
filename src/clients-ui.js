@@ -63,10 +63,8 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
   }
 
   // ── Ίδιο όνομα με πελάτη που υπάρχει, και τίποτα δεν δείχνει αν είναι ο ίδιος: ρωτά πριν από το PDF ──
-  /** true: άνοιξε η ερώτηση, και μόλις απαντήσει τρέχει το next. */
-  function ask(next){
-    const list = other && other === input.value ? [] : sameName({client: input.value, phone: $('clientPhone').value, address: $('clientAddress').value, picked, samePhone});
-    if(!list.length) return false;
+  /** Η ερώτηση για τους πελάτες list. answer(id): ο ίδιος με αυτόν, answer(null): άλλος. */
+  function askSame(list, answer){
     const box = $('sameAsk'), all = quotes();
     $('sameTitle').textContent = `Έχεις ήδη πελάτη «${list[0].name}». Είναι ο ίδιος;`;
     $('sameList').innerHTML = list.map(c => `<button type="button" class="ghost" data-same="${esc(c.id)}"><b>Ναι, ο ίδιος</b><small>${esc([suggestionText(c, lastJob(c.id, all)).slice(c.name.length).replace(/^ · /, ''), c.phone].filter(Boolean).join(' · ') || 'Χωρίς άλλα στοιχεία')}</small></button>`).join('');
@@ -75,13 +73,34 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
       if(!b) return;
       const id = b.dataset.same;
       box.close();
-      if(id && getClient(id)){ picked = id; pickedText = input.value; }      // ό,τι έγραψε τώρα μένει, και συμπληρώνει την καρτέλα
-      else if(b.id === 'sameNo') other = input.value;
-      else return;
-      next();
+      if(id && getClient(id)) answer(id);
+      else if(b.id === 'sameNo') answer(null);
     };
     box.showModal();
+  }
+  /** true: άνοιξε η ερώτηση, και μόλις απαντήσει τρέχει το next. */
+  function ask(next){
+    const list = other && other === input.value ? [] : sameName({client: input.value, phone: $('clientPhone').value, address: $('clientAddress').value, picked, samePhone});
+    if(!list.length) return false;
+    askSame(list, id => {
+      if(id){ picked = id; pickedText = input.value; }      // ό,τι έγραψε τώρα μένει, και συμπληρώνει την καρτέλα
+      else other = input.value;
+      next();
+    });
     return true;
+  }
+  /** Πελάτης για αντίγραφο προσφοράς: μόνο ένα όνομα, χωρίς να αγγίξει τη φόρμα της αρχικής (ίσως έχει άλλη προσφορά στη μέση).
+   *  next(fields): το fields() αποθηκεύει τον πελάτη και δίνει τα πεδία του για την προσφορά. */
+  function forCopy(client, next){
+    const go = (id, fresh) => next(() => {
+      const c = commitClient({client, picked: id, fresh});
+      if(!c) return {};
+      onChange(); syncButton();
+      const location_id = locationFor ? locationFor(c, '', null) : null;
+      return {client_id: c.id, ...(c.phone && {client_phone: c.phone}), ...(c.address && {client_address: c.address}), ...(location_id && {location_id})};
+    });
+    const list = sameName({client});
+    if(list.length) askSame(list, id => go(id, !id)); else go(null, false);
   }
 
   // ── Αποθήκευση της προσφοράς: ο πελάτης της (νέος, αν δεν υπάρχει) ──
@@ -164,7 +183,7 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
 
   syncButton();
   return {
-    ask, commit, syncButton, openCard, open,
+    ask, commit, forCopy, syncButton, openCard, open,
     /** Ο πελάτης id μπαίνει στη νέα προσφορά (όπως το πάτημα σε πρόταση). */
     choose(id){ const c = getClient(id); if(c) pick(c); },
     /** Ο επόμενος πελάτης έρχεται από αίτημα: δεν ενώνεται με υπάρχοντα επειδή έχει το ίδιο μικρό όνομα. */

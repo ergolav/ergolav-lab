@@ -8,6 +8,7 @@
 // δέχονται «κλειδί» παίρνουν id (string) ή no (αριθμό· για ό,τι δεν έχει ακόμα id).
 import { athensDate, isDate, isTime, isDays } from './dates.js';
 import { cleanSignature } from './signature.js';
+import { cleanTerms } from './terms.js';
 
 export const STORE = 'ergolav.quotes';
 export const MAX_QUOTES = 500;      // πάνω από αυτό φεύγουν οι παλαιότερες που είναι και στον λογαριασμό (trim)
@@ -77,7 +78,7 @@ export function clean(q){
     no: q.no, at: q.at, title: str(q.title), client: str(q.client), rows,
     sum: {mat: s.mat, lab: s.lab, net: s.net, vat: s.vat, total: s.total}, vatRate: q.vatRate,
     profile: {name: str(p.name, 80), trade: str(p.trade, 80), phone: str(p.phone, 30), ...(/^[0-9a-f]{8}$/.test(p.logo) && {logo: p.logo})},
-    ...cleanSchedule(q), ...cleanClient(q), ...(cleanSignature(q.signature) && {signature: cleanSignature(q.signature)})};
+    ...cleanSchedule(q), ...cleanClient(q), ...(cleanTerms(q.terms) && {terms: cleanTerms(q.terms)}), ...(cleanSignature(q.signature) && {signature: cleanSignature(q.signature)})};
 }
 
 // Όπως είναι αποθηκευμένες (καθαρισμένες), η νεότερη πρώτη.

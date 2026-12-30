@@ -14,7 +14,7 @@ let analysisPanel = null;
 import { parseAmount, toCents, formatEur, formatQty } from './number.js';
 import { tiers, priceKey, history, remember, ageLabel, isStale, ageDays, loadAll } from './prices.js';
 import { registerCustom, migrateCustom, refFor, refStatus, enoughSources, offersFor, createPriceSync, priceDate, ownPrice, CHECK_DAYS } from './price-watch.js';
-import { loadProfile, saveProfile, initials, takeQuoteNo, getLogo } from './profile.js';
+import { loadProfile, saveProfile, initials, takeQuoteNo, lastQuoteNo, getLogo } from './profile.js';
 import { fitImage } from './image.js';
 import { dressUp, isHoliday } from './holiday.js';
 import { saveWork, readWork, dropWork, packLine, unpackLine } from './unfinished.js';
@@ -38,6 +38,7 @@ import { mountLocations } from './locations-ui.js';
 import { recipient, recipientHtml, techContact, signsHtml, titleCase } from './pdf-parts.js';
 import { getStamp, setStamp, setViewer as setStampViewer } from './stamp.js';
 import { suggest as suggestClients } from './clients.js';
+import { getTerms, depositHtml, footHtml, setViewer as setTermsViewer } from './terms.js';
 import { dayPlan } from './day-map.js';
 import { setViewer as setExpenseViewer } from './expenses.js';
 import { localData, deviceOnly, eraseLocal, sharedWith, staysShared } from './device-data.js';
@@ -239,6 +240,7 @@ function notice(msg){ $('notice').hidden = !msg; $('notice').textContent = msg |
 // quoteId: το σταθερό id (uuid) της προσφοράς που φτιάχνεται — ίδιο σε κάθε νέο PDF της και σε κάθε κινητό (docs/sync.md).
 let PROFILE = loadProfile(), quoteNo = null, quoteId = null, profileBack = null;
 let quoteSync = null;      // ο συγχρονισμός των προσφορών· στήνεται μετά τον λογαριασμό (πιο κάτω)
+let quoteTools = null;     // διόρθωση, αντιγραφή και όροι της νέας έκδοσης (src/play-quotes.js)
 let settingsSync = null;   // ρυθμίσεις και μνήμη του τεχνίτη (ΦΠΑ, τιμές, αναλύσεις)· επίσης πιο κάτω
 // Λογότυπο: id αποθηκευμένου ή (μόνο στη μνήμη, αν η συσκευή δεν το χώρεσε) data URL· αλλιώς τα αρχικά.
 const logoSrc = v => typeof v === 'string' && v.startsWith('data:image/') ? v : getLogo(v);
@@ -1091,10 +1093,12 @@ function quoteRows(){
     return MARKET_PRICES_ENABLED ? market.withLabor(row, shares[i]) : row;
   });
 }
+// Τα στοιχεία της επιχείρησης όπως μπαίνουν σε κάθε προσφορά.
+const quoteProfile = () => ({name: PROFILE.name, trade: PROFILE.trade, phone: PROFILE.phone, ...(PROFILE.logo && {logo: PROFILE.logo})});
 function quoteData(){
   return {id: quoteId, no: quoteNo, at: Date.now(), title: TITLE, client: $('client').value.trim(), vatRate, sum: sums(),
     rows: quoteRows(),
-    profile: {name: PROFILE.name, trade: PROFILE.trade, phone: PROFILE.phone, ...(PROFILE.logo && {logo: PROFILE.logo})},
+    profile: quoteProfile(), ...(PLAY && getTerms() && {terms: getTerms()}),      // «Οι όροι μου»: μόνο στη νέα έκδοση
     ...when.value(), status: getQuote(quoteId)?.status ?? 'draft',
     // Η υπογραφή μένει με την προσφορά: αν άλλαξε το περιεχόμενο, το αποτύπωμα δεν ταιριάζει πια → «άκυρη».
     ...(SIGNATURE_ENABLED && getQuote(quoteId)?.signature && {signature: getQuote(quoteId).signature})};
@@ -1110,10 +1114,9 @@ function pdfHead(q){
       <div style="text-align:right;color:#5E646B;font-size:12px">Αρ. <span class="qno">${q.no}</span><br>${new Date(q.at).toLocaleDateString('el-GR')}</div>
     </div>`;
 }
-function renderPdf(q){
+function pdfBody(q){
   const s = q.sum;
-  $('pdf').innerHTML = `${pdfHead(q)}
-    <h2>Προσφορά: ${esc(q.title)}</h2>
+  return `<h2>Προσφορά: ${esc(q.title)}</h2>
     <div class="who">${recipientHtml(q, recipientCtx(q))}</div>
     <table>
       <tr><th>Περιγραφή</th><th class="r">Υλικό</th></tr>
@@ -1125,8 +1128,13 @@ function renderPdf(q){
       <div><span>Καθαρή αξία</span><span>${eur(s.net)}</span></div>
       <div><span>ΦΠΑ ${q.vatRate}%</span><span>${eur(s.vat)}</span></div>
       <div class="g"><span>Σύνολο</span><span>${eur(s.total)}</span></div>
+      ${depositHtml(q.terms, s.total, eur)}
     </div>
-    <p class="foot">Η προσφορά ισχύει για 15 ημέρες. Περιλαμβάνει υλικά και εργασία τοποθέτησης.</p>
+    <p class="foot">${footHtml(q.terms)}</p>`;
+}
+function renderPdf(q){
+  $('pdf').innerHTML = `${pdfHead(q)}
+    ${pdfBody(q)}
     ${SIGNATURE_ENABLED ? signsHtml({stamp: getStamp(), techName: q.profile.name, acceptance: acceptanceHtml(q, eur)}) : ''}`;
   syncSign();
 }
@@ -1200,6 +1208,7 @@ function pdfMode(fromHistory){
   $('histBack').hidden = !fromHistory;
   // Καρτέλα πελάτη: από την προσφορά στον πελάτη της (μόνο αν υπάρχει ακόμα στη συσκευή).
   $('clientCardOpen').hidden = !clientsUi || !getClient(SHOWN?.client_id);
+  if(quoteTools){ $('pdfActs').hidden = !fromHistory || ENDED; $('pdfActs').innerHTML = toolButtons(SHOWN); }
   $('pdfTitle').textContent = fromHistory ? `Προσφορά Αρ. ${SHOWN.no}` : 'Έτοιμη για τον πελάτη';
   document.querySelector('#s-pdf .installation-entry').hidden = fromHistory || !AI_ANALYSIS_ENABLED;
   // Η ανάλυση εργασιών βγαίνει από τις γραμμές της προσφοράς που φτιάχνεται τώρα (το ιστορικό κρατά μόνο το PDF).
@@ -1422,7 +1431,7 @@ const syncHistoryButton = () => {
 let histReturn = null;
 const calendar = mountCalendar({show, cta, onOpen: key => { histReturn = null; $('histBack').textContent = PLAY || calendar.view === 'list' ? '← Προσφορές' : '← Ημερολόγιο'; openSaved(key); }, onNew: () => fresh(),
   onChange: () => { syncHistoryButton(); quoteSync?.changed(); clientsUi?.refresh(); },
-  hub: PLAY ? playModule.quotesHub() : null, dayMap: MAP_ENABLED ? (el, jobs, day) => renderDayMap(el, jobs, day) : null});
+  hub: PLAY ? playModule.quotesHub() : null, tools: PLAY && !ENDED ? {buttons: toolButtons, open: (key, copy) => { histReturn = null; quoteTools.open(key, copy, () => calendar.open({reset: false})); }} : null, dayMap: MAP_ENABLED ? (el, jobs, day) => renderDayMap(el, jobs, day) : null});
 $('historyOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'month'}); };
 $('quotesOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: PLAY ? 'month' : 'list'}); };
 $('statsOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'stats'}); };
@@ -1446,6 +1455,36 @@ const clientsUi = CLIENTS_ENABLED ? mountClients({show, cta, showEmpty: PILOT, q
   }}) : null;
 $('clientCardOpen').onclick = () => { const id = SHOWN?.client_id, from = SHOWN; if(id) clientsUi?.openCard(id, () => from?.fromHistory ? openSaved(from.id ?? from.no) : (show('s-pdf', 'Προεπισκόπηση'), pdfMode(false), renderPdf(SHOWN), quoteCta())); };
 $('histNew').onclick = () => fresh();
+// ─── Νέα έκδοση: διόρθωση και αντιγραφή αποθηκευμένης προσφοράς, και «Οι όροι μου» (src/play-quotes.js) ───
+// Όποια έχει αποδεχτεί ο πελάτης μέσα από την εφαρμογή δεν αλλάζει: μόνο αντιγράφεται.
+function toolButtons(q, attr = ''){
+  const {PEN, COPY} = playModule, fixed = !!playHome?.closed?.(q.id);
+  return `${fixed ? '' : `<button type="button" class="ghost" data-a="edit" ${attr}>${PEN}Διόρθωση</button>`}<button type="button" class="ghost" data-a="copy" ${attr}>${COPY}Αντιγραφή</button>`;
+}
+if(PLAY){
+  quoteTools = playModule.mountQuoteTools({show, cta, eur, get: getQuote, save: saveQuote, newId, number: () => lastQuoteNo() + 1, taken: takeQuoteNo, locked: q => !!playHome?.closed?.(q.id),
+    profile: quoteProfile, client: (name, next) => clientsUi ? clientsUi.forCopy(name, next) : next(() => ({})),
+    done: (q, copy) => {
+      // Ήταν η προσφορά που έφτιαχνε πριν λίγο; Το επόμενο PDF από εκείνες τις γραμμές παίρνει νέο αριθμό, δεν γράφει πάνω στη διόρθωση.
+      if(q.id && q.id === quoteId) quoteNo = quoteId = null;
+      if(copy || !histReturn){ histReturn = null; $('histBack').textContent = '← Προσφορές'; }
+      quoteSync?.changed(q.id); syncHistoryButton();
+      openSaved(q.id ?? q.no);
+    },
+    gone: () => calendar.open({reset: false}), home: () => toStart(),
+    last: () => listQuotes()[0] ?? {no: 1, at: Date.now(), title: 'εργασίες', client: 'Μαρία Δοκιμή', vatRate: 24, profile: quoteProfile(),
+      rows: [{name: 'Μπαταρία νιπτήρα αναμεικτική', qty: 1, unit: 'τεμ.', mat: 6400}], sum: {mat: 6400, lab: 8000, net: 14400, vat: 3456, total: 17856}},
+    preview: q => pdfHead(q) + pdfBody(q)});
+  const acts = document.createElement('div');
+  acts.id = 'pdfActs'; acts.hidden = true;
+  $('pdf').before(acts);
+  acts.onclick = e => { const a = e.target.closest('button')?.dataset.a, key = SHOWN?.id ?? SHOWN?.no; if(a) quoteTools.open(key, a === 'copy', () => openSaved(key)); };
+  const row = document.createElement('div');
+  row.className = 'alt'; row.hidden = ENDED;
+  row.innerHTML = '<button class="ghost" id="termsOpen" type="button">📝 Οι όροι μου</button>';
+  $('startGrid').append(row);
+  $('termsOpen').onclick = () => PROFILE ? quoteTools.terms() : openProfile(() => quoteTools.terms());
+}
 syncHistoryButton();
 
 // ─── Χάρτης και τοποθεσίες (MAP_ENABLED): με το flag κλειστό ΤΙΠΟΤΑ από εδώ δεν τρέχει ───
@@ -1902,6 +1941,7 @@ if(account.enabled){
   if(CLIENTS_ENABLED) setClientViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(MAP_ENABLED || PILOT){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
   setExpenseViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
+  setTermsViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(SIGNATURE_ENABLED) setStampViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   viewerChanged('boot');
 } else if(MAP_ENABLED) migrateLegacy(listClients());      // χωρίς λογαριασμούς (τεστ)
@@ -2102,6 +2142,7 @@ async function goBack(){
   if(play && authLocked && cur === 's-login' && !account.canBack(cur)) return play.choose();
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη
+  if(quoteTools?.back()) return;  // διόρθωση, αντίγραφο, όροι
   if(cur === 's-listen'){
     const t = (mic.listening ? await mic.stop() : transcript.textContent || '').trim();
     // Πάντα στην αρχική με το μικρόφωνο — όχι ξανά στον έλεγχο. Αν έχει ήδη βγει PDF (έχει αριθμό, ίσως και στάλθηκε),
@@ -2132,7 +2173,7 @@ syncBack(document.querySelector('.screen.on')?.id);
 
 // ─── Χωρίς σήμα (src/offline.js): service worker και νέα έκδοση μόνο με «Ανανέωση», που σώζει πρώτα το πρόχειρο ───
 // Πρόχειρο = κείμενο + πελάτης της προσφοράς που γράφεται. Αφού βγει PDF, η προσφορά είναι ήδη στο ιστορικό.
-registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () => leaveOk() && (reloading = true), draft: () => {
+registerSW({bar: $('updateBar'), onReady: () => offlineUi.ready(), canLeave: () => leaveOk() && (quoteTools?.leaveOk() ?? true) && (reloading = true), draft: () => {
   const cur = document.querySelector('.screen.on')?.id;
   if(authLocked || quoteNo != null || !['s-listen', 's-lines'].includes(cur)) return null;
   return {screen: cur, client: $('client').value, text: cur === 's-listen' ? transcript.textContent : lastText};

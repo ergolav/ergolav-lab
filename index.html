@@ -397,7 +397,8 @@ h1{font-size:30px;line-height:1.12;font-weight:700;letter-spacing:-.02em;margin:
 .pdf .sum{margin-top:12px;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .pdf .sum div{display:flex;gap:18px;justify-content:space-between;min-width:190px;color:#5E646B}
 .pdf .sum .g{color:#1A1D21;font-weight:800;font-size:16px;border-top:2px solid #1A1D21;padding-top:6px;margin-top:4px}
-.pdf .foot{margin-top:16px;color:#5E646B;font-size:11px;line-height:1.5}
+.pdf .sum .dep{color:#1A1D21;font-weight:700}
+.pdf .foot{overflow-wrap:anywhere;margin-top:16px;color:#5E646B;font-size:11px;line-height:1.5}
 
 .sheet-veil{position:fixed;inset:0;background:rgba(10,12,15,.45);opacity:0;pointer-events:none;transition:opacity .2s}
 .sheet-veil.on{opacity:1;pointer-events:auto}
@@ -1054,14 +1055,31 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play .cal-key i{width:16px;height:16px;border-radius:5px;border:1px solid var(--line)}
 .play .cal-free{margin-top:12px;padding:18px;text-align:center;color:var(--dim);background:var(--paper);border:1px dashed var(--line);border-radius:16px}
 .play .cal-acts{flex-wrap:nowrap}
+/* Διόρθωση, αντιγραφή και «Οι όροι μου» (src/play-quotes.js) */
+.play :is(.cal-acts.new,#pdfActs) button{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--pen);border-color:var(--pen);background:var(--pen-soft)}
+.play .cal-acts.new button{flex:1 1 0;width:auto}
+.play #pdfActs:not([hidden]){display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin:14px 0}
+.play #pdfActs button{min-height:52px;background:none}
+.play #pdfActs svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.play .qe-lines{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+.play .qe-lines .ln{animation:none}
+.play .qe-lines .qty button{min-width:44px;height:44px}
+.play .qe-lines .qty input{width:60px;height:44px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;font-weight:700;text-align:center;text-decoration:underline dotted;text-underline-offset:3px}
+.play .qe-lines .qty .u{min-width:0;padding-right:4px}
+.play .qe-lines .parsed:empty{display:none}
+.play .qe-h2{font-size:17px;margin:22px 0 8px}
+.play .qe-chips{display:flex;flex-wrap:wrap;gap:8px}
+.play .qe-chips .wchip{min-height:48px;background:var(--paper)}
+.play .qe-chips .wchip[aria-pressed="true"]{background:var(--pen-soft)}
 .play .cal-acts button{flex:1 1 auto;justify-content:center;min-height:48px;padding:0 6px}
 .play .cal-acts .q-del{flex:0 0 50px;margin:0}
 .play .cal-acts .q-del.sure{flex:0 0 auto;padding:0 8px;color:var(--warn)}
 .play .cal-acts:has(.sure) :is(svg,.dot){display:none}
 .play #calSheet #costErr{color:var(--err);font-size:15px}
 @media(max-width:350px){.play .cal-nav{gap:0}.play #calTitle{font-size:14.5px}.play .cal-arrow{width:42px}.play .cal-today{padding:0 9px;margin-left:2px;font-size:14px}.play .cal-acts button{font-size:13.5px;padding:0 4px;gap:5px}}
-.play #calMsg:not([hidden]){position:fixed;z-index:30;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(404px,calc(100% - 32px));box-sizing:border-box;margin:0;padding:6px 8px 6px 16px;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:14px;background:var(--ink);color:var(--bg);font-size:16px}
-.play #calMsg button{flex:none;min-height:48px;padding:0 12px;color:inherit;font-weight:700;text-decoration:underline}
+.play :is(#calMsg,#playMsg):not([hidden]){position:fixed;z-index:30;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(404px,calc(100% - 32px));box-sizing:border-box;margin:0;padding:6px 8px 6px 16px;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:14px;background:var(--ink);color:var(--bg);font-size:16px}
+.play #playMsg:not([hidden]){bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+.play :is(#calMsg,#playMsg) button{flex:none;min-height:48px;padding:0 12px;color:inherit;font-weight:700;text-decoration:underline}
 .play .hub-row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;margin-bottom:8px;padding:6px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);text-align:left;font-size:16px;overflow-wrap:anywhere}
 .play .hub-row.first{background:var(--pen-soft);border-color:var(--pen)}
 .play .hub-row small{flex:none;margin-left:auto;color:var(--dim);font-size:14px}

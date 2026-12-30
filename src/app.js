@@ -242,6 +242,7 @@ function notice(msg){ $('notice').hidden = !msg; $('notice').textContent = msg |
 // quoteId: το σταθερό id (uuid) της προσφοράς που φτιάχνεται — ίδιο σε κάθε νέο PDF της και σε κάθε κινητό (docs/sync.md).
 let PROFILE = loadProfile(), quoteNo = null, quoteId = null, profileBack = null;
 let quoteSync = null;      // ο συγχρονισμός των προσφορών· στήνεται μετά τον λογαριασμό (πιο κάτω)
+let backup = null;         // όλες οι προσφορές σε ένα PDF (src/play-backup.js)
 let quoteTools = null;     // διόρθωση, αντιγραφή και όροι της νέας έκδοσης (src/play-quotes.js)
 let settingsSync = null;   // ρυθμίσεις και μνήμη του τεχνίτη (ΦΠΑ, τιμές, αναλύσεις)· επίσης πιο κάτω
 // Λογότυπο: id αποθηκευμένου ή (μόνο στη μνήμη, αν η συσκευή δεν το χώρεσε) data URL· αλλιώς τα αρχικά.
@@ -1485,6 +1486,14 @@ if(PLAY){
   row.className = 'alt'; row.hidden = ENDED;
   row.innerHTML = '<button class="ghost" id="termsOpen" type="button">📝 Οι όροι μου</button>';
   $('startGrid').append(row);
+  // Και μετά το τέλος της δοκιμής: οι προσφορές είναι δικές του.
+  backup = playModule.mountBackup({show, cta, quotes: () => authLocked ? [] : listQuotes(), uid: workUid, home: () => toStart(),
+    paper: q => pdfHead(q) + pdfBody(q) + (SIGNATURE_ENABLED ? signsHtml({stamp: getStamp(), techName: q.profile.name, acceptance: acceptanceHtml(q, eur)}) : '')});
+  const keep = document.createElement('div');
+  keep.className = 'alt';
+  keep.innerHTML = '<button class="ghost" id="backupOpen" type="button">💾 Αντίγραφο σε PDF</button>';
+  $('startGrid').append(keep);
+  $('backupOpen').onclick = () => backup.open();
   $('termsOpen').onclick = () => PROFILE ? quoteTools.terms() : openProfile(() => quoteTools.terms());
 }
 syncHistoryButton();
@@ -2144,6 +2153,7 @@ async function goBack(){
   if(play && authLocked && cur === 's-login' && !account.canBack(cur)) return play.choose();
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη
+  if(backup?.back()) return;
   if(quoteTools?.back()) return;  // διόρθωση, αντίγραφο, όροι
   if(cur === 's-listen'){
     const t = (mic.listening ? await mic.stop() : transcript.textContent || '').trim();

@@ -79,18 +79,12 @@ try {
     await p.fill('#pfPhone', '6900000000');
     await p.evaluate(() => scrollTo(0, 0));
     await step('profile');
-    // Η πόλη ζητιέται (από εκεί ξεκινά ο Χάρτης)· η βάση είναι προαιρετική.
-    await p.click('#pfSave'); assert.equal(await p.innerText('#pfError'), 'Γράψε την πόλη όπου δουλεύεις.');
-    // Πόλη που δεν έχουμε: ποτέ άδεια λίστα, και το λέει. Δήμος: βρίσκει την πόλη του, και χωρίς πάτημα στη λίστα.
-    await p.fill('#pfCity', 'Ξεχασμένο Χωριό'); assert.match(await p.innerText('#pfCitySug'), /Δεν τη βρήκα\. Διάλεξε την πιο κοντινή/); assert.ok(await p.locator('#pfCitySug button').count() > 60); await step('profile-city');
-    await p.click('#pfSave'); assert.match(await p.innerText('#pfError'), /Πάτα την πόλη σου στη λίστα/);
-    await p.fill('#pfCity', 'Περιστ'); assert.equal(await p.innerText('#pfCitySug button'), 'Περιστέρι, Αθήνα (με τα προάστια)'); await step('profile-suburb'); await p.fill('#pfCity', 'Περιστέρι');
     await p.click('#pfSave');
     await p.waitForSelector('#s-start.on');
     await step('home');
     assert.equal(await p.isVisible('#photo'), false);
     assert.equal(await p.locator('#clubOpen,#networkOpen,#roleTech,#contactOpen,#clubCompare').count(), 0);
-    assert.equal(await p.isVisible('#mapOpen'), true);      // ο Χάρτης: tests/play-map.mjs
+    assert.doesNotMatch(await p.innerText('#s-start'), /Χάρτης/);      // η πλοήγηση: tests/play-nav.mjs
     assert.doesNotMatch(await p.innerText('#s-start'), /αποστολ/i);      // μόνο στον λογαριασμό: απόρρητο και διαγραφή
     assert.equal(await p.locator('#s-account details button:text-is("Διαγραφή μετρήσεων")').count(), 1);
     await p.locator('#roleChange').scrollIntoViewIfNeeded();
@@ -226,7 +220,7 @@ try {
     const p = await open('max', '?preview=play', team, w, h, 'light', {'ergolav.clients': JSON.stringify([real])});
     const url = 'http://localhost:8710/max/?preview=play';
     await p.click('#playTech'); await p.click('#playBegin');
-    await p.fill('#pfName', 'Τεχνικός Α'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.fill('#pfCity', 'αθην'); await p.click('#pfCitySug [data-city=athens]'); await p.click('#pfSave');
+    await p.fill('#pfName', 'Τεχνικός Α'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.click('#pfSave');
     await p.waitForSelector('#s-start.on');
     const next = () => p.click('#s-wait [data-next]');
     await p.click('#roleChange'); await p.click('#playFind'); await p.click('[data-trade="Υδραυλικός"]'); await p.click('[data-v="Διαρροή"]'); await next();

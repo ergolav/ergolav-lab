@@ -20,12 +20,6 @@ export const EXCLUDE = new Map([
   ['src/material-prices.json', 'τιμές λιστών υλικών: μόνο με MATERIALS_V2_ENABLED (αλλιώς δεν το ζητά η εφαρμογή)'],
   ['src/product-catalog.json.gz', 'πλήρης κατάλογος (~3,3 MB): ποτέ στο precache. Μόνο με PRODUCT_CATALOG_ENABLED, και τότε στο άνοιγμα της οθόνης'],
   ['src/material-keys.json', 'αντιστοίχιση γραμμής → παραλλαγή: μόνο με TECH_PRICES_ENABLED (αλλιώς δεν το ζητά η εφαρμογή)'],
-  // Χάρτης (MAP_ENABLED): ΤΙΠΟΤΑ στο precache — με το flag κλειστό δεν κατεβαίνει ούτε η βιβλιοθήκη· με ανοιχτό φορτώνεται
-  // όταν ανοίξει ο χάρτης (θέλει έτσι κι αλλιώς σήμα για τα tiles, που ΠΟΤΕ δεν μπαίνουν στην cache).
-  ...['maplibre-gl-csp.js', 'maplibre-gl-csp-worker.js', 'maplibre-gl.css'].map(f => ['vendor/maplibre-gl-5.7.3/' + f, 'MapLibre: μόνο με MAP_ENABLED, όταν ανοίξει ο χάρτης']),
-  ['src/map-style.js', 'το σχέδιο του χάρτη: μόνο μαζί με το src/map-ui.js'],
-  ['vendor/maplibre-gl-5.7.3/LICENSE', 'άδεια του MapLibre (BSD-3)'],
-  ['src/map-ui.js', 'χάρτης: μόνο με MAP_ENABLED, όταν ανοίξει ο χάρτης'],
 ]);
 const NOT_APP = new Set(['.nojekyll', '_headers', 'sw.js']);
 const OPEN = '// <precache>', END = '// </precache>';

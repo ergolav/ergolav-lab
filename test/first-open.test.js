@@ -22,7 +22,7 @@ test('χτίσιμο: όλα τα αρχεία του ξεκινήματος σ�
     assert.equal(new Set(files).size, files.length);
     for(const f of files) assert.ok(fs.existsSync(path.join(out, d, 'src', f)), f);
     for(const f of ['app.js', 'parse.js', 'history.js']) assert.ok(files.includes(f), f);
-    for(const f of ['cases-data.js', 'analyses-data.js', 'map-ui.js']) assert.ok(!files.includes(f), `${f}: δεν χρειάζεται για να ανοίξει η εφαρμογή`);
+    for(const f of ['cases-data.js', 'analyses-data.js']) assert.ok(!files.includes(f), `${f}: δεν χρειάζεται για να ανοίξει η εφαρμογή`);
     assert.ok(!files.some(f => f.startsWith('play-')), 'οι οθόνες της νέας έκδοσης φορτώνονται μόνο σε όποιον τις έχει');
   }
   // Κάθε γραμμή στη θέση της: ο αριθμός γραμμής στα λάθη είναι του repo.

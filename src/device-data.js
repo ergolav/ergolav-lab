@@ -52,7 +52,7 @@ export function deviceOnly(uid){
   if(!uid) return '';
   // Τοποθεσία που ξαναφτιάχνεται μόνη της από τη διεύθυνση του πελάτη δεν χάνεται. Χάνονται η θέση, οι σημειώσεις και οι έξτρα διευθύνσεις.
   const at = new Map(list('ergolav.clients').map(c => [c.id, c.address || ''])), place = l => l.uid === uid && (l.lat != null || l.access_notes || (l.address_text || '') !== (at.get(l.client_id) ?? ''));
-  return [list('ergolav.locations').some(place) && 'οι θέσεις στον χάρτη', map('ergolav.expenses')[uid]?.length && 'τα έξοδα', map('ergolav.stamp')[uid] && 'η σφραγίδα', map('ergolav.terms')[uid] && 'οι όροι σου', map('ergolav.workArea')[uid]?.shop && 'η διεύθυνση της βάσης σου',
+  return [list('ergolav.locations').some(place) && 'οι διευθύνσεις με τις σημειώσεις πρόσβασης', map('ergolav.expenses')[uid]?.length && 'τα έξοδα', map('ergolav.stamp')[uid] && 'η σφραγίδα', map('ergolav.terms')[uid] && 'οι όροι σου', map('ergolav.workArea')[uid]?.shop && 'η διεύθυνση της βάσης σου',
     keys().some(k => k?.startsWith('ergolav.max.') && k.includes(uid)) && 'οι σημειώσεις εργασιών', keys().includes('ergolav.work.' + uid) && 'η προσφορά που έχεις στη μέση', oversized(uid) && 'μια πολύ μεγάλη ανάλυση'].filter(Boolean).join(', ');
 }
 

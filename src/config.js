@@ -74,14 +74,13 @@ export const CLIENTS_ENABLED = false;
 // ανταλλαγή πληροφοριών τιμών). true μόνο αφού: τρέξει η 20261218000002_market_prices.sql (dev, μετά prod), είναι ανοιχτό
 // το QUOTES_SYNC_ENABLED, μπει στο Απόρρητο, και αναπτυχθεί η νέα delete-account. Μόνο Pro/Max, ποτέ στο demo.
 export const MARKET_PRICES_ENABLED = false;
-// Χάρτης και τοποθεσίες πελατών (src/locations.js, src/map-ui.js, Edge Function «geocode»): πολλές διευθύνσεις ανά πελάτη,
-// αναζήτηση διεύθυνσης (μόνο μέσω της function, με όριο ανά χρήστη), διόρθωση θέσης με σταυρόνημα, χάρτης ημέρας στο
-// Ημερολόγιο, πλοήγηση με lat,lng. Χρειάζεται και την καρτέλα πελάτη (CLIENTS_ENABLED). false: δεν φορτώνεται ΤΙΠΟΤΑ από
-// τον χάρτη (ούτε η βιβλιοθήκη, ούτε στοιχεία χάρτη) και δεν γίνεται καμία αναζήτηση. Ανοιχτό μόνο στο /max/ (MAX_FLAGS).
-// Στοιχεία χάρτη: tiles.openfreemap.org (δωρεάν, χωρίς εγγύηση): ΠΡΙΝ ανοίξει σε όλους, απόφαση για πάροχο (TILES στο src/map-ui.js).
-export const MAP_ENABLED = false;
-// Θέσεις στον χάρτη και σημειώσεις πρόσβασης στον λογαριασμό (πίνακας client_locations). Κλειστό σε όλους, και στην ομάδα: «οι θέσεις μένουν
-// στη συσκευή» (απόφαση Άγγελου). Ανοίγει μόνο με νέα απόφασή του, μαζί με QUOTES_SYNC_ENABLED και MAP_ENABLED.
+// Πολλές διευθύνσεις ανά πελάτη, με σημειώσεις πρόσβασης και πλοήγηση στο Google Maps με απλό σύνδεσμο (src/locations.js,
+// src/locations-ui.js). Χρειάζεται και την καρτέλα πελάτη (CLIENTS_ENABLED). Ανοιχτό μόνο στο /max/ (MAX_FLAGS).
+// Ο χάρτης, η αναζήτηση διεύθυνσης και η πόλη στο προφίλ αφαιρέθηκαν στις 30/12 (απόφαση Άγγελου): καμία διεύθυνση δεν φεύγει
+// πριν πατηθεί η «Πλοήγηση».
+export const LOCATIONS_ENABLED = false;
+// Διευθύνσεις και σημειώσεις πρόσβασης στον λογαριασμό (πίνακας client_locations). Κλειστό σε όλους, και στην ομάδα: «οι θέσεις μένουν
+// στη συσκευή» (απόφαση Άγγελου). Ανοίγει μόνο με νέα απόφασή του, μαζί με QUOTES_SYNC_ENABLED και LOCATIONS_ENABLED.
 export const LOCATIONS_SYNC_ENABLED = false;
 // Υπογραφή πελάτη (src/signature.js): «Υπογραφή πελάτη» στην προσφορά, υπογραφή με το δάχτυλο, ενότητα «Αποδοχή» στο PDF,
 // «άκυρη – η προσφορά άλλαξε» αν αλλάξει μετά. Μόνο Pro/Max: στο demo (DEMO_MODE) δεν φαίνεται. false: τίποτα δεν φαίνεται.
@@ -109,15 +108,14 @@ export const TRIAL_HASHES = [
 // Από τότε δεν φτιάχνονται νέες προσφορές. Όσες έχει ο καθένας, και οι πελάτες του, φαίνονται και στέλνονται όπως πριν.
 export const TRIAL_UNTIL = '2027-02-01T00:00:00+02:00';
 // Τι βλέπουν: προσφορές, ημερολόγιο, πελάτες, υπογραφή. Όλα αυτά μένουν μόνο στο κινητό τους. ΠΟΤΕ εδώ ό,τι θέλει migration, άδειες
-// καταστημάτων ή το νέο Απόρρητο: χάρτης και αιτήματα (REQUEST…) στέλνουν στοιχεία πελατών (docs/privacy-requests-draft.md). Το test/trial.test.js το ελέγχει.
+// καταστημάτων ή το νέο Απόρρητο: τα αιτήματα (REQUEST…) στέλνουν στοιχεία πελατών (docs/privacy-requests-draft.md). Το test/trial.test.js το ελέγχει.
 export const TRIAL_FLAGS = {DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true};
 // Οι διακόπτες που αλλάζουν ΜΟΝΟ για την ομάδα στο /max/. Νέο feature: κλειστό (false) πιο πάνω, ανοιχτό (true) εδώ.
 // ΠΟΤΕ εδώ διακόπτης που η migration του δεν έχει ✓ στο prod (docs/migrations.md), π.χ. TECH_PRICES_ENABLED, ή που θέλει άδειες καταστημάτων
 // (PRODUCT_CATALOG_ENABLED): το /max/ μιλά με την ΙΔΙΑ Supabase. Το test/max.test.js το ελέγχει.
 // Καρτέλα πελάτη και υπογραφή (απόφαση Άγγελου, 18/12): με το QUOTES_SYNC_ENABLED ανεβαίνουν στον λογαριασμό (από 28/12 για την ομάδα).
 // Το MARKET_PRICES_ENABLED ΟΧΙ: θέλει migration (και νομικό έλεγχο).
-// Χάρτης (απόφαση Άγγελου, 19/12): οι τοποθεσίες μένουν στη συσκευή (χωρίς QUOTES_SYNC_ENABLED)· η αναζήτηση διεύθυνσης
-// θέλει τη migration 20261219000000 και την Edge Function «geocode» — χωρίς αυτές απλώς δεν βρίσκει (ο χάρτης δουλεύει).
+// Διευθύνσεις πελατών (LOCATIONS_ENABLED): μένουν στη συσκευή, και με ανοιχτό QUOTES_SYNC_ENABLED.
 export const ROLES_ENABLED = false;
 export const NETWORK_ENABLED = false;
 export const CLUB_ENABLED = false;
@@ -143,7 +141,7 @@ export const REQUEST_UPDATES_ENABLED = false;
 // 20261228000000_job_safety: μπήκε στο prod 28/12, γι' αυτό είναι ανοιχτό για την ομάδα στο MAX_FLAGS. Κλειστό: κανένα κουμπί, καμία κλήση.
 // Πρέπει να είναι ανοιχτό πριν ανοίξει το REQUESTS_ENABLED σε όλους (Google Play: αναφορά και αποκλεισμός όπου γράφουν χρήστες).
 export const REQUEST_SAFETY_ENABLED = false;
-export const MAX_FLAGS = {CONTACT_ENABLED: true, WORKBENCH_ENABLED: true, ROLES_ENABLED: true, NETWORK_ENABLED: true, CLUB_ENABLED: true, DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, MAP_ENABLED: true, REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: true, REQUEST_PUSH_ENABLED: true, REQUEST_UPDATES_ENABLED: true, REQUEST_SAFETY_ENABLED: true, QUOTES_SYNC_ENABLED: true};
+export const MAX_FLAGS = {CONTACT_ENABLED: true, WORKBENCH_ENABLED: true, ROLES_ENABLED: true, NETWORK_ENABLED: true, CLUB_ENABLED: true, DEMO_MODE: false, CLIENTS_ENABLED: true, SIGNATURE_ENABLED: true, LOCATIONS_ENABLED: true, REQUESTS_ENABLED: true, REQUEST_PHOTOS_ENABLED: true, REQUEST_PUSH_ENABLED: true, REQUEST_UPDATES_ENABLED: true, REQUEST_SAFETY_ENABLED: true, QUOTES_SYNC_ENABLED: true};
 // Αναφορά σφαλμάτων στο Sentry (src/monitor.js, docs/monitoring.md). Κενό = τίποτα δεν στέλνεται. Το DSN είναι δημόσιο.
 // Όταν μπει: και το host του (π.χ. https://o123.ingest.de.sentry.io) στο connect-src του index.html και του _headers.
 export const SENTRY_DSN = '';

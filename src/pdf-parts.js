@@ -9,7 +9,7 @@ export const titleCase = s => String(s ?? '').replace(/\s+/g, ' ').trim()
 
 /**
  * «Προς»: όνομα, διεύθυνση και περιοχή (και τηλέφωνο πελάτη, αν γράφτηκε). client: ο πελάτης της προσφοράς (ή null),
- * location: η τοποθεσία της (MAP_ENABLED, ή null). Χωρίς κανένα στοιχείο: «—».
+ * location: η τοποθεσία της (LOCATIONS_ENABLED, ή null). Χωρίς κανένα στοιχείο: «—».
  */
 export function recipient(q, {client = null, location = null} = {}){
   const {name, area} = splitClient(q.client || '');

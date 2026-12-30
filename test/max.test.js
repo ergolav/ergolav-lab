@@ -38,8 +38,8 @@ test('MAX_FLAGS: μόνο υπαρκτοί διακόπτες, ποτέ όσοι
   assert.equal(CONFIG.LOCATIONS_SYNC_ENABLED, false, 'οι θέσεις μένουν στη συσκευή');
   if(CONFIG.MAX_FLAGS.QUOTES_SYNC_ENABLED) for(const m of ['20261123000000_quotes', '20261203000000_user_settings', '20261218000000_clients', '20261218000001_quote_signatures'])
     assert.match(read('docs/migrations.md'), new RegExp(`^\\| \\d+ \\| \`${m}\` \\|.*\\| ✓ \\| ✓ \\|`, 'm'), m);
-  // Ο χάρτης θέλει την καρτέλα πελάτη (οι τοποθεσίες ανήκουν σε πελάτη).
-  if(CONFIG.MAX_FLAGS.MAP_ENABLED) assert.equal(CONFIG.MAX_FLAGS.CLIENTS_ENABLED, true);
+  // Οι διευθύνσεις ανήκουν σε πελάτη.
+  if(CONFIG.MAX_FLAGS.LOCATIONS_ENABLED) assert.equal(CONFIG.MAX_FLAGS.CLIENTS_ENABLED, true);
 });
 
 test('team.js: αποτύπωμα ανεξάρτητο από κεφαλαία/κενά· ομάδα μόνο στο /max/ και μόνο για τη λίστα', async () => {

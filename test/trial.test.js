@@ -73,9 +73,9 @@ test('ο σύνδεσμος που αντιγράφεται ανοίγει τη 
 test('config: μόνο αποτυπώματα, σωστή ημερομηνία, και κανένας διακόπτης που στέλνει στοιχεία πελατών ή θέλει τη βάση', () => {
   for(const h of CONFIG.TRIAL_HASHES) assert.match(h, /^[0-9a-f]{64}$/);
   assert.match(CONFIG.TRIAL_UNTIL, /^\d{4}-\d\d-\d\dT00:00:00\+0[23]:00$/); assert.ok(Date.parse(CONFIG.TRIAL_UNTIL) > 0);
-  // Ό,τι δεν είναι εδώ θέλει απόφαση: ο χάρτης στέλνει διευθύνσεις, τα αιτήματα στοιχεία πελατών, και το Απόρρητο δεν τα λέει ακόμα (docs/privacy-requests-draft.md).
+  // Ό,τι δεν είναι εδώ θέλει απόφαση: τα αιτήματα στέλνουν στοιχεία πελατών, και το Απόρρητο δεν τα λέει ακόμα (docs/privacy-requests-draft.md).
   assert.deepEqual(Object.keys(CONFIG.TRIAL_FLAGS).sort(), ['CLIENTS_ENABLED', 'DEMO_MODE', 'SIGNATURE_ENABLED']);
-  assert.deepEqual([CONFIG.MAP_ENABLED, CONFIG.REQUESTS_ENABLED, CONFIG.QUOTES_SYNC_ENABLED, CONFIG.PRODUCT_CATALOG_ENABLED, CONFIG.PRICE_COMPARE_ENABLED], [false, false, false, false, false], 'οι υδραυλικοί παίρνουν τα υπόλοιπα από τις δημόσιες τιμές');
+  assert.deepEqual([CONFIG.LOCATIONS_ENABLED, CONFIG.REQUESTS_ENABLED, CONFIG.QUOTES_SYNC_ENABLED, CONFIG.PRODUCT_CATALOG_ENABLED, CONFIG.PRICE_COMPARE_ENABLED], [false, false, false, false, false], 'οι υδραυλικοί παίρνουν τα υπόλοιπα από τις δημόσιες τιμές');
   const app = read('src/app.js');
   assert.match(app, /^const FLAGS = TRIAL && PLAY \? \{\.\.\.CONFIG, \.\.\.CONFIG\.TRIAL_FLAGS\} :/m);
   assert.match(app, /^const LIVE = CONFIG\.INTERNAL_BUILD === true && !TRIAL && /m);

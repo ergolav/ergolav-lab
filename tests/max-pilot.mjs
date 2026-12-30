@@ -139,7 +139,7 @@ try {
     assert.equal(await p.isVisible('#pilotType'),pilot);
     assert.equal(await p.isVisible('#statsOpen'),dir==='max' && user===team && !pilot);
     if(pilot){
-      assert.equal(await p.isVisible('#mapOpen'),false);
+      assert.equal(await p.locator('#mapOpen').count(),0);
       assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       await p.tap('#quotesOpen');
       await p.waitForSelector('#calEmpty');

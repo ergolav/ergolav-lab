@@ -24,7 +24,7 @@ const count = n => n === 1 ? '1 προσφορά' : `${n} προσφορές`;
  * show/cta: της εφαρμογής. onOpen(no): άνοιγμα του PDF της προσφοράς (ίδιο με το ιστορικό). onNew(): νέα προσφορά.
  * onChange(): άλλαξε κάτι (σβήσιμο, ημερομηνία, κατάσταση). now(): η ώρα (για τα τεστ).
  * hub: οι Προσφορές της νέας έκδοσης (src/play-calendar.js): «Μήνας | Λίστα | Κέρδη», μέρες που γεμίζουν, «Βρες μου κενό». null: όπως πριν.
- * tools: «Διόρθωση» και «Αντιγραφή» σε κάθε προσφορά (νέα έκδοση, src/play-quotes.js): (q) → html των κουμπιών, και open(κλειδί, αντίγραφο). null: όπως πριν.
+ * tools: «Διόρθωση» και «Κατέβασε PDF» σε κάθε προσφορά (νέα έκδοση, src/play-quotes.js): (q) → html των κουμπιών, open(κλειδί) για τη διόρθωση, save(κλειδί, κουμπί) για το αρχείο. null: όπως πριν.
  * dayMap(el, jobs, day): χάρτης της μέρας (MAP_ENABLED)· με αυτό η μέρα έχει εναλλαγή «Λίστα / Χάρτης». null: όπως πριν.
  */
 export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, now = Date.now, dayMap = null, hub = null, tools = null}){
@@ -218,7 +218,8 @@ export function mountCalendar({show, cta, onOpen, onNew, onChange = () => {}, no
     if(a === 'find') return hub.find();
     if(a === 'cost-new' || b.dataset.cost) return hub.expense(b.dataset.cost ? +b.dataset.cost : null);
     if(a === 'open') return onOpen(no);
-    if(a === 'edit' || a === 'copy') return tools?.open(no, a === 'copy');
+    if(a === 'edit') return tools?.open(no);
+    if(a === 'pdf') return tools?.save(no, b);
     if(a === 'new') return onNew();
     if(a === 'date') return openDate(no);
     if(a === 'status') return openStatus(no);

@@ -6,7 +6,8 @@ import { parseAmount, toCents, formatQty } from './number.js';
 import { icon } from './icons.js';
 import { esc } from './html.js';
 
-export const PEN = icon('M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19 4 20ZM13.5 7l3.5 3.5'), COPY = icon('M9 9h11v11H9zM15 9V4H4v11h5');
+export const DOWN = icon('M12 4v11M7 10.5l5 5 5-5M5 20h14');
+export const PEN = icon('M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19 4 20ZM13.5 7l3.5 3.5');
 const NOT_KEPT = 'Δεν αποθηκεύτηκε σε αυτή τη συσκευή.';
 const plain = c => (c / 100).toFixed(2).replace('.', ',').replace(',00', '');
 
@@ -54,7 +55,7 @@ export function mountQuoteTools({show, cta, eur, get, save, newId, number, taken
   function open(key, copy, back){
     const q = get(key);
     if(!q) return gone();
-    if(!copy && locked(q)) return say('Ο πελάτης την έχει αποδεχτεί, γι’ αυτό δεν αλλάζει. Μπορείς να την αντιγράψεις.');
+    if(!copy && locked(q)) return say('Ο πελάτης την έχει αποδεχτεί, γι’ αυτό δεν αλλάζει. Μπορείς να φτιάξεις ίδια για νέο πελάτη.');
     now = {key, q, d: draftOf(q), copy, back, bad: new Set()};
     const no = copy ? number() : q.no;
     E.innerHTML = `<h1>${copy ? 'Αντίγραφο για νέο πελάτη' : 'Διόρθωση προσφοράς'}</h1>

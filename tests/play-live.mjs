@@ -1603,7 +1603,7 @@ async function trialover(w){
   await p.evaluate(() => { sessionStorage['ergolav.draft'] = '{"screen":"s-listen","text":"δύο βρύσες","client":""}'; }); p.over = true; await visit(p); await p.waitForSelector('#s-start.on'); await says(p, '#s-start', /Η δοκιμή τελείωσε[^]*30 Νοεμβρίου/); assert.equal(await p.isVisible('#workBox'), false, 'μισή προσφορά μετά το τέλος'); assert.deepEqual([await p.innerText('#demoBar'), await p.innerText('#step')], ['Η δοκιμή τελείωσε', 'Αρχική']);
   for(const id of ['#mic', '#pilotType', '#client', '#playClient', '#cta', '.play-voice']) assert.equal(await p.locator(id + ':visible').count(), 0, id); await step(p, 'over-home');
   // Από τις προσφορές ανοίγει το PDF και στέλνεται· από πουθενά νέα.
-  await p.locator('#startGrid button:visible').filter({hasText: 'Προσφορές'}).click(); await p.waitForSelector('#s-history.on'); await step(p, 'over-list'); assert.equal(await p.locator('#histNew:visible').count(), 0); assert.equal(await p.locator('#s-history [data-a=edit],#s-history [data-a=copy]').count(), 0); await p.locator('#s-history').getByText('Μαρία Δοκιμή').first().click(); await p.waitForSelector('#s-pdf.on');
+  await p.locator('#startGrid button:visible').filter({hasText: 'Προσφορές'}).click(); await p.waitForSelector('#s-history.on'); await step(p, 'over-list'); assert.equal(await p.locator('#histNew:visible').count(), 0); assert.equal(await p.locator('#s-history [data-a=edit],#s-history [data-a=pdf]').count(), 0); await p.locator('#s-history').getByText('Μαρία Δοκιμή').first().click(); await p.waitForSelector('#s-pdf.on');
   await says(p, '#ctaBtn', /Στείλε/); await step(p, 'over-pdf'); assert.equal(await p.getByRole('button', {name: 'Νέα προσφορά'}).count(), 0); assert.deepEqual([p.told.length, p.errors], [p.told.length, []]);
   // Και από την καρτέλα του πελάτη: τη βλέπει, χωρίς δρόμο για νέα προσφορά.
   await p.click('#histBack').catch(() => {}); await visit(p); await p.waitForSelector('#s-start.on'); await p.locator('#startGrid button:visible').filter({hasText: 'Πελάτες'}).click(); await p.waitForSelector('#s-clients.on'); await p.locator('#s-clients').getByText('Μαρία Δοκιμή').first().click(); await p.waitForTimeout(300); await step(p, 'over-client');
@@ -1633,8 +1633,12 @@ async function change(w){
   const r = q.rows[0], mat = q.sum.mat - r.mat + Math.round(r.mat * (r.qty + 1) / r.qty), total = mat + 9000 + Math.round((mat + 9000) * q.vatRate / 100);
   await money(E + ' .t.big', total); await t.click('#ctaBtn'); await t.waitForSelector('#s-pdf.on'); await says(t, '#playMsg', /Αρ\. 1 άλλαξε/); await money('#pdf .g', total); await says(t, '#ctaBtn', /^Στείλε ξανά/); await step(t, 'change-pdf'); await big('PDF');
   const [e, ...no] = await all(); assert.equal(no.length, 0); assert.deepEqual([e.id, e.no, e.sum.total, e.status, e.client_id, e.terms.days], [q.id, 1, total, 'draft', q.client_id, 30]);
-  // Αντιγραφή από το PDF: θέλει όνομα, και ρωτά για πελάτη με το ίδιο όνομα.
-  await t.click('#pdfActs [data-a=copy]'); await t.waitForSelector(E + '.on'); await says(t, E, /νέα προσφορά με Αρ\. 2/); await t.click('#ctaBtn'); await says(t, '#playMsg', /Γράψε πρώτα τον νέο πελάτη/); assert.equal((await all()).length, 1);
+  // «Κατέβασε PDF»: κατεβαίνει αμέσως, από το PDF και από τη λίστα, χωρίς να αλλάξει οθόνη ή κατάσταση.
+  const grab = async sel => { const [d] = await Promise.all([t.waitForEvent('download'), t.click(sel)]); assert.equal(d.suggestedFilename(), 'Prosfora-1-Maria-Dokimi.pdf'); assert.ok(fs.readFileSync(await d.path(), 'latin1').startsWith('%PDF-')); await says(t, '#playMsg', /Κατέβηκε το Prosfora-1/); };
+  await grab('#pdfActs [data-a=pdf]'); assert.equal(await t.isVisible('#s-pdf.on'), true); await list(); await grab('[data-a=pdf]:visible'); await says(t, '#s-history.on', /Κατέβασε PDF/); await step(t, 'change-saved'); assert.equal((await all())[0].status, 'draft');
+  await t.locator('#s-history').getByText('Μαρία Δοκιμή').locator('visible=true').first().click(); await t.waitForSelector('#s-pdf.on'); await t.locator('#pdfCopy').scrollIntoViewIfNeeded(); await step(t, 'change-copylink');
+  // Ίδια για νέο πελάτη: θέλει όνομα, και ρωτά για πελάτη με το ίδιο όνομα.
+  await t.click('#pdfCopy'); await t.waitForSelector(E + '.on'); await says(t, E, /νέα προσφορά με Αρ\. 2/); await t.click('#ctaBtn'); await says(t, '#playMsg', /Γράψε πρώτα τον νέο πελάτη/); assert.equal((await all()).length, 1);
   await t.fill('#qeClient', 'Μαρία Δοκιμή'); await t.click('#ctaBtn'); await t.waitForSelector('#sameAsk[open]'); await step(t, 'change-same'); await t.click('#sameNo'); await t.waitForSelector('#s-pdf.on'); await says(t, '#pdfTitle', /Αρ\. 2/); await money('#pdf .g', total);
   const two = await all(), c = two.find(x => x.no === 2); assert.equal(two.length, 2); assert.ok(c.client_id && c.client_id !== q.client_id, 'ενώθηκε με άλλον πελάτη'); assert.deepEqual([c.sum.total, c.status, c.scheduled_date, c.terms.dep], [total, 'draft', null, 30]);
   // Αφαίρεση και αναίρεση. Άδεια προσφορά δεν αποθηκεύεται.
@@ -1652,9 +1656,9 @@ async function change(w){
   await t.evaluate(() => { [localStorage['ergolav.quotes'], localStorage['ergolav.sync.owners']] = window.was; });
   // Αποδεκτή από τον πελάτη: μόνο αντιγραφή.
   await t.evaluate(([uid, id]) => { const k = 'ergolav.play.links', v = JSON.parse(localStorage[k] || '{}'); v[uid] = {q: {}, sent: {}, next: null, ...v[uid], won: [id]}; localStorage[k] = JSON.stringify(v); }, [USERS.tech.id, q.id]);
-  await list(); assert.deepEqual([await t.locator('[data-a=edit]:visible').count(), await t.locator('[data-a=copy]:visible').count()], [1, 2]);
+  await list(); assert.deepEqual([await t.locator('[data-a=edit]:visible').count(), await t.locator('[data-a=pdf]:visible').count()], [1, 2]);
   // Στο /app/ τίποτα από αυτά.
-  await visit(t, ORIGIN + '/app/'); assert.equal(await t.locator('#termsOpen,#backupOpen,#s-backup,#s-qedit,#pdfActs,[data-a=edit]').count(), 0); assert.deepEqual(t.errors, []); await t.context().close();
+  await visit(t, ORIGIN + '/app/'); assert.equal(await t.locator('#termsOpen,#backupOpen,#s-backup,#s-qedit,#pdfActs,#pdfCopy,[data-a=edit]').count(), 0); assert.deepEqual(t.errors, []); await t.context().close();
   console.log('change', w, 'OK');
 }
 

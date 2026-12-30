@@ -1067,6 +1067,16 @@ main:has(> :is(#s-roles,#s-club,#s-network,#s-requester).on) ~ .disclaimer{displ
 .play .qe-lines .qty input{width:60px;height:44px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;font-weight:700;text-align:center;text-decoration:underline dotted;text-underline-offset:3px}
 .play .qe-lines .qty .u{min-width:0;padding-right:4px}
 .play .qe-lines .parsed:empty{display:none}
+.play .bk-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.play .bk-row:last-child{border:0}
+.play .bk-row span{color:var(--dim)}
+.play .bk-row b{display:inline;text-align:right}
+.play .bk-say p{margin-top:14px;font-weight:600;color:color-mix(in srgb,var(--ok) 86%,var(--ink))}
+.play .bk-say p.bad{color:var(--err)}
+.play .bk-say a{display:inline-flex;align-items:center;min-height:44px;color:var(--pen)}
+/* Το html2pdf απλώνει αόρατο πέπλο σε όλη την οθόνη όσο δουλεύει: χωρίς αυτό, το «Πίσω» δεν πιάνει μέχρι να τελειώσουν όλες. */
+.play .html2pdf__overlay{pointer-events:none}
+.play .bk-more{margin-top:14px;text-align:center;color:var(--dim)}
 .play .qe-h2{font-size:17px;margin:22px 0 8px}
 .play .qe-chips{display:flex;flex-wrap:wrap;gap:8px}
 .play .qe-chips .wchip{min-height:48px;background:var(--paper)}

@@ -5,6 +5,7 @@
 // Αλλαγές μόνο σε αντίγραφο, κανένα εξωτερικό αίτημα. Από τη ρίζα: PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node tests/new-version.mjs
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,12 +22,14 @@ const deploy = commit => execFileSync(process.execPath, ['tools/build-pages.mjs'
 const version = d => /^const VERSION = '(.+)';$/m.exec(fs.readFileSync(at(`_site/${d}/sw.js`), 'utf8'))[1];
 
 const MIME = {js: 'text/javascript', mjs: 'text/javascript', html: 'text/html', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json'};
-let asked = [];
+let asked = [], sent = [];
 const server = createServer((req, res) => {
   const name = new URL(req.url, 'http://x').pathname, f = at('_site' + (name.endsWith('/') ? name + 'index.html' : name)); asked.push(name);
   if(!f.startsWith(at('_site') + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return res.writeHead(404).end();
   // Όπως το GitHub Pages: 10 λεπτά στην cache του browser. Η νέα έκδοση δεν πρέπει να πάρει παλιά αρχεία από εκεί.
-  res.writeHead(200, {'Content-Type': MIME[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'max-age=600'}).end(fs.readFileSync(f));
+  const body = fs.readFileSync(f), etag = `"${createHash('sha1').update(body).digest('hex')}"`, head = {'Content-Type': MIME[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'max-age=600', ETag: etag};
+  if(req.headers['if-none-match'] === etag) return res.writeHead(304, head).end();
+  sent.push(name); res.writeHead(200, head).end(body);
 });
 
 // Τα εξωτερικά αιτήματα κόβονται στο DNS και όχι με route(), που θα έκλεινε και την cache του browser.
@@ -41,17 +44,19 @@ try {
   /** Ζητά έλεγχο για νέα έκδοση, όπως κάνει ο browser στο άνοιγμα. true: βρήκε. */
   const check = p => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); return !!(r.installing || r.waiting); });
   /** Ποιο commit άνοιξε, αν έχει τον νέο κώδικα, και τι κρατά το κινητό για αυτή την εφαρμογή. */
-  const has = p => p.evaluate(async () => ({commit: document.getElementById('build').textContent, fresh: (await (await fetch('src/dates.js')).text()).includes('// νέος κώδικας'),
+  const has = p => p.evaluate(async () => ({commit: document.getElementById('build').textContent, fresh: (await (await fetch('src/dates.js')).text()).includes('νέος κώδικας'),
     caches: (await caches.keys()).filter(k => k.startsWith(`ergolav-${location.pathname}-`)), worker: !!await navigator.serviceWorker.getRegistration()}));
   const holds = (commit, fresh) => both(async (p, d) => assert.deepEqual(await has(p), {commit, fresh, caches: [`ergolav-/${d}/-${version(d)}`], worker: true}, d));
 
   deploy('aaaaaaa'); await both(async (p, d) => { await p.goto(`${origin}/${d}/`); await installed(p); }); await holds('aaaaaaa', false);
+  // Πρώτη επίσκεψη: ό,τι κατέβασε η σελίδα δεν το ξανακατεβάζει ο service worker, μόνο ρωτά αν άλλαξε.
+  for(const d of ['app', 'max']) for(const f of ['app', 'parse', 'history', 'account']) assert.equal(sent.filter(x => x === `/${d}/src/${f}.js`).length, 1, `${d}: ${f}.js κατέβηκε δύο φορές`);
 
   deploy('bbbbbbb'); asked = [];
   await both(async (p, d) => { assert.equal(await check(p), false, `${d}: νέα έκδοση χωρίς να αλλάξει αρχείο`); assert.equal(await p.isVisible('#updateBar'), false, d); });
   assert.deepEqual([...new Set(asked)].sort(), ['/app/sw.js', '/max/sw.js'], 'μόνο ο έλεγχος, κανένα κατέβασμα'); await holds('aaaaaaa', false);
 
-  edit('src/dates.js', s => s + '\n// νέος κώδικας\n'); deploy('ccccccc');
+  edit('src/dates.js', s => s + "\nexport const fresh = 'νέος κώδικας';\n"); deploy('ccccccc');
   await both(async (p, d) => { p.loads = 0; assert.equal(await check(p), true, `${d}: δεν είδε τη νέα έκδοση`); await p.waitForSelector('#updateBar:not([hidden])'); });
   await phones.app.waitForTimeout(1500);
   await both(async (p, d) => { const {commit, fresh} = await has(p); assert.deepEqual([p.loads, commit, fresh], [0, 'aaaaaaa', false], `${d}: άλλαξε πριν το πάτημα`); });

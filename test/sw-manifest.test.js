@@ -143,7 +143,7 @@ on('sw.js: μόνο GET του ίδιου origin/scope, caches μόνο «ergola
   assert.match(sw, /url\.origin !== SCOPE\.origin \|\| !url\.pathname\.startsWith\(SCOPE\.pathname\)\) return;/);
   assert.match(sw, /const PREFIX = `ergolav-\$\{SCOPE\.pathname\}-`;/);
   assert.match(sw, /name\.startsWith\(PREFIX\) && name !== CACHE/);
-  assert.match(sw, /cache:\s*'reload'/);
+  assert.match(sw, /cache:\s*'no-cache'/, 'ποτέ αρχείο από την HTTP cache χωρίς να ρωτηθεί ο server');
   assert.match(sw, /ignoreSearch: true/);
   assert.ok(!/\.put\(/.test(sw), 'καμία αποθήκευση απαντήσεων την ώρα της χρήσης: μόνο τα αρχεία της λίστας');
   assert.deepEqual(sw.match(/.*skipWaiting\(\).*/g), ["  if(event.data === 'skipWaiting') self.skipWaiting();"],

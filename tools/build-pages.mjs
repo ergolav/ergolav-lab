@@ -41,6 +41,7 @@ export function build({out = path.join(repo, '_site'), version = ''} = {}){
     for(const f of NOT_PUBLIC) fs.rmSync(path.join(out, dir, f), {force: true});
   }
   maxify(path.join(out, MAX_DIR));
+  for(const dir of [APP_DIR, MAX_DIR]){ slim(path.join(out, dir)); preload(path.join(out, dir)); }
   // Πριν από το stamp: το ?v= αλλάζει σε κάθε commit, και τα κινητά θα κατέβαζαν τα πάντα χωρίς να έχει αλλάξει κάτι.
   const app = precache(path.join(out, APP_DIR));
   precache(path.join(out, MAX_DIR), own => `${app}-max${own.slice(0, 6)}`);
@@ -88,12 +89,39 @@ export function maxify(dir){
   if(!html.includes('<meta name="robots" content="noindex">')) throw new Error('index.html χωρίς noindex');
 }
 
+/** Γραμμές που είναι ολόκληρες σχόλιο (// … ή /** … *\/ σε μία γραμμή). Μένουν κενές, ώστε ο αριθμός γραμμής στα λάθη να είναι του repo. */
+export const COMMENT_LINE = /^[ \t]*(?:\/\/.*|\/\*\*(?:(?!\*\/).)*\*\/[ \t]*)$/gm;
+
+/** Τα σχόλια δεν ανεβαίνουν: είναι περίπου το ένα τέταρτο από όσα κατεβάζει το κινητό. Όχι σε ξένο κώδικα (άδεια χρήσης). Φρουρός: test/first-open.test.js. */
+function slim(dir){
+  for(const f of fs.readdirSync(path.join(dir, 'src'))) if(f.endsWith('.js') && !f.startsWith('qr-')){
+    const file = path.join(dir, 'src', f);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(COMMENT_LINE, ''));
+  }
+}
+
+/** Όλα τα αρχεία του ξεκινήματος στο index.html. Αλλιώς ο browser τα βρίσκει ένα επίπεδο imports τη φορά, και σε αργό δίκτυο κάθε επίπεδο κοστίζει.
+ *  Μόνο όσα φορτώνει σε όλους: τις οθόνες της νέας έκδοσης δεν τις ζητά ο browser κάποιου που δεν τις έχει (tests/play-preview.mjs). */
+function preload(dir){
+  const src = path.join(dir, 'src'), seen = new Set(), todo = ['app.js'];
+  for(const f of todo){
+    if(seen.has(f)) continue;
+    seen.add(f);
+    for(const m of fs.readFileSync(path.join(src, f), 'utf8').matchAll(/from '\.\/([A-Za-z0-9_.-]+\.js)'/g)) todo.push(m[1]);
+  }
+  const index = path.join(dir, 'index.html'), html = fs.readFileSync(index, 'utf8'), at = '<script src="src/no-start.js">';
+  if(html.split(at).length !== 2) throw new Error('index.html χωρίς ' + at);
+  // Στο τέλος της σελίδας: πρώτα να φανεί η ίδια η σελίδα.
+  fs.writeFileSync(index, html.replace(at, [...seen].map(f => `<link rel="modulepreload" href="src/${f}">\n`).join('') + at));
+}
+
 /** ?v=<έκδοση> σε κάθε import, στο src/app.js και στο src/no-start.js, με φρουρούς: αρχείο χωρίς ?v= θα έμενε παλιό στο κινητό. */
 export function stamp(appDir, v){
   if(!/^[0-9a-f]{7,40}$/.test(v)) throw new Error(`Άκυρη έκδοση: ${v}`);
   const index = path.join(appDir, 'index.html');
   const html = fs.readFileSync(index, 'utf8')
     .replace(/src="src\/(app|no-start)\.js"/g, `src="src/$1.js?v=${v}"`)
+    .replace(/(<link rel="modulepreload" href="src\/[A-Za-z0-9_.-]+\.js)"/g, `$1?v=${v}"`)
     .replace(/id="build">dev</, `id="build">${v}<`);
   for(const f of ['app', 'no-start']) if(!html.includes(`src/${f}.js?v=${v}`)) throw new Error(`index.html χωρίς ${f}.js?v=`);
   fs.writeFileSync(index, html);

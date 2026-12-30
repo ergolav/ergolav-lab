@@ -2,11 +2,10 @@
 // της Φάσης 4, ή η εκδοχή του τεχνίτη). Ο τεχνίτης τη βλέπει πριν φύγει. Πατά μια ενότητα ή ένα βήμα → «Άλλαξέ το»
 // → το AI ξαναγράφει μόνο εκείνο το σημείο → πριν/μετά δίπλα δίπλα → «Κράτα το νέο». Και «Οι κανόνες μου».
 // Το PDF βγαίνει και χωρίς σύνδεση· σύνδεση θέλει μόνο το «Άλλαξέ το».
-import { ANALYSES } from './analyses-data.js';
 import { SECTIONS, LICENSED_NOTE } from './analysis-schema.js';
 import { quoteTasks, WHY } from './tasks.js';
 import * as CONFIG from './config.js';
-import { CASE_DATA } from './cases-data.js';
+import { CASE_DATA, ANALYSES, analysisReady, loadAnalysisData } from './analysis-data.js';
 import { pickAnalysis, pickTag, voiceFor } from './case-pick.js';
 import { pickRules, quotePicks, quoteEdits, quoteSnapshot, saveQuoteSnapshot, caseRules, removeCaseRule, speechRule, removeSpeechRule,
   editRules, removeEditRule, restoreAll } from './allaxe-store.js';
@@ -101,7 +100,16 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
   const status = msg => { $('anStatus').textContent = msg || ''; $('anStatus').hidden = !msg; };
 
   // ── Η οθόνη και το PDF
-  function open(){
+  async function open(){
+    if(!analysisReady()){
+      const q = quote().no, was = document.querySelector('.screen.on');
+      $('anOpen').disabled = true; $('anOpen').textContent = 'Φορτώνει…';
+      const ok = await loadAnalysisData().then(() => true, () => false);
+      $('anOpen').disabled = false;
+      if(quote()?.no !== q || !was?.classList.contains('on')) return;      // έφυγε στο μεταξύ
+      refreshEntry(false);
+      if(!ok) return;
+    }
     syncThen();
     ({docs, without, items = []} = collect(quote()));
     show('s-analysis', 'Ανάλυση εργασιών');
@@ -200,6 +208,14 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
   const ghost = () => Date.now() - shownAt < 700;
   function refreshEntry(shown = true){
     if(shown) shownAt = Date.now();
+    if(!analysisReady()){
+      $('anEntryText').textContent = 'Δεύτερο PDF με τα στάδια των εργασιών, στο ίδιο στυλ με την προσφορά.';
+      $('anOpen').hidden = false; $('anOpen').textContent = 'Φτιάξε και ανάλυση εργασιών'; $('anRemove').hidden = true;
+      const q = quote().no;
+      loadAnalysisData().then(() => { if(quote()?.no === q && $('s-pdf').classList.contains('on')) refreshEntry(false); },
+        () => { if(quote()?.no === q) $('anEntryText').textContent = 'Η ανάλυση δεν κατέβηκε ακόμα. Θέλει σήμα την πρώτη φορά. Πάτα για να ξαναδοκιμάσεις.'; });
+      return;
+    }
     const c = ALLAXE_BOT_ENABLED ? collect(quote()) : null;
     const n = c ? c.docs.length : analysisFor(quote().lines).tasks.length, todo = c?.items?.length || 0;
     $('anEntryText').textContent = attached ? 'Θα σταλεί μαζί με την προσφορά, ως δεύτερο PDF.'
@@ -337,6 +353,7 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
   }
   // Η βιβλιοθήκη του μάστορα (είδη εκτός καταλόγου): τη βλέπει, την αλλάζει (ξανά από το bot) ή τη σβήνει.
   function paintLibrary(){
+    if(!analysisReady()) return void loadAnalysisData().then(paintLibrary, () => {});
     const box = $('botLibrary'), all = Object.entries(library()).sort((a, b) => a[1].name.localeCompare(b[1].name, 'el'));
     box.hidden = false;
     const kind = e => e.kind === 'generic' ? `γενική ανάλυση · ${CASE_DATA.genericCategories.find(g => g.id === e.category)?.name || ''}`
@@ -526,5 +543,8 @@ export function mountAnalysis({show, cta, quote, head, fileName, quoteFile, onRe
   // syncNow: γύρος για τον συγχρονισμό του λογαριασμού· force = τώρα (αποσύνδεση), αλλιώς το πολύ μία φορά το λεπτό.
   // Το αποτέλεσμα ή null (χωρίς σήμα/σφάλμα/δεν ήταν η ώρα του)· true χωρίς το flag.
   const syncNow = async (force = false) => { if(!sync) return true; const r = await sync(force); if(r?.pulled){ paintMyRules(); if(onScreen()) reload(); } return r ?? null; };
+  // Λίγο μετά το άνοιγμα, ώστε να είναι έτοιμα (και χωρίς σήμα) πριν τα χρειαστεί.
+  const early = () => setTimeout(() => void loadAnalysisData().catch(() => {}), 1000);
+  if(document.readyState === 'complete') early(); else window.addEventListener('load', early, {once: true});
   return {open, reset, refreshEntry, openRules, detach, syncNow, rulesCount: () => listRules().length + (ALLAXE_BOT_ENABLED ? botRules().length : 0)};
 }

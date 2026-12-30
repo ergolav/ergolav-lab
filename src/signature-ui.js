@@ -1,7 +1,8 @@
 // Πεδίο υπογραφής πλήρους οθόνης (SIGNATURE_ENABLED): δάχτυλο (ή γραφίδα/ποντίκι) σε canvas με pointer events, ώστε να
-// δουλεύει ίδια σε iOS και Android. «Καθαρισμός», «Αποθήκευση», «Άκυρο». Η εικόνα αποθηκεύεται ως μικρό PNG (μαύρη
+// δουλεύει ίδια σε iOS και Android. «Καθαρισμός», «Αποθήκευση», «Άκυρο». Η εικόνα αποθηκεύεται ως μικρό PNG (src/small-png.js: μαύρη
 // γραμμή σε διάφανο φόντο, κομμένο στο μέρος που έχει υπογραφή, ≤ 600 px πλάτος) — βλ. MAX_PNG στο src/signature.js.
 import { acceptText, looksSigned, MAX_PNG } from './signature.js';
+import { smallPng } from './small-png.js';
 
 const $ = id => document.getElementById(id);
 
@@ -58,7 +59,9 @@ export function mountSignaturePad({onSave}){
       const c = out.getContext('2d');
       c.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
       for(const s of strokes) line(c, s, 2.6);
-      const url = out.toDataURL('image/png');
+      const {data} = c.getImageData(0, 0, out.width, out.height), alpha = new Uint8Array(data.length / 4);
+      for(let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
+      const url = smallPng(alpha, out.width, out.height);
       if(url.length <= MAX_PNG) return url;
     }
     return 'too-big';

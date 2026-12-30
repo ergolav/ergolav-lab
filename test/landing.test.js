@@ -8,7 +8,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import * as CONFIG from '../src/config.js';
 import { build, APP_FILES } from '../tools/build-pages.mjs';
-import { buildManifest, render, isOff } from '../tools/sw-manifest.mjs';
+import { buildManifest, render, readSw, isOff } from '../tools/sw-manifest.mjs';
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const landing = read('landing/index.html');
@@ -141,7 +141,8 @@ test('build: το site στη ρίζα, η εφαρμογή στο app/, τίπ�
     assert.equal(fs.readFileSync(path.join(out, 'fonts/fonts.css'), 'utf8'), read('landing/fonts/fonts.css'));
     assert.equal(fs.readFileSync(path.join(out, 'sw.js'), 'utf8'), read('landing/sw.js'), 'ρίζα: ο φρουρός, όχι ο service worker της εφαρμογής');
     const sw = read('sw.js');
-    assert.equal(fs.readFileSync(path.join(out, 'app/sw.js'), 'utf8'), isOff(sw) ? sw : render(sw, buildManifest()), 'της εφαρμογής, με τη λίστα και το VERSION');
+    const built = fs.readFileSync(path.join(out, 'app/sw.js'), 'utf8');      // το VERSION βγαίνει από τα αρχεία όπως ανεβαίνουν: test/sw-manifest.test.js
+    assert.equal(built, isOff(sw) ? sw : render(sw, {version: readSw(built).version, files: buildManifest().files}), 'της εφαρμογής, με τη λίστα και το VERSION');
     const html = fs.readFileSync(path.join(out, 'app/index.html'), 'utf8');
     assert.match(html, /<meta name="robots" content="noindex">/);
     assert.match(html, /src="src\/app\.js\?v=abcdef1"/);

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import * as CONFIG from '../src/config.js';
 import { emailHash, isTeam, flagsFor, TEAM_SALT } from '../src/team.js';
-import { build, APP_DIR, MAX_DIR, MAX_BUILD } from '../tools/build-pages.mjs';
+import { build, APP_DIR, MAX_DIR, MAX_BUILD, COMMENT_LINE } from '../tools/build-pages.mjs';
 
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const flag = (js, name) => js.match(new RegExp(`^export const ${name} = (true|false);$`, 'm'))?.[1];
@@ -72,7 +72,7 @@ test('build: /app/ όπως το repo, /max/ μόνο με INTERNAL_BUILD = true
   try {
     const app = p => fs.readFileSync(path.join(out, APP_DIR, p), 'utf8');
     const max = p => fs.readFileSync(path.join(out, MAX_DIR, p), 'utf8');
-    assert.equal(app('src/config.js'), read('src/config.js').replace(/(from '\.\/[A-Za-z0-9_.-]+\.js)'/g, "$1?v=abc1234'"));
+    assert.equal(app('src/config.js'), read('src/config.js').replace(COMMENT_LINE, '').replace(/(from '\.\/[A-Za-z0-9_.-]+\.js)'/g, "$1?v=abc1234'"));
     assert.equal(flag(max('src/config.js'), 'INTERNAL_BUILD'), 'true');
     assert.equal(max('src/config.js'), app('src/config.js').replace('export const INTERNAL_BUILD = false;', 'export const INTERNAL_BUILD = true;'));
     for(const f of ['src/app.js', 'src/team.js', 'src/parse.js', 'index.html']) assert.equal(max(f), app(f), f);

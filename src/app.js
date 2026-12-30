@@ -87,6 +87,8 @@ let roles, club;
 const PILOT = PLAY || (TEAM && pilotFor(TEAM, location.search));
 const INTRO = TRIAL ? authGate().locked : introFor(authGate().locked, location.search);
 const OUTSIDE = !TRIAL && outsideFor(TEAM, !!storedSession(), location.search);
+// Ξεκινούν μαζί με το επόμενο, αντί να περιμένει το ένα το άλλο: σε αργό δίκτυο κάθε αναμονή φαίνεται. Αν κάτι λείψει, το λέει το await πιο κάτω.
+for(const f of [TRIAL && './play-trial.js', PILOT && './pilot-sends.js']) if(f) void import(f + new URL(import.meta.url).search).catch(() => {});
 const playModule = PLAY || INTRO ? await import('./play-preview.js' + new URL(import.meta.url).search) : null;
 const outsideModule = OUTSIDE ? await import('./play-outside.js' + new URL(import.meta.url).search) : null;
 const trialModule = TRIAL ? await import('./play-trial.js' + new URL(import.meta.url).search) : null;

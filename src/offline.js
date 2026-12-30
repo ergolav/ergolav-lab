@@ -80,7 +80,7 @@ export function registerSW({draft = () => null, bar = null, onReady = () => {}, 
     if(btn) btn.onclick = reload;
   }
 
-  // Η πρώτη εγκατάσταση κατεβάζει ~3 MB: ξεκινά αφού φορτώσει η σελίδα και ησυχάσει (REGISTER_DELAY_MS), ώστε να μη
+  // Η πρώτη εγκατάσταση κατεβάζει ό,τι δεν έχει ήδη κατεβάσει η σελίδα: ξεκινά αφού φορτώσει η σελίδα και ησυχάσει (REGISTER_DELAY_MS), ώστε να μη
   // βαραίνει τα πρώτα πατήματα του τεχνίτη.
   const ready = new Promise(ok => doc?.readyState === 'complete' ? ok() : win.addEventListener('load', () => ok(), {once: true}))
     .then(() => new Promise(ok => win.setTimeout(ok, REGISTER_DELAY_MS)));

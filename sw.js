@@ -21,8 +21,13 @@ const KNOWN = new Set(FILES);
 const INDEX = 'index.html';
 
 self.addEventListener('install', event => {
-  // cache:'reload': το GitHub Pages κρατά HTTP cache 10 λεπτών· χωρίς αυτό θα μπορούσαν να μπουν παλιά αρχεία.
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))));
+  // cache:'no-cache': ρωτά πάντα τον server αν άλλαξε το αρχείο (το GitHub Pages κρατά HTTP cache 10 λεπτών, και θα έμπαιναν παλιά αρχεία).
+  // Όσα μόλις κατέβασε η σελίδα δεν ξανακατεβαίνουν. Η σελίδα τα ζητά με ?v=<commit>, που γράφει το index.html: με το ίδιο ?v= τα βρίσκει.
+  event.waitUntil((async () => {
+    const fresh = {cache: 'no-cache'}, html = await (await fetch(INDEX, fresh)).text();
+    const v = /src="src\/app\.js(\?v=[0-9a-f]+)"/.exec(html)?.[1] || '';
+    await (await caches.open(CACHE)).addAll(FILES.map(f => new Request(/^src\/[^/]+\.js$/.test(f) ? f + v : f, fresh)));
+  })());
 });
 
 self.addEventListener('activate', event => {

@@ -1,8 +1,7 @@
 // Το πάνελ του «Άλλαξέ το» (μόνο με ALLAXE_BOT_ENABLED): συζήτηση που ανεβαίνει από κάτω, πάνω από την ανάλυση.
 // Η οθόνη ξέρει ΜΟΝΟ τα τρία σχήματα της μηχανής (ask / pick / rewrite)· η λογική είναι στο src/allaxe-engine.js.
 // Τίποτα δεν αλλάζει πριν από το «Κράτα το». Μετά: οι γραμμές που άλλαξαν φωτίζονται και φαίνεται «Αναίρεση» για 6″.
-import { CASE_DATA } from './cases-data.js';
-import { ANALYSES } from './analyses-data.js';
+import { CASE_DATA, ANALYSES } from './analysis-data.js';
 import { createLibraryEngine, CARD, FIXED_LABELS } from './allaxe-engine.js';
 import { voiceFor, pickTag } from './case-pick.js';
 import { mergeOps } from './analysis-edits.js';
@@ -21,15 +20,17 @@ const ordered = key => !!SECTIONS.find(s => s.key === key)?.ordered;
  * onApplied(task, undoSnapshot): ξαναζωγραφίζει την ανάλυση (φωτίζει τις αλλαγές, δείχνει «Αναίρεση») · onRules(): οι κανόνες άλλαξαν
  */
 export function mountBot({getDoc, quote, onApplied, onRules, onClose}){
-  const engine = createLibraryEngine({data: CASE_DATA, base: ANALYSES});
+  // Στην πρώτη χρήση: τα κείμενα έρχονται μετά το άνοιγμα της εφαρμογής (src/analysis-data.js).
+  let made = null;
+  const engine = () => made ??= createLibraryEngine({data: CASE_DATA, base: ANALYSES});
   const dlg = $('botDialog'), log = $('botLog'), form = $('botInput'), text = $('botText');
   let S = null;   // {task, state, out, doc}
 
-  const meta = () => S.item ? {material: '', analysis: 'item', engine: engine.name} : ({material: S.doc.pick?.material || '', analysis: S.doc.pick?.caseId || S.task, engine: engine.name});
+  const meta = () => S.item ? {material: '', analysis: 'item', engine: engine().name} : ({material: S.doc.pick?.material || '', analysis: S.doc.pick?.caseId || S.task, engine: engine().name});
   const safeQuote = () => { try { return quote() || {}; } catch { return {}; } };
   /** Είδος εκτός καταλόγου: «Μοιάζει με…» → είδος δουλειάς → «Θα το πω εγώ». Ανοίγει και χωρίς προσφορά (από τις ρυθμίσεις). */
   function openItem(name){
-    const r = engine.start({item: {name}});
+    const r = engine().start({item: {name}});
     S = {task: null, item: name, doc: null, state: r.state, out: null};
     log.replaceChildren();
     $('botSub').textContent = `«${name}» · εκτός καταλόγου`;
@@ -44,7 +45,7 @@ export function mountBot({getDoc, quote, onApplied, onRules, onClose}){
     const ruleOps = rules.edits[doc.pick.material || `task:${task}`]?.ops || [];
     const ctx = {task, lines: doc.lines, voice: voiceFor(q.voice, doc.lines), rules: {cases: rules.cases, variant: rules.variant},
       chosen: quotePicks(q.no)[task] || null, ops: mergeOps(ruleOps, quoteEdits(q.no)[task] || []), scope};
-    const r = engine.start(ctx);
+    const r = engine().start(ctx);
     S = {task, doc, state: r.state, out: null};
     log.replaceChildren();
     $('botSub').textContent = `${doc.analysis.title}${doc.pick.label ? ` · ${doc.pick.label}` : ''}`;
@@ -53,10 +54,10 @@ export function mountBot({getDoc, quote, onApplied, onRules, onClose}){
     show(r.out);
   }
   function close(){ stopMic(); const was = dlg.open; if(was) dlg.close(); S = null; if(was) onClose?.(); }
-  function step(ev){ const r = engine.next(S.state, ev); S.state = r.state; show(r.out); }
+  function step(ev){ const r = engine().next(S.state, ev); S.state = r.state; show(r.out); }
   function requestClose(){
     if(!S) return close();
-    const r = engine.next(S.state, {type: 'close'});
+    const r = engine().next(S.state, {type: 'close'});
     if(!r.out) return close();
     S.state = r.state; show(r.out);
   }

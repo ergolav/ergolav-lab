@@ -1552,7 +1552,7 @@ async function trial(w){
   await p.click(W + ' a[href$="privacy.html"]'); await p.waitForSelector('.play-legal[open] h1'); await p.click('.play-legal .primary'); assert.equal(await p.isVisible(W + '.on'), true);
   assert.equal(await p.isChecked('#trialOk'), false, 'προτσεκαρισμένο'); await p.click('#playBegin'); await says(p, '#trialOkErr', /τσέκαρε ότι δέχεσαι/); assert.equal(await p.isVisible(W + '.on'), true, 'μπήκε χωρίς να δεχτεί'); await step(p, 'trial-must-accept');
   await p.check('#trialOk'); assert.equal(await p.innerText('#trialOkErr'), ''); await p.click('#playBegin'); await p.waitForSelector('#s-login.on'); assert.equal(await p.innerText('#lgTitle'), 'Νέος λογαριασμός'); await p.click('#navBack'); await p.waitForSelector(W + '.on'); assert.equal(await p.isVisible('#navBack'), false);
-  await p.click('#playBegin'); await login(p, 'guest'); await p.waitForSelector('#s-profile.on'); assert.equal(await p.locator('#pfCity:visible').count(), 0); await wide(p, 'trial-profile');
+  await p.click('#playBegin'); await login(p, 'guest'); await p.waitForSelector('#s-profile.on'); await wide(p, 'trial-profile');
   await p.fill('#pfName', 'Υδραυλικά Δοκιμή'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.fill('#pfPhone', '6911111111'); await p.click('#pfSave'); await p.waitForSelector('#s-start.on'); await wide(p, 'trial-home');
   const a = await about(p); assert.deepEqual(a.ids, []); assert.ok(a.map.length >= 2 && !a.map.some(t => /Χάρτης|Κάρτα|Κατάλογος/.test(t)), a.map.join(' | ')); assert.equal(await p.innerText('#demoBar'), 'Δοκιμή ως ' + day);
   // Ο λογαριασμός θυμάται την πρόσκληση: μία εγγραφή, μόνο αυτή, και όχι ξανά σε κάθε άνοιγμα.

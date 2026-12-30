@@ -1,4 +1,4 @@
-// Τι κείμενο επιτρέπεται να φύγει προς έναν χάρτη (πλοήγηση χωρίς πινέζα). Η «περιοχή» μιας δουλειάς μπορεί να ήρθε από το πεδίο
+// Τι κείμενο επιτρέπεται να φύγει προς το Google Maps (πλοήγηση). Η «περιοχή» μιας δουλειάς μπορεί να ήρθε από το πεδίο
 // «Όνομα πελάτη, περιοχή», όπου κάποιος γράφει ό,τι θέλει μετά το κόμμα («Παπαδόπουλος, Γιάννης 69…»). Γι' αυτό φεύγει ΜΟΝΟ περιοχή
 // που γνωρίζουμε· αλλιώς μένει μόνο η οδός. Τηλέφωνο δεν φεύγει ποτέ, όπου κι αν είναι γραμμένο.
 import { CITIES } from './cities.js';
@@ -67,7 +67,7 @@ const INSIDE = /^(?:κτιριο|κτ|οροφοσ|ορ|κουδουνι|δια�
 /** «Παπαδόπουλος, Ολύμπου 15»: πρώτα κάτι χωρίς αριθμό και μετά κάτι που μοιάζει με οδό. Δεν ξέρουμε ποιο είναι το όνομα. */
 const unclear = (road, number, rest) => !number && rest.split(SEP).some(x => { const n = norm(x); return /\p{L}{3}.*[\s.]\d/u.test(n) && !INSIDE.test(n) && !knownArea(x, true) && (!FLOOR.test(n.replace(/^\d+/, '')) || IN_NAME.test(n.replace(/^\d+/, ''))); });
 /**
- * «οδός αριθμός, περιοχή» για τον χάρτη, ή '' χωρίς οδό. ΤΟ ΜΟΝΟ κείμενο που φεύγει στην πλοήγηση, και αυτό που δείχνει η ερώτηση.
+ * «οδός αριθμός, περιοχή» για την πλοήγηση, ή '' χωρίς οδό. ΤΟ ΜΟΝΟ κείμενο που φεύγει στην πλοήγηση, και αυτό που δείχνει η ερώτηση.
  * Η περιοχή: από το δικό της πεδίο ή γραμμένη μέσα στη διεύθυνση, μόνο αν τη γνωρίζουμε.
  */
 export function mapText(street, area = ''){
@@ -76,20 +76,13 @@ export function mapText(street, area = ''){
   const own = String(area ?? '').replace(/\s+/g, ' ').trim(), a = own && knownArea(own) ? own : rest.split(SEP).map(x => x.trim()).find(x => x && knownArea(x, !!number));
   return a ? `${road}, ${a}` : road;
 }
-/**
- * Τι φεύγει στην αναζήτηση διεύθυνσης: το ίδιο με την πλοήγηση, και ο ΤΚ αν στέκεται μόνος του. Ό,τι άλλο γράφτηκε στο πεδίο (όροφος,
- * κουδούνι, όνομα, τηλέφωνο) δεν φεύγει από τη συσκευή. Περνά από εδώ ΚΑΘΕ αναζήτηση (payload στο src/geocode.js).
- */
-export function searchable(text){
-  const t = String(text ?? ''), q = mapText(t), tk = readRoad(t.replace(/[ \t]+/g, ' ').trim()).rest.split(SEP).map(x => x.trim()).find(x => /^[1-8]\d{2} ?\d{2}$/.test(x));
-  return q && tk && !q.includes(tk) ? `${q}, ${tk}` : q;
+/** Κείμενο που έγραψε: «Ολύμπου 15, Κυψέλη» → οδός και περιοχή χωριστά, αν η περιοχή είναι γνωστή. */
+export function splitAddress(text){
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim(), i = t.lastIndexOf(','), tail = i < 0 ? '' : t.slice(i + 1).trim();
+  if(!tail || !knownArea(tail, true)) return {address_text: t, area: '', postal_code: ''};
+  const tk = tail.match(/(?:^| )(\d{3} ?\d{2})$/) ?? tail.match(/^(\d{3} ?\d{2}) /);
+  return {address_text: t.slice(0, i).trim(), area: tk ? tail.replace(tk[1], '').trim() : tail, postal_code: tk ? tk[1].replace(' ', '') : ''};
 }
-/** Γράφτηκε κάτι μετά την οδό που δεν το στέλνουμε (άγνωστη περιοχή, όροφος…): ό,τι βρεθεί χωρίς αυτό δεν είναι σίγουρο. */
-export const leftOut = text => { const {rest, number} = readRoad(String(text ?? '').replace(/[ \t]+/g, ' ').trim()); return rest.split(SEP).some(x => /\p{L}{2}/u.test(x) && !knownArea(x.trim(), !!number)); };
-/** «Κέντρο» υπάρχει σε κάθε πόλη: τότε κρατάμε την πόλη. */
-export const areaOf = r => r.city && r.city !== r.area && (/^κ[εέ]ντρο$/i.test(r.area || '') || !knownArea(r.area) && knownArea(r.city)) ? r.city : r.area || '';
-/** Ο αριθμός σπιτιού που έγραψε («Ολύμπου 15Α, Κυψέλη» → «15Α»), ή ''. */
-export const houseNumber = street => readRoad(String(street ?? '').replace(/[ \t]+/g, ' ').trim()).number ?? '';
 /** Ένας αριθμός για κλήση: ο πρώτος, αν έχουν γραφτεί δύο. '' αν δεν υπάρχει. */
 export function telOf(phone){
   const p = String(phone ?? '').replace(/[\s\-–.()]/g, ''), abroad = p.match(/^(?:\+|00)(?!30)\d{6,15}/), gr = p.match(/(?:(?:\+|00)30)?(?:69\d{8}|2\d{9})/);

@@ -18,7 +18,7 @@ import { loadProfile, saveProfile, initials, takeQuoteNo, lastQuoteNo, getLogo }
 import { fitImage } from './image.js';
 import { dressUp, isHoliday } from './holiday.js';
 import { saveWork, readWork, dropWork, packLine, unpackLine } from './unfinished.js';
-import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned, signQuote, linkQuote } from './history.js';
+import { listQuotes, getQuote, saveQuote, updateQuote, migrateQuotes, ensureIds, newId, setViewer, claimUnowned, signQuote } from './history.js';
 import { createQuoteSync } from './sync.js';
 import { createSettingsSync, claimDevice, unsure, answer, wipeAccountData, pendingCount as settingsPending, loadVat, saveVat, SYNCED_KEYS } from './settings-sync.js';
 import { mountWhen } from './when-ui.js';
@@ -30,22 +30,16 @@ import { mountSignaturePad } from './signature-ui.js';
 import { mountClients } from './clients-ui.js';
 import { setViewer as setClientViewer, claimUnowned as claimClients, getClient, listClients, clientOwners, saveClient } from './clients.js';
 import { setViewer as setLocationViewer, claimUnowned as claimLocations, migrateLegacy, repairOwners, deleteLocationsOf, listLocations,
-  getLocation, placeText } from './locations.js';
+  getLocation, quoteGo } from './locations.js';
 import { syncLocations, pendingCount as locationsPending } from './locations-sync.js';
-import { createGeocoder, typeahead } from './geocode.js';
-import { mountAddressBox, searchDown, markSearch, areaOf } from './address-box.js';
-import { mountLocations } from './locations-ui.js';
+import { mountLocations, askGo } from './locations-ui.js';
+import { GO } from './icons.js';
 import { recipient, recipientHtml, techContact, signsHtml, titleCase } from './pdf-parts.js';
 import { getStamp, setStamp, setViewer as setStampViewer } from './stamp.js';
 import { suggest as suggestClients } from './clients.js';
 import { getTerms, depositHtml, footHtml, setViewer as setTermsViewer } from './terms.js';
-import { dayPlan } from './day-map.js';
 import { setViewer as setExpenseViewer } from './expenses.js';
 import { localData, deviceOnly, eraseLocal, sharedWith, staysShared } from './device-data.js';
-import { getWorkArea, reference, setCity, setShop, setViewer as setAreaViewer } from './work-area.js';
-import { findCities, exactCity, cityById, CITIES } from './cities.js';
-import { mountMapSection } from './map-section.js';
-import { messageFor, CREDIT_HTML } from './geocode.js';
 import { syncClients, pendingCount as clientsPending } from './clients-sync.js';
 import * as market from './market-prices.js';
 import { authGate, storedSession, cameBack } from './account.js';
@@ -134,7 +128,7 @@ const [jobsModule, sendsModule] = PILOT || vision.workbench ? await Promise.all(
   PLAY ? null : import('./pilot-jobs-ui.js' + new URL(import.meta.url).search),      // «Εργασίες και εισπράξεις»: όχι στη νέα έκδοση
   PILOT ? import('./pilot-sends.js' + new URL(import.meta.url).search) : null
 ]) : [];
-const FLAGS = TRIAL && PLAY ? {...CONFIG, ...CONFIG.TRIAL_FLAGS} : PILOT && !PLAY ? {...flagsFor(TEAM), MAP_ENABLED: false} : flagsFor(TEAM);
+const FLAGS = TRIAL && PLAY ? {...CONFIG, ...CONFIG.TRIAL_FLAGS} : PILOT && !PLAY ? {...flagsFor(TEAM), LOCATIONS_ENABLED: false} : flagsFor(TEAM);
 // Demo (src/config.js): γραμμή «Δοκιμαστική έκδοση» και χωρίς ονόματα καταστημάτων. Μόνο το false τα βγάζει.
 const DEMO_MODE = FLAGS.DEMO_MODE !== false;
 // Προσφορές, πελάτες, υπογραφές και τιμές στον λογαριασμό (docs/sync.md). Για την ομάδα ανοιχτό στο /max/, κλειστό στο /app/.
@@ -148,11 +142,11 @@ const PRICE_COMPARE_ENABLED = CONFIG.PRICE_COMPARE_ENABLED === true;      // α�
 const SIGNATURE_ENABLED = FLAGS.SIGNATURE_ENABLED === true && !DEMO_MODE;
 // Καρτέλα πελάτη (src/config.js, src/clients-ui.js): μόνο Pro/Max — στο demo (δωρεάν) δεν φαίνεται τίποτα.
 const CLIENTS_ENABLED = FLAGS.CLIENTS_ENABLED === true && !DEMO_MODE;
-// Χάρτης και τοποθεσίες πελατών (src/locations.js, src/map-ui.js): μόνο Pro/Max, και μόνο μαζί με την καρτέλα πελάτη
-// (οι τοποθεσίες ανήκουν σε πελάτη). Κλειστό: ούτε η βιβλιοθήκη του χάρτη, ούτε tiles, ούτε αναζήτηση διεύθυνσης.
-const MAP_ENABLED = FLAGS.MAP_ENABLED === true && CLIENTS_ENABLED;
-// Οι θέσεις στον χάρτη και οι σημειώσεις πρόσβασης μένουν στη συσκευή, και με ανοιχτό συγχρονισμό, μέχρι να το αποφασίσει ο Άγγελος.
-const LOCATIONS_SYNC = MAP_ENABLED && FLAGS.LOCATIONS_SYNC_ENABLED === true;
+// Πολλές διευθύνσεις ανά πελάτη, με σημειώσεις πρόσβασης και πλοήγηση (src/locations.js, src/locations-ui.js): μόνο μαζί με την
+// καρτέλα πελάτη. Χάρτης και αναζήτηση διεύθυνσης δεν υπάρχουν (απόφαση Άγγελου, 30/12): η πλοήγηση ανοίγει το Google Maps.
+const LOCATIONS_ENABLED = FLAGS.LOCATIONS_ENABLED === true && CLIENTS_ENABLED;
+// Οι διευθύνσεις με τις σημειώσεις πρόσβασης μένουν στη συσκευή, και με ανοιχτό συγχρονισμό, μέχρι να το αποφασίσει ο Άγγελος.
+const LOCATIONS_SYNC = LOCATIONS_ENABLED && FLAGS.LOCATIONS_SYNC_ENABLED === true;
 // «Τι χρεώνουν οι άλλοι» (src/market-prices.js): μόνο Pro/Max, μόνο με λογαριασμό. ΚΛΕΙΣΤΟ μέχρι το «ναι» του Άγγελου (νομικός έλεγχος).
 const MARKET_PRICES_ENABLED = FLAGS.MARKET_PRICES_ENABLED === true && !DEMO_MODE;
 import { guardStorage, askPersist } from './storage-guard.js';
@@ -211,7 +205,6 @@ function show(id, step){
   else if((moving || OUTSIDE) && !['s-login', 's-account', 's-pchoice'].includes(id)) [id, step] = moving ? ['s-login', 'Σύνδεση'] : ['s-outside', 'Δοκιμή'];
   if(id === 's-start') setTimeout(() => askWhose(), 0);
   if(ENDED && ['s-start', 's-listen', 's-lines'].includes(id)) [id, step] = ['s-start', 'Αρχική'];      // η δοκιμή τελείωσε: καμία νέα προσφορά, από οπουδήποτε
-  if(MAP_ENABLED && id !== 's-map') window.speechSynthesis?.cancel();      // ο βοηθός του Χάρτη σταματά να μιλά σε κάθε άλλη οθόνη
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id===id));
   // Η «Αναίρεση» αφορά μόνο την οθόνη ελέγχου: σε άλλη οθόνη (π.χ. PDF που ήδη φτιάχτηκε) δεν μένει.
   if(id !== 's-lines') $('toast').hidden = true;
@@ -266,7 +259,6 @@ function openProfile(back){
   const p = PROFILE || {};
   $('pfName').value = p.name || ''; $('pfTrade').value = p.trade || ''; $('pfPhone').value = p.phone || '';
   pfLogo = p.logo || ''; syncLogoPreview();
-  if(MAP_ENABLED) openProfileArea();
   if(SIGNATURE_ENABLED){ pfStamp = getStamp(); syncStampPreview(); }
   $('pfError').hidden = true;
   $('pfRules').hidden = !PROFILE;
@@ -314,9 +306,6 @@ if(SIGNATURE_ENABLED){
 }
 $('pfName').addEventListener('input', () => { if(!pfLogo) syncLogoPreview(); });
 $('pfSave').onclick = () => {
-  // Πόλη (MAP_ENABLED): υποχρεωτική, πριν αποθηκευτεί οτιδήποτε.
-  if(MAP_ENABLED && !pfCity) pfCity = exactCity($('pfCity').value)?.id ?? null;
-  if(MAP_ENABLED && !pfCity){ $('pfError').hidden = false; $('pfError').textContent = $('pfCity').value.trim() ? 'Πάτα την πόλη σου στη λίστα, ή την πιο κοντινή.' : 'Γράψε την πόλη όπου δουλεύεις.'; $('pfCity').focus(); return; }
   const r = saveProfile({name: $('pfName').value, trade: $('pfTrade').value, phone: $('pfPhone').value, logo: pfLogo});
   if(r.error){
     $('pfError').hidden = false; $('pfError').textContent = r.error;
@@ -324,7 +313,6 @@ $('pfSave').onclick = () => {
     return;
   }
   PROFILE = r.profile;
-  if(MAP_ENABLED){ setCity(pfCity); setShop(pfShop); }
   if(SIGNATURE_ENABLED && !setStamp(pfStamp)){ $('pfError').hidden = false; $('pfError').textContent = 'Η υπογραφή είναι πολύ μεγάλη ή δεν είναι PNG/JPEG. Διάλεξε μικρότερη εικόνα.'; return; }
   account.profileSaved();      // συνδεδεμένος: τα στοιχεία ανεβαίνουν και στον λογαριασμό (χωρίς ίντερνετ: αργότερα)
   // Η συσκευή δεν χώρεσε το λογότυπο: ισχύει τώρα (μόνο στη μνήμη) και το λέμε.
@@ -1146,7 +1134,7 @@ function renderPdf(q){
 }
 // Ο πελάτης και η τοποθεσία της προσφοράς (μόνο με τα αντίστοιχα flags) για το «Προς» και την υπογραφή.
 const recipientCtx = q => ({client: CLIENTS_ENABLED && q.client_id ? getClient(q.client_id) : null,
-  location: MAP_ENABLED && q.location_id ? getLocation(q.location_id) : null});
+  location: LOCATIONS_ENABLED && q.location_id ? getLocation(q.location_id) : null});
 // ─── Υπογραφή πελάτη (SIGNATURE_ENABLED): κάρτα κάτω από την προεπισκόπηση + πεδίο πλήρους οθόνης ───
 const signPad = SIGNATURE_ENABLED ? mountSignaturePad({onSave: ({png, name}) => {
   const r = makeSignature(SHOWN, {png, name});
@@ -1214,7 +1202,7 @@ function pdfMode(fromHistory){
   $('histBack').hidden = !fromHistory;
   // Καρτέλα πελάτη: από την προσφορά στον πελάτη της (μόνο αν υπάρχει ακόμα στη συσκευή).
   $('clientCardOpen').hidden = !clientsUi || !getClient(SHOWN?.client_id);
-  if(quoteTools){ $('pdfActs').hidden = $('pdfCopy').hidden = !fromHistory || ENDED; $('pdfActs').innerHTML = toolButtons(SHOWN); }
+  if(quoteTools){ $('pdfActs').hidden = $('pdfCopy').hidden = !fromHistory || ENDED; $('pdfActs').innerHTML = toolButtons(SHOWN) + (placeOfQuote(SHOWN) ? `<button type="button" class="ghost" data-a="go">${GO}Πλοήγηση</button>` : ''); }
   $('pdfTitle').textContent = fromHistory ? `Προσφορά Αρ. ${SHOWN.no}` : 'Έτοιμη για τον πελάτη';
   document.querySelector('#s-pdf .installation-entry').hidden = fromHistory || !AI_ANALYSIS_ENABLED;
   // Η ανάλυση εργασιών βγαίνει από τις γραμμές της προσφοράς που φτιάχνεται τώρα (το ιστορικό κρατά μόνο το PDF).
@@ -1437,18 +1425,16 @@ const syncHistoryButton = () => {
 let histReturn = null;
 const calendar = mountCalendar({show, cta, onOpen: key => { histReturn = null; $('histBack').textContent = PLAY || calendar.view === 'list' ? '← Προσφορές' : '← Ημερολόγιο'; openSaved(key); }, onNew: () => fresh(),
   onChange: () => { syncHistoryButton(); quoteSync?.changed(); clientsUi?.refresh(); },
-  hub: PLAY ? playModule.quotesHub() : null, tools: PLAY && !ENDED ? {buttons: toolButtons, open: key => { histReturn = null; quoteTools.open(key, false, () => calendar.open({reset: false})); }, save: (key, b) => saveQuotePdf(key, b)} : null, dayMap: MAP_ENABLED ? (el, jobs, day) => renderDayMap(el, jobs, day) : null});
+  hub: PLAY ? playModule.quotesHub() : null, tools: PLAY && !ENDED ? {buttons: toolButtons, open: key => { histReturn = null; quoteTools.open(key, false, () => calendar.open({reset: false})); }, save: (key, b) => saveQuotePdf(key, b)} : null,
+  canGo: q => !!placeOfQuote(q), onGo: key => goQuote(getQuote(key))});
 $('historyOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'month'}); };
 $('quotesOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: PLAY ? 'month' : 'list'}); };
 $('statsOpen').onclick = () => { if(!DEMO_MODE) calendar.open({view: 'stats'}); };
 $('histBack').onclick = () => histReturn ? histReturn() : calendar.open({reset: false});     // πίσω εκεί που ήταν (μήνας, μέρα, προβολή)
 // ─── Καρτέλα πελάτη (CLIENTS_ENABLED, μόνο Pro/Max): με το flag κλειστό δεν στήνεται τίποτα ───
-// Ο geocoder στήνεται λίγο πιο κάτω· η φόρμα της προσφοράς τον ζητά μόνο όταν γράψει ο τεχνικός.
-const lateGeocoder = {search: (...a) => geocoder ? geocoder.search(...a) : Promise.reject(new Error('signed_out'))};
 const clientsUi = CLIENTS_ENABLED ? mountClients({show, cta, showEmpty: PILOT, quotes: () => listQuotes(), home: () => toStart(),
   onChange: () => quoteSync?.changed(),
-  ...(MAP_ENABLED && {onCard: id => locationsUi?.render(id), locationFor: (c, address, pick) => locationsUi?.forQuote(c, address, pick) ?? null,
-    addressBox: (input, box) => mountAddressBox({input, box, geocoder: lateGeocoder, bias: () => reference(), online}),
+  ...(LOCATIONS_ENABLED && {onCard: id => locationsUi?.render(id), locationFor: (c, address) => locationsUi?.forQuote(c, address) ?? null,
     onDeleted: id => deleteLocationsOf(id)}),
   ...(PILOT && {onDeleted: id => deleteLocationsOf(id)}),
   onOpenQuote: key => {
@@ -1506,7 +1492,7 @@ if(PLAY){
   same.textContent = 'Φτιάξε ίδια προσφορά για νέο πελάτη';
   $('pdf').after(same);
   const tool = copy => { const key = SHOWN?.id ?? SHOWN?.no; quoteTools.open(key, copy, () => openSaved(key)); };
-  acts.onclick = e => { const b = e.target.closest('button'); if(b?.dataset.a === 'edit') tool(false); else if(b) void saveQuotePdf(SHOWN?.id ?? SHOWN?.no, b); };
+  acts.onclick = e => { const b = e.target.closest('button'); if(b?.dataset.a === 'edit') tool(false); else if(b?.dataset.a === 'go') goQuote(SHOWN); else if(b) void saveQuotePdf(SHOWN?.id ?? SHOWN?.no, b); };
   same.onclick = () => tool(true);
   const row = document.createElement('div');
   row.className = 'alt'; row.hidden = ENDED;
@@ -1516,38 +1502,10 @@ if(PLAY){
 }
 syncHistoryButton();
 
-// ─── Χάρτης και τοποθεσίες (MAP_ENABLED): με το flag κλειστό ΤΙΠΟΤΑ από εδώ δεν τρέχει ───
-// Αναζήτηση διεύθυνσης ΜΟΝΟ μέσω της Edge Function «geocode» (χρειάζεται σύνδεση)· ο χάρτης φορτώνεται
-// μόνο όταν ανοίξει (import του src/map-ui.js). Χωρίς σήμα: λίστα και πλοήγηση κανονικά, χωρίς χάρτη, χωρίς σφάλμα.
-const loadMap = () => import('./map-ui.js' + new URL(import.meta.url).search);      // ίδια έκδοση με την εφαρμογή (?v του Pages)
-var locationsUi = null, geocoder = null;      // var: η show()/clientsUi μπορεί να τα ζητήσουν πριν από αυτή τη γραμμή
-let mapSoon = 0;
-if(MAP_ENABLED){
-  geocoder = createGeocoder({session: async () => {
-    const db = await authUi?.db?.();
-    if(!db) return null;
-    const {data} = await db.client.auth.getSession();
-    return {url: CONFIG.SUPABASE_URL, anonKey: CONFIG.SUPABASE_ANON_KEY, token: data?.session?.access_token};
-  }});
-  locationsUi = mountLocations({geocoder, fix: openMapFix, getClient, saveClient, online, bias: () => reference(),
-    onChange: () => { quoteSync?.changed(); if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false}); clearTimeout(mapSoon); mapSoon = setTimeout(() => mapSection?.refresh(), 60); }});
-  mapSection = mountMapSection({show, cta, quotes: () => listQuotes(), clients: () => listClients(),
-    deps: {getLocation, locationsOf: id => listLocations(id), getClient}, city: () => reference(), shop: () => getWorkArea().shop,
-    askCity, mapUi: () => loadMap(), navigate: i => i.loc ? locationsUi.navigate(i.loc) : locationsUi.navigateText(i.address), navigateDay: r => locationsUi.navigateDay(r),
-    placeJob(i, fields, name){
-      if(!getQuote(i.q.id ?? i.q.no)) return false;      // δεν είναι (πια) του συνδεδεμένου
-      const r = locationsUi.placeJob(i.q, i.loc, fields, name);
-      if(!r || ((r.location_id !== i.q.location_id || r.client_id !== i.q.client_id) && !linkQuote(i.q.id ?? i.q.no, r))) return false;
-      clientsUi?.refresh(); quoteSync?.changed();
-      return true;
-    },
-    fixOnMap: openJobFix, geocoder,
-    schedule: (id, patch) => { const ok = !!updateQuote(id, patch); if(ok){ syncHistoryButton(); quoteSync?.changed(); } return ok; },
-    fix: (loc, then) => openMapFix(loc, {onSaved: then}), online, onNet,
-    openBase: then => openBase({shop: getWorkArea().shop, city: reference(), save: s => { const ok = setShop(s); if(!ok) alert('Δεν αποθηκεύτηκε σε αυτή τη συσκευή.'); then(ok && !!s); }}),
-    openClient: (id, back, q) => id ? clientsUi.openCard(id, back) : q && openSaved(q.id ?? q.no)});
-  $('mapOpenRow').hidden = false;
-  $('mapOpen').onclick = () => mapSection.open();
+// ─── Διευθύνσεις πελατών (LOCATIONS_ENABLED) και πλοήγηση ───
+var locationsUi = null;      // var: το clientsUi μπορεί να το ζητήσει πριν από αυτή τη γραμμή
+if(LOCATIONS_ENABLED){
+  locationsUi = mountLocations({getClient, saveClient, onChange: () => { quoteSync?.changed(); if(document.querySelector('.screen.on')?.id === 's-history') calendar.open({reset: false}); }});
   // Αρχική: 2 στήλες· με μονό αριθμό κουμπιών, το τελευταίο πιάνει όλο το πλάτος (inline: πάνω από τους κανόνες CSS).
   const syncGrid = () => {
     const btns = [...document.querySelectorAll('#startGrid > div:not([hidden]) > .ghost')].filter(b => !b.hidden);
@@ -1556,167 +1514,12 @@ if(MAP_ENABLED){
   new MutationObserver(syncGrid).observe($('startGrid'), {attributes: true, subtree: true, attributeFilter: ['hidden']});
   syncGrid();
 }
-var mapSection;      // ΧΩΡΙΣ αρχική τιμή: το ορίζει το if(MAP_ENABLED) πιο πάνω (ένα «= null» εδώ θα το μηδένιζε)
-
-// Προτάσεις πόλης. Δεν βρέθηκε: το λέει και δίνει όλες, ώστε να διαλέξει την πιο κοντινή. Ποτέ άδεια λίστα.
-function cityList(q){
-  const found = findCities(q), none = !found.length;
-  return (none ? '<p class="hint">Δεν τη βρήκα. Διάλεξε την πιο κοντινή σου πόλη.</p>' : '') + (none ? [...CITIES].sort((a, b) => a.name.localeCompare(b.name, 'el')) : found)
-    .map(c => `<button type="button" class="sug" data-city="${esc(c.id)}">${esc(c.via ? `${c.via}, ${c.name}` : c.name)}</button>`).join('');
+/** Πού πάει η πλοήγηση μιας προσφοράς: η διεύθυνσή της, αλλιώς του πελάτη της. null: δεν έχει γραφτεί οδός. */
+function placeOfQuote(q){
+  if(!CLIENTS_ENABLED || !q) return null;
+  return quoteGo(q, LOCATIONS_ENABLED ? {getLocation, locationsOf: listLocations, getClient} : {getClient});
 }
-// «Σε ποια πόλη δουλεύεις;» — μία φορά στο άνοιγμα του Χάρτη (χωρίς πόλη), ή από το «Αλλαγή πόλης».
-function askCity(onDone){
-  const box = $('cityAsk');
-  const list = () => {
-    $('caList').innerHTML = cityList($('caInput').value);
-  };
-  box.hidden = false; $('caInput').value = ''; list();
-  $('caInput').oninput = list;
-  $('caList').onclick = e => {
-    const id = e.target.closest('[data-city]')?.dataset.city;
-    if(!id || !setCity(id)) return;
-    box.hidden = true; onDone?.();
-  };
-  $('caLater').onclick = () => { box.hidden = true; };
-}
-
-// Πόλη και συνεργείο στο «Τα στοιχεία σου» (MAP_ENABLED).
-var pfCity = null, pfShop = null, shopTa = null;      // var: η φόρμα στοιχείων μπορεί να ανοίξει πριν από αυτή τη γραμμή
-function openProfileArea(){
-  const a = getWorkArea();
-  pfCity = a.city?.id ?? null; pfShop = a.shop;
-  $('pfAreaWrap').hidden = false;
-  $('pfCity').value = a.city?.name ?? '';
-  $('pfShop').value = a.shop ? [a.shop.address, a.shop.area].filter(Boolean).join(', ') : '';
-  $('pfCitySug').hidden = true; $('pfShopSug').hidden = true;
-  syncBaseHint();
-}
-function syncBaseHint(){
-  $('pfShopHint').textContent = pfShop && !$('pfShop').value ? 'Η βάση σου είναι σημειωμένη στον χάρτη. Τη βλέπεις μόνο εσύ.' : 'Άφησέ το κενό αν δουλεύεις χωρίς μαγαζί.';
-  $('pfBaseMap').textContent = pfShop ? 'Άλλαξέ τη στον χάρτη' : 'Βάλε τη στον χάρτη';
-}
-if(MAP_ENABLED){
-  $('pfBaseMap').onclick = () => openBase({shop: pfShop, city: cityById(pfCity) ?? reference(), save: s => {
-    pfShop = s; shopTa?.cancel(); $('pfShopSug').hidden = true;
-    $('pfShop').value = s ? [s.address, s.area].filter(Boolean).join(', ') : '';
-    syncBaseHint();
-  }});
-  const citySug = () => {
-    $('pfCitySug').hidden = false;
-    $('pfCitySug').innerHTML = cityList($('pfCity').value);
-  };
-  $('pfCity').addEventListener('input', () => { pfCity = null; citySug(); });
-  $('pfCity').addEventListener('focus', citySug);
-  $('pfCitySug').addEventListener('pointerdown', e => e.preventDefault());
-  $('pfCitySug').addEventListener('click', e => {
-    const c = cityById(e.target.closest('[data-city]')?.dataset.city);
-    if(!c) return;
-    pfCity = c.id; $('pfCity').value = c.name; $('pfCitySug').hidden = true; $('pfError').hidden = true;
-  });
-  shopTa = geocoder ? typeahead({geocoder, bias: () => cityById(pfCity) ?? reference(),
-    onResults(list){
-      $('pfShopSug').hidden = !list.length;
-      $('pfShopSug').innerHTML = list.map((r, i) => `<button type="button" class="sug" data-r="${i}">${esc(r.label)}</button>`).join('') + (list.length ? CREDIT_HTML : '');
-      $('pfShopSug').querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
-        const r = list[+b.dataset.r];
-        pfShop = {address: [r.street, r.housenumber].filter(Boolean).join(' ') || r.label, area: areaOf(r), lat: r.lat, lng: r.lng};
-        $('pfShop').value = r.label; $('pfShopSug').hidden = true;
-        $('pfShopHint').textContent = 'Η θέση του συνεργείου βρέθηκε: θα φαίνεται στον χάρτη.';
-      });
-    },
-    onError(code){ markSearch(code); $('pfShopSug').hidden = true; $('pfShopHint').textContent = searchDown() ? 'Πάτα «Βάλε τη στον χάρτη» για να δείξεις το σημείο.' : messageFor(code); },
-  }) : null;
-  $('pfShop').addEventListener('input', () => {
-    pfShop = null;
-    if(!$('pfShop').value.trim()){ $('pfShopHint').textContent = 'Άφησέ το κενό αν δουλεύεις χωρίς μαγαζί.'; shopTa?.cancel(); $('pfShopSug').hidden = true; return; }
-    shopTa ? shopTa.input($('pfShop').value) : ($('pfShopHint').textContent = messageFor('signed_out'));
-  });
-  $('pfShopSug').addEventListener('pointerdown', e => e.preventDefault());
-}
-const noSearch = {input(){}, cancel(){}};
-async function openMapFix(loc, {onSaved} = {}){
-  if(!loc) return;
-  const map = await loadMap().catch(() => null);
-  if(!map || !online()) return void alertNoMap();
-  const c = getClient(loc.client_id);
-  try {
-    await map.openFix($('mapFix'), {
-      title: [c?.name, loc.label].filter(Boolean).join(' · ') || 'Διόρθωση θέσης',
-      text: placeText(loc), loc, city: reference(),
-      typeahead: opts => geocoder ? typeahead({geocoder, bias: () => reference(), ...opts}) : {input(){ opts.onError?.('signed_out'); }, cancel(){}},
-      onSave: ({lat, lng, result}) => {
-        if(result) locationsUi.choose(loc.id, result); else locationsUi.setPosition(loc.id, {lat, lng});
-        onSaved?.();
-      },
-    });
-  } catch { $('mapFix').hidden = true; document.documentElement.classList.remove('fix-open'); alertNoMap(); }
-}
-/** «Δείξε στον χάρτη» από το φύλλο του Χάρτη: το σταυρόνημα, πριν υπάρξει τοποθεσία. at: η θέση του κινητού ή null. */
-async function openJobFix(i, {at, text, onSaved, onCancel}){
-  const map = await loadMap().catch(() => null);
-  if(!map || !online()){ alertNoMap(); return onCancel(); }
-  let saved = null;
-  try {
-    await map.openFix($('mapFix'), {title: 'Πού είναι η δουλειά;', text, loc: at ? {geo_status: 'confirmed', ...at} : i.loc, city: reference(),
-      typeahead: opts => typeahead({geocoder: lateGeocoder, bias: () => reference(), ...opts}),
-      onSave: ({lat, lng}) => { saved = {lat, lng, geo_status: 'confirmed'}; }, onClose: () => saved ? onSaved(saved) : onCancel()});
-  } catch { $('mapFix').hidden = true; document.documentElement.classList.remove('fix-open'); alertNoMap(); onCancel(); }
-}
-/** «Πού είναι η βάση σου;»: από τον Χάρτη ή από τα «Τα στοιχεία σου». save(shop) ή save(null) όταν τη βγάζει. */
-async function openBase({shop, city, save}){
-  const map = await loadMap().catch(() => null);
-  if(!map || !online()) return void alertNoMap();
-  try {
-    await map.openFix($('mapFix'), {
-      title: 'Πού είναι η βάση σου;', text: shop ? [shop.address, shop.area].filter(Boolean).join(', ') : '',
-      loc: shop ? {geo_status: 'confirmed', lat: shop.lat, lng: shop.lng} : null, city, base: {kind: shop?.kind}, onNone: shop ? () => save(null) : null,
-      typeahead: opts => geocoder ? typeahead({geocoder, bias: () => city, ...opts}) : {input(){ opts.onError?.('signed_out'); }, cancel(){}},
-      // Άλλαξε μόνο το «Συνεργείο / Σπίτι»: το ίδιο σημείο κρατά και τη διεύθυνσή του.
-      onSave: ({lat, lng, result, kind}) => save(!result && shop && Math.abs(lat - shop.lat) < 2e-5 && Math.abs(lng - shop.lng) < 2e-5 ? {...shop, kind}
-        : {address: result ? [result.street, result.housenumber].filter(Boolean).join(' ') || result.label : '', area: result ? areaOf(result) : '', lat, lng, kind}),
-    });
-  } catch { $('mapFix').hidden = true; document.documentElement.classList.remove('fix-open'); alertNoMap(); }
-}
-function alertNoMap(){ alert('Ο χάρτης θέλει σήμα. Η λίστα και η πλοήγηση δουλεύουν κανονικά.'); }
-
-// Χάρτης ημέρας στο Ημερολόγιο: πινέζες με τη σειρά της ώρας, κάρτα στο πάτημα, και από κάτω όσες θέλουν διόρθωση.
-let dayMapHandle = null, dayMapGen = 0;
-function renderDayMap(el, jobs, day){
-  const gen = ++dayMapGen;
-  dayMapHandle?.destroy(); dayMapHandle = null;
-  const plan = dayPlan(jobs, day, {getLocation, locationsOf: id => listLocations(id)});
-  const row = i => `<div class="day-item"><span><b>${i.n}.</b> ${i.time ? `${esc(i.time)} · ` : ''}${esc(i.name)}<small class="hint" style="display:block">${esc(i.place || 'Χωρίς διεύθυνση')}</small></span>
-    <button type="button" class="ghost" data-fix-q="${esc(i.q.id || String(i.q.no))}">${i.loc ? 'Διόρθωση' : 'Άνοιξε'}</button></div>`;
-  el.innerHTML = `${plan.pins.length ? '<div class="day-map" data-daymap></div>' : '<p class="privacy">Καμία δουλειά της μέρας δεν έχει θέση στον χάρτη ακόμα.</p>'}
-    <div class="day-card" data-daycard></div>
-    <div class="day-list">
-      ${plan.needsChoice.length ? `<h3>Χρειάζεται επιλογή περιοχής (${plan.needsChoice.length})</h3>${plan.needsChoice.map(row).join('')}` : ''}
-      ${plan.noPlace.length ? `<h3>Χωρίς θέση (${plan.noPlace.length})</h3>${plan.noPlace.map(row).join('')}` : ''}
-    </div>`;
-  const byKey = new Map([...plan.pins, ...plan.needsChoice, ...plan.noPlace].map(i => [i.q.id || String(i.q.no), i]));
-  el.querySelectorAll('[data-fix-q]').forEach(b => b.onclick = () => {
-    const i = byKey.get(b.dataset.fixQ);
-    if(i?.loc) openMapFix(i.loc, {onSaved: () => calendar.open({reset: false})});
-    else if(i?.q.client_id) clientsUi.openCard(i.q.client_id, () => calendar.open({reset: false}));
-    else if(i) openSaved(i.q.id ?? i.q.no);
-  });
-  const card = el.querySelector('[data-daycard]');
-  const showCard = items => {
-    card.innerHTML = items.map(i => `<div class="card"><b>${i.n}. ${i.time ? esc(i.time) + ' · ' : ''}${esc(i.name)}</b>
-      <div>${esc(i.place)}</div><small class="hint" style="display:block">${esc(i.q.title || '')} · Αρ. ${i.q.no}</small>
-      ${i.loc?.access_notes ? `<small class="loc-notes">🔑 ${esc(i.loc.access_notes)}</small>` : ''}
-      <div class="nav-row"><button type="button" class="ghost" data-nav="${esc(i.loc.id)}">🧭 Πλοήγηση</button>
-        <button type="button" class="ghost" data-fix="${esc(i.loc.id)}">Διόρθωση θέσης</button></div></div>`).join('');
-    card.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => locationsUi.navigate(getLocation(b.dataset.nav)));
-    card.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => openMapFix(getLocation(b.dataset.fix), {onSaved: () => calendar.open({reset: false})}));
-    card.scrollIntoView({block: 'nearest', behavior: 'smooth'});
-  };
-  const box = el.querySelector('[data-daymap]');
-  if(!box) return;
-  if(!online()){ box.outerHTML = '<p class="privacy">Ο χάρτης θέλει σήμα· η λίστα και η πλοήγηση δουλεύουν κανονικά.</p>'; return; }
-  loadMap().then(m => m.dayMap(box, plan.pins, {onPick: showCard, city: reference(), shop: getWorkArea().shop})).then(h => { if(gen === dayMapGen && box.isConnected) dayMapHandle = h; else h.destroy(); })
-    .catch(() => { box.outerHTML = '<p class="privacy">Ο χάρτης δεν φόρτωσε τώρα· η λίστα και η πλοήγηση δουλεύουν κανονικά.</p>'; });
-}
+function goQuote(q){ const to = placeOfQuote(q); if(to) askGo(to); }
 
 // ─── 5 : αποστολή ────────────────────────────────────────────
 // Το PDF φτιάχνεται μόλις ανοίξει η προεπισκόπηση, ώστε το «Στείλε» να ανοίγει αμέσως το μενού
@@ -1946,21 +1749,15 @@ function liveViewer(how = ''){
   }
   return document.hidden || document.body.hidden ? null : me;
 }
-var mapUid;      // ποιος ήταν συνδεδεμένος την τελευταία φορά
 function viewerChanged(how = ''){
   playModule?.ownTab(authUi?.userId?.() ?? storedSession()?.user?.id);
   liveViewer(how);
   sends?.reset();
   jobs?.reset();
-  // Ανοιχτό σταυρόνημα (βάση, θέση πελάτη) με άλλον λογαριασμό: κλείνει χωρίς να γράψει.
-  const who = authUi?.userId?.() ?? storedSession()?.user?.id ?? null;
-  if(MAP_ENABLED && mapUid !== undefined && who !== mapUid && !$('mapFix').hidden){ mapSection?.leave(); $('mapFix').querySelector('[data-fix-cancel]').click(); }
-  mapUid = who;
-  if(MAP_ENABLED && document.querySelector('.screen.on')?.id === 's-map'){ mapSection?.leave(); queueMicrotask(() => mapSection?.open()); }      // άλλος λογαριασμός: τίποτα από τον προηγούμενο στην οθόνη
   if(!authUi?.enabled) return;
   const uid = authUi.userId?.() ?? storedSession()?.user?.id ?? null;
   // Οι διευθύνσεις που υπήρχαν → τοποθεσίες «χωρίς θέση», ΜΟΝΟ του συνδεδεμένου.
-  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(MAP_ENABLED){ claimLocations(uid); repairOwners(clientOwners()); migrateLegacy(listClients()); } }
+  if(uid){ claimUnowned(uid); if(CLIENTS_ENABLED) claimClients(uid); if(LOCATIONS_ENABLED){ claimLocations(uid); repairOwners(clientOwners()); migrateLegacy(listClients()); } }
   syncHistoryButton();
   clientsUi?.refresh();
   offerWork();      // άλλος λογαριασμός: ποτέ η μισή προσφορά του προηγούμενου
@@ -1968,12 +1765,12 @@ function viewerChanged(how = ''){
 if(account.enabled){
   setViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(CLIENTS_ENABLED) setClientViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
-  if(MAP_ENABLED || PILOT){ setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); setAreaViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null); }
+  if(LOCATIONS_ENABLED || PILOT) setLocationViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   setExpenseViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   setTermsViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   if(SIGNATURE_ENABLED) setStampViewer(() => account.userId?.() ?? storedSession()?.user?.id ?? null);
   viewerChanged('boot');
-} else if(MAP_ENABLED) migrateLegacy(listClients());      // χωρίς λογαριασμούς (τεστ)
+} else if(LOCATIONS_ENABLED) migrateLegacy(listClients());      // χωρίς λογαριασμούς (τεστ)
 
 // ─── Συγχρονισμός προσφορών (Φάση 3, μόνο με QUOTES_SYNC_ENABLED· docs/sync.md) ───
 // Η οθόνη διαβάζει πάντα το localStorage· εδώ μόνο το παρασκήνιο: στο άνοιγμα, όταν γυρίσει το σήμα, όταν ο τεχνίτης
@@ -2160,9 +1957,7 @@ function toLines(){ show('s-lines', 'Έλεγχος'); renderLines(); }
 async function goBack(){
   const cur = document.querySelector('.screen.on')?.id;
   if(signPad && !$('signPad').hidden) return signPad.close();     // ανοιχτό πεδίο υπογραφής: κλείνει, τίποτα άλλο
-  if(MAP_ENABLED && $('goAsk').open) return $('goAsk').close();
-  if(MAP_ENABLED && !$('mapFix').hidden) return $('mapFix').querySelector('[data-fix-cancel]').click();   // διόρθωση θέσης: Άκυρο
-  if(MAP_ENABLED && !$('cityAsk').hidden){ $('cityAsk').hidden = true; return; }
+  if($('goAsk').open) return $('goAsk').close();
   if(playHome && cur === 's-ads') return playHome.adsBack(jumped?.back);
   if(play && ['s-wait', 's-welcome'].includes(cur)) return play.back(cur);
   if(contactEnabled && cur === 's-contact') return toStart();
@@ -2170,7 +1965,6 @@ async function goBack(){
   if(vision.network && cur === 's-network') return toStart();
   if(roles && cur === 's-requester') return roles.choose();
   if(jobs && cur === 's-jobs'){ if(!jobs.back()) toStart(); return; }
-  if(cur === 's-map'){ if(mapSection?.back()) return; mapSection?.leave(); return toStart(); }
   if(play && authLocked && cur === 's-login' && !account.canBack(cur)) return play.choose();
   if(account.back()) return;      // οθόνες λογαριασμού
   if(clientsUi?.back()) return;   // πελάτες, καρτέλα πελάτη
@@ -2292,7 +2086,7 @@ function fresh(){ if(leaveOk()) reload(); }
 window.addEventListener('beforeunload', e => { if(atRisk() && !leaving){ e.preventDefault(); e.returnValue = ''; } });
 // ─── «Πίσω» του κινητού (src/phone-back.js): ό,τι κάνει το ‹, και πρώτα κλείνει ό,τι είναι ανοιχτό από πάνω ───
 // Με επιλογή ρόλου η πρώτη οθόνη είναι εκείνη: από την αρχική ή τη φόρμα στοιχείων, όπου δεν υπάρχει ‹, γυρίζει εκεί.
-function over(){ return [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('.sheet.on') || ['signPad', 'mapFix', 'cityAsk'].map($).find(e => e && !e.hidden); }
+function over(){ return [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('.sheet.on') || ['signPad'].map($).find(e => e && !e.hidden); }
 function closeOver(){
   const o = over();
   if(o.matches('dialog')){ if(o.dispatchEvent(new Event('cancel', {cancelable: true}))) o.close(); }
@@ -2302,8 +2096,8 @@ function closeOver(){
 const chooser = () => $('navBack').hidden && !authLocked && !TRIAL && (play || roles);
 mountPhoneBack({
   place(){
-    const s = document.querySelector('.screen.on'), o = over(), m = mapSection?.state;
-    return [s?.id, $('step').textContent, s?.querySelector('h1,h2')?.textContent, o && (o.id || o.className), m?.full, m?.everyone].join('|');
+    const s = document.querySelector('.screen.on'), o = over();
+    return [s?.id, $('step').textContent, s?.querySelector('h1,h2')?.textContent, o && (o.id || o.className)].join('|');
   },
   atTop(){
     const id = document.querySelector('.screen.on')?.id;

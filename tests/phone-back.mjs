@@ -21,8 +21,7 @@ const quote = (no, o) => ({id: 'bbbbbbbb-0000-4000-8000-00000000000' + no, no, a
 const DATA = {'ergolav.profile': profile, 'ergolav.quoteNo': 2,
   'ergolav.clients': [1, 2].map(n => ({id: C(n), name: 'Πελάτης ' + n, address: 'Ολύμπου 15', area: 'Αθήνα', ...old})),
   'ergolav.locations': [{id: L(1), client_id: C(1), label: 'Σπίτι', address_text: 'Αγ. Παρασκευής 12', area: 'Χαλάνδρι', lat: 38.0213, lng: 23.7998, geo_status: 'confirmed', ...old}],
-  'ergolav.quotes': [quote(1, {client_id: C(1), location_id: L(1), scheduled_time: '13:00'}), quote(2, {client_id: C(2)})],
-  'ergolav.workArea': {'': {city: 'athens', shop: {address: 'Κύπρου 7', area: 'Χαλάνδρι', lat: 38.0251, lng: 23.8012}}}};
+  'ergolav.quotes': [quote(1, {client_id: C(1), location_id: L(1), scheduled_time: '13:00'}), quote(2, {client_id: C(2)})]};
 
 async function open(url, user){
   const p = await browser.newPage({viewport: {width: 360, height: 780}, hasTouch: true, serviceWorkers: 'block', locale: 'el-GR'});
@@ -58,9 +57,9 @@ async function open(url, user){
 
 const at = p => p.evaluate(() => {
   if(location.pathname === '/prev') return 'έξω';
-  const o = [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('.sheet.on') || ['signPad', 'mapFix', 'cityAsk'].map(id => document.getElementById(id)).find(e => e && !e.hidden);
-  const s = document.querySelector('.screen.on')?.id, on = id => s === 's-map' && document.getElementById(id)?.getAttribute('aria-pressed') === 'true' ? ' ' + id : '';
-  return s + on('mapFull') + on('mapShowAll') + (s === 's-login' ? ' ' + [...document.querySelectorAll('#s-login h1')].find(e => e.getClientRects().length)?.textContent : '') + (o ? ' ' + o.id : '');
+  const o = [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('.sheet.on') || ['signPad'].map(id => document.getElementById(id)).find(e => e && !e.hidden);
+  const s = document.querySelector('.screen.on')?.id;
+  return s + (s === 's-login' ? ' ' + [...document.querySelectorAll('#s-login h1')].find(e => e.getClientRects().length)?.textContent : '') + (o ? ' ' + o.id : '');
 }).catch(() => '');
 async function until(p, want, how){
   let now;
@@ -100,12 +99,11 @@ const text = (root, t) => `${root} button:has-text("${t}")`, tech = ['#roleTech'
 try {
   const done = await Promise.allSettled([
     walk('πελάτες και προσφορά', '/max/', team, [tech, ['#clientsOpen', 's-clients'], [text('#s-clients', 'Πελάτης 1'), 's-client'], [text('#s-client', 'Πλοήγηση'), 's-client goAsk'], BACK,
-      [text('#s-client', 'Διόρθωση στον χάρτη'), 's-client mapFix'], BACK, [text('#s-client', 'Διόρθωση στον χάρτη'), 's-client mapFix'], ['[data-fix-cancel]', CLOSE],
+      [text('#s-client', 'Πλοήγηση'), 's-client goAsk'], ['#goAskNo', CLOSE],
       [text('#s-client', 'Αρ. 1'), 's-pdf'], ['#signOpen', 's-pdf signPad'], BACK, ['#signOpen', 's-pdf signPad'], ['#signCancel', CLOSE], ['#ctaBtn', 's-pdf sheet'], BACK, ['#ctaBtn', 's-pdf sheet'], ['[data-send="download"]', CLOSE, 's-done']]),
-    walk('ημερολόγιο', '/max/', team, [tech, ['#historyOpen', 's-history'], [text('#s-history', 'Ημερομηνία'), 's-history calSheet'], BACK, [text('#s-history', 'Κατάσταση'), 's-history calSheet'], [text('#calSheet', 'Άκυρο'), CLOSE],
+    walk('ημερολόγιο', '/max/', team, [tech, ['#historyOpen', 's-history'], [text('#s-history', 'Πλοήγηση'), 's-history goAsk'], BACK, [text('#s-history', 'Ημερομηνία'), 's-history calSheet'], BACK, [text('#s-history', 'Κατάσταση'), 's-history calSheet'], [text('#calSheet', 'Άκυρο'), CLOSE],
       ['.q-open:visible', 's-pdf'], ['#acctBtn', 's-account'], ['#brand', 's-profile'], ['#pfRules', 's-rules'], BACK, BACK, BACK, ['#histBack', CLOSE], BACK, ['#quotesOpen', 's-history'], ['.q-open:visible', 's-pdf'], BACK, BACK, ['#statsOpen', 's-history']]),
-    walk('χάρτης και ομάδα', '/max/', team, [tech, ['#mapOpen', 's-map'], ['#mapGear', 's-map mapSheet'], BACK, ['#mapFull', 's-map mapFull'], BACK, ['#mapGear', 's-map mapSheet'], ['#mapSheet [data-close]', CLOSE], BACK,
-      ['#jobsOpen', 's-jobs'], BACK, ['#contactOpen', 's-contact'], BACK, ['#clubOpen', 's-club'], BACK, ['#networkOpen', 's-network'], ['#navBack', CLOSE], BACK, ['#roleFind', 's-requester'], ['#acctBtn', 's-account'], BACK]),
+    walk('ομάδα', '/max/', team, [tech, ['#jobsOpen', 's-jobs'], BACK, ['#contactOpen', 's-contact'], BACK, ['#clubOpen', 's-club'], BACK, ['#networkOpen', 's-network'], ['#navBack', CLOSE], BACK, ['#roleFind', 's-requester'], ['#acctBtn', 's-account'], BACK]),
     // Με αριθμό προσφοράς, το «πίσω» από το κείμενο ανοίγει νέα προσφορά: η σελίδα ξεκινά από την αρχή, όπως με το ‹.
     walk('νέα προσφορά και ανάλυση', '/max/', team, [tech, ['#mic', 's-listen'], ['#ctaBtn'], ['#ctaBtn:has-text("Βγάλε τιμές")', 's-lines'], ['#ctaBtn:has-text("φτιάξε")', 's-pdf'], ['#anOpen', 's-analysis'], ['.an-change', 's-analysis botDialog'], BACK,
       ['.an-change', 's-analysis botDialog'], ['#botDialog button:has-text("×")', CLOSE], BACK, ['#anOpen', 's-analysis'], ['#anBack', CLOSE], BACK, BACK, [BACK, 's-roles']]),

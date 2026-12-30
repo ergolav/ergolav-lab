@@ -82,7 +82,7 @@ export async function pushRows(rows, send){
 // signature_png, signed_name, signed_at, signed_hash (όχι μέσα στο data) και κατεβαίνει από εκεί. Χωρίς αυτό: όπως πριν.
 // clientColumn (CLIENTS_ENABLED, migration 20261218000000_clients): ο πελάτης της προσφοράς ανεβαίνει στη στήλη client_id
 // (όχι μέσα στο data) και κατεβαίνει από εκεί. Χωρίς αυτό: ακριβώς όπως πριν (ούτε η στήλη δεν ζητιέται).
-// locationColumn (MAP_ENABLED, migration 20261219000000_client_locations): το ίδιο για τη στήλη location_id.
+// locationColumn (LOCATIONS_ENABLED, migration 20261219000000_client_locations): το ίδιο για τη στήλη location_id.
 const SIG_COLS = 'signature_png,signed_name,signed_at,signed_hash';
 const sigOf = r => r?.signature_png ? {png: r.signature_png, name: r.signed_name, at: Date.parse(r.signed_at), hash: r.signed_hash} : undefined;
 const sigRow = s => ({signature_png: s?.png ?? null, signed_name: s?.name ?? null, signed_at: s ? iso(s.at) : null, signed_hash: s?.hash ?? null});

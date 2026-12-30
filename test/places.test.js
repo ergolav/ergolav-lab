@@ -1,12 +1,11 @@
 // Τι κείμενο φεύγει στην πλοήγηση: οδός, αριθμός, γνωστή περιοχή. Ποτέ όνομα, τηλέφωνο ή ό,τι άλλο γράφτηκε μετά το κόμμα.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mapText, knownArea, telOf } from '../src/places.js';
-import { dayItems } from '../src/day-jobs.js';
+import { mapText, knownArea, telOf, splitAddress } from '../src/places.js';
+import { quoteGo } from '../src/locations.js';
 
 test('ονόματα και τηλέφωνα στο πεδίο «Όνομα πελάτη, περιοχή» δεν φεύγουν', () => {
-  const deps = {getLocation: () => null, locationsOf: () => [], getClient: () => null}, D = '2026-12-24';
-  const address = (client, client_address) => dayItems([{id: 'x', no: 1, client, client_address, status: 'sent', duration_days: 1, scheduled_date: D}], D, deps)[0].address;
+  const address = (client, client_address) => quoteGo({client, client_address}, {})?.what ?? '';
   assert.equal(address('Παπαδόπουλος, Γιάννης 6971234567', 'Νίκης 5'), 'Νίκης 5');
   assert.equal(address('Παπαδόπουλος, Γιάννης', 'Νίκης 5'), 'Νίκης 5'); assert.equal(address('Μαρία, Μελίσσια', 'Νίκης 5'), 'Νίκης 5, Μελίσσια');
   assert.equal(address('Μαρία, Μελίσσια', ''), '', 'μόνο περιοχή: δεν στέλνουμε κάπου στο περίπου');
@@ -37,4 +36,8 @@ test('γνωστές περιοχές: τόνοι, κεφαλαία, συντο�
 });
 test('κλήση: ένας αριθμός, ο πρώτος', () => {
   assert.deepEqual(['6971234567 2109876543', '697 123 4567', '+30 697-123-4567', '0030 2101234567', '210 1234567 / 6971234567', '+44 20 7946 0958', '112', 'δεν έχει', '', null].map(telOf), ['6971234567', '6971234567', '+306971234567', '00302101234567', '2101234567', '+442079460958', '112', '', '', '']);
+});
+test('κείμενο διεύθυνσης: μένει όπως γράφτηκε, η γνωστή περιοχή χωρίζεται', () => {
+  assert.deepEqual(splitAddress('  Ολύμπου 15,  Κυψέλη 113 61 '), {address_text: 'Ολύμπου 15', area: 'Κυψέλη', postal_code: '11361'});
+  assert.deepEqual(splitAddress('Ολύμπου 15, κουδούνι Χ'), {address_text: 'Ολύμπου 15, κουδούνι Χ', area: '', postal_code: ''}); assert.deepEqual(splitAddress('Ολύμπου 15'), {address_text: 'Ολύμπου 15', area: '', postal_code: ''});
 });

@@ -31,7 +31,7 @@ async function phone(w, h, colorScheme, where = 'max'){
   await p.goto(p.home);
   if(where === 'max'){ await p.click('#playTech'); await p.click('#playBegin'); }
   await p.waitForSelector('#s-profile.on');
-  await p.fill('#pfName', 'Τεχνική Δοκιμή Παπαδάκης'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.fill('#pfPhone', '6900000000'); if(await p.isVisible('#pfCity')) await p.fill('#pfCity', 'Αθήνα');
+  await p.fill('#pfName', 'Τεχνική Δοκιμή Παπαδάκης'); await p.fill('#pfTrade', 'Υδραυλικός'); await p.fill('#pfPhone', '6900000000');
   return p;
 }
 /** Λογότυπο με γνωστό σχήμα: κύκλος στη μέση, για να φαίνεται με το μάτι αν τεντώθηκε. */

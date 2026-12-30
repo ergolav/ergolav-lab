@@ -64,7 +64,7 @@ on('χτίσιμο: δικό του VERSION στο /app/ και στο /max/, π
   assert.match(was.max.version, new RegExp(`^${was.app.version}-max[0-9a-f]{6}$`));
   // Τίποτα δεν άλλαξε για το κινητό: ούτε ένα byte διαφορετικό, αλλιώς θα τα κατέβαζε όλα ξανά χωρίς λόγο.
   const other = deploy(dir, 'def5678'); same(other, 'άλλο commit, ίδια αρχεία'); assert.deepEqual([other.app.text, other.max.text], [was.app.text, was.max.text]);
-  edit(dir, 'src/map-ui.js'); edit(dir, 'landing/landing.js'); edit(dir, 'sw.js'); same(deploy(dir), 'άλλαξαν μόνο αρχεία έξω από τη λίστα');
+  edit(dir, 'src/material-keys.json'); edit(dir, 'landing/landing.js'); edit(dir, 'sw.js'); same(deploy(dir), 'άλλαξαν μόνο αρχεία έξω από τη λίστα');
   // Ένα αρχείο της λίστας: νέο VERSION και στα δύο. Όπως ήταν: το παλιό VERSION (επιστροφή σε προηγούμενη έκδοση).
   for(const f of ['src/dates.js', 'index.html', 'manifest.webmanifest']){
     const before = fs.readFileSync(path.join(dir, f), 'utf8'); edit(dir, f, s => s + '\n'); const now = deploy(dir);

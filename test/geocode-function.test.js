@@ -150,3 +150,13 @@ test('κανένα log με αναζήτηση, θέση ή στοιχεία· �
   assert.doesNotMatch(src, /console\.(log|error|warn)\([^)]*\b(q|text|bias|lat|lng|jwt|uid)\b/);
   assert.doesNotMatch(src, /nominatim\.openstreetmap\.org/i, 'ποτέ το δημόσιο Nominatim');
 });
+
+test('CORS της function: ergolav.app και localhost, με content-type (αλλιώς ο browser κόβει το αίτημα)', () => {
+  for(const o of ['https://ergolav.app', 'http://localhost:8087', 'http://127.0.0.1:8087']) assert.ok(g.ALLOWED_ORIGINS.includes(o), o);
+  const h = g.corsHeaders('https://ergolav.app');
+  assert.match(h['Access-Control-Allow-Headers'], /content-type/);
+  assert.match(h['Access-Control-Allow-Headers'], /authorization/);
+  assert.match(h['Access-Control-Allow-Headers'], /apikey/);
+  assert.equal(g.corsHeaders('https://evil.example')['Access-Control-Allow-Origin'], undefined);
+  assert.match(g.USER_AGENT, /^ergolav-geocode\//);
+});

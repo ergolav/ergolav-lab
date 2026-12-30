@@ -20,11 +20,11 @@ const navHtml = place => {
 /**
  * show/cta: της εφαρμογής. quotes(): οι προσφορές του συνδεδεμένου. onOpenQuote(id): το PDF της προσφοράς.
  * onChange(): άλλαξε πελάτης (για τον συγχρονισμό). home(): πίσω στην αρχική. now(): η ώρα (για τα τεστ).
- * Τοποθεσίες (MAP_ENABLED, src/locations-ui.js): onCard(id) στο άνοιγμα της καρτέλας, locationFor(client, address) → location_id
+ * Διευθύνσεις (LOCATIONS_ENABLED, src/locations-ui.js): onCard(id) στο άνοιγμα της καρτέλας, locationFor(client, address) → location_id
  * της προσφοράς, onDeleted(id) όταν σβηστεί ο πελάτης. Χωρίς αυτά: όπως πριν.
  */
 export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote, onChange = () => {}, home, now = Date.now,
-  onCard = () => {}, locationFor = null, addressBox = null, onDeleted = () => {}}){
+  onCard = () => {}, locationFor = null, onDeleted = () => {}}){
   const input = $('client');
   let picked = null, samePhone = false, pickedText = '', other = '', cardId = null, cardBack = null;
   $('clientMore').hidden = false;
@@ -52,10 +52,7 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
     input.blur();
     $('clientSug').hidden = true;
   });
-  // Προτάσεις διεύθυνσης όσο γράφει (MAP_ENABLED): βοηθούν, δεν μπλοκάρουν ποτέ την προσφορά.
-  const address$ = addressBox?.($('clientAddress'), $('clientAddrSug')) ?? null;
   function pick(c){
-    address$?.clear();
     picked = c.id;
     input.value = pickedText = clientField(c);
     $('clientPhone').value = c.phone;
@@ -96,7 +93,7 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
       const c = commitClient({client, picked: id, fresh});
       if(!c) return {};
       onChange(); syncButton();
-      const location_id = locationFor ? locationFor(c, '', null) : null;
+      const location_id = locationFor ? locationFor(c, '') : null;
       return {client_id: c.id, ...(c.phone && {client_phone: c.phone}), ...(c.address && {client_address: c.address}), ...(location_id && {location_id})};
     });
     const list = sameName({client});
@@ -113,7 +110,7 @@ export function mountClients({show, cta, showEmpty = false, quotes, onOpenQuote,
     onChange();
     syncButton();
     const phone = $('clientPhone').value.trim() || c.phone, address = $('clientAddress').value.trim() || c.address;
-    const location_id = locationFor ? locationFor(c, $('clientAddress').value.trim(), address$?.picked() ?? null) : null;
+    const location_id = locationFor ? locationFor(c, $('clientAddress').value.trim()) : null;
     return {client_id: c.id, ...(phone && {client_phone: phone}), ...(address && {client_address: address}), ...(location_id && {location_id})};
   }
 

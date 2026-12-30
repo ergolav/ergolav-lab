@@ -26,7 +26,7 @@ test('«Προς»: όνομα, διεύθυνση και περιοχή· «—
   // Το πεδίο «Πελάτης» άδειο, αλλά η προσφορά έχει πελάτη (client_id): από την καρτέλα του.
   const c = {name: 'Μαρία Κωνσταντίνου', address: 'Λαζαράκη 3', area: 'Γλυφάδα'};
   assert.match(p.recipientHtml({client: ''}, {client: c}), /<b>Μαρία Κωνσταντίνου<\/b><span class="to-addr">Λαζαράκη 3, Γλυφάδα<\/span>/);
-  // Με τοποθεσία (MAP_ENABLED): η διεύθυνση της δουλειάς, με ΤΚ.
+  // Με τοποθεσία (LOCATIONS_ENABLED): η διεύθυνση της δουλειάς, με ΤΚ.
   const loc = {address_text: 'Λεωφόρος Κηφισίας 12', area: 'Μαρούσι', postal_code: '15124'};
   assert.match(p.recipientHtml(q(), {location: loc}), /Λεωφόρος Κηφισίας 12, Μαρούσι, 15124/);
   // escape

@@ -1,5 +1,5 @@
 // Συγχρονισμός των τοποθεσιών (πίνακας client_locations, migration 20261219000000_client_locations) — ΜΟΝΟ με
-// MAP_ENABLED, CLIENTS_ENABLED και QUOTES_SYNC_ENABLED. Ίδιοι κανόνες με τους πελάτες (src/clients-sync.js): πρώτα pull,
+// LOCATIONS_ENABLED, CLIENTS_ENABLED και QUOTES_SYNC_ENABLED. Ίδιοι κανόνες με τους πελάτες (src/clients-sync.js): πρώτα pull,
 // μετά push· η νεότερη αλλαγή κερδίζει· σβήσιμο = deleted_at χωρίς στοιχεία. Τρέχει ΜΕΤΑ τους πελάτες (η τοποθεσία
 // θέλει τον πελάτη της στον λογαριασμό) και ΠΡΙΝ από τις προσφορές.
 import { listLocations, listDeleted, clearDeleted, applyRemote, toRow, fromRow } from './locations.js';

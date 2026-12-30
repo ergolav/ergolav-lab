@@ -65,7 +65,7 @@ test('με συγχρονισμό: λέει τι ΔΕΝ ανεβαίνει στ�
   // Θέσεις: μόνο ό,τι δεν ξαναβγαίνει από την καρτέλα του πελάτη.
   const loc = x => { localStorage.setItem('ergolav.locations', JSON.stringify([{id: id('d', 1), uid: B, client_id: id('c', 1), address_text: 'Οδός Δοκιμής 5', ...x}])); return deviceOnly(B); };
   localStorage.setItem('ergolav.clients', JSON.stringify([{id: id('c', 1), uid: B, name: 'Δοκιμή', address: 'Οδός Δοκιμής 5'}]));
-  assert.equal(loc({}), ''); assert.equal(loc({lat: 37.9, lng: 23.7}), 'οι θέσεις στον χάρτη'); assert.equal(loc({access_notes: 'δοκιμή'}), 'οι θέσεις στον χάρτη'); assert.equal(loc({address_text: 'Άλλη 7'}), 'οι θέσεις στον χάρτη'); assert.equal(loc({uid: A}), '');
+  assert.equal(loc({}), ''); assert.equal(loc({lat: 37.9, lng: 23.7}), 'οι διευθύνσεις με τις σημειώσεις πρόσβασης'); assert.equal(loc({access_notes: 'δοκιμή'}), 'οι διευθύνσεις με τις σημειώσεις πρόσβασης'); assert.equal(loc({address_text: 'Άλλη 7'}), 'οι διευθύνσεις με τις σημειώσεις πρόσβασης'); assert.equal(loc({uid: A}), '');
 });
 
 test('κοινό κινητό, οι τιμές είναι του Α με όνομα: φεύγουν μαζί του, του Β στην άκρη μένουν', () => {

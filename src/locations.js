@@ -1,17 +1,18 @@
-// Τοποθεσίες πελατών (MAP_ENABLED, src/config.js): πρώτα στη συσκευή (localStorage), όπως οι πελάτες· ο λογαριασμός
+// Διευθύνσεις πελατών (LOCATIONS_ENABLED, src/config.js): πρώτα στη συσκευή (localStorage), όπως οι πελάτες· ο λογαριασμός
 // (πίνακας client_locations, src/locations-sync.js) τις παίρνει μόνο με τον συγχρονισμό ανοιχτό.
 //
 // Κανόνες (βλ. supabase/migrations/20261219000000_client_locations.sql):
 // - Ένας πελάτης, πολλές τοποθεσίες («Σπίτι», «Μαγαζί»). Η προσφορά/δουλειά δείχνει σε location_id.
-// - Το ΚΕΙΜΕΝΟ της διεύθυνσης και η ΘΕΣΗ (lat/lng) είναι χωριστά: η αλλαγή θέσης δεν αλλάζει ΠΟΤΕ το κείμενο.
-// - geo_status: 'confirmed' (διάλεξε αποτέλεσμα ή «Αποθήκευση εδώ»), 'auto' (ένα αποτέλεσμα στην αυτόματη αναζήτηση),
-//   'needs_choice' (2+ αποτελέσματα: ΧΩΡΙΣ πινέζα), 'none' (χωρίς θέση).
-// - Οι σημειώσεις πρόσβασης (όροφος, κουδούνι, κωδικός) δεν μπαίνουν ΠΟΤΕ στην αναζήτηση (βλ. src/geocode.js).
+// - Το ΚΕΙΜΕΝΟ της διεύθυνσης και η ΘΕΣΗ (lat/lng) είναι χωριστά. Νέες θέσεις δεν μπαίνουν πια: τις έβαζε ο χάρτης, που αφαιρέθηκε
+//   στις 30/12. Όσες υπάρχουν δεν σβήνονται, και τις χρησιμοποιεί η πλοήγηση.
+// - geo_status: 'confirmed' (το έδειξε ο ίδιος ο τεχνικός), 'auto' (κατά προσέγγιση), 'needs_choice' και 'none' (χωρίς θέση).
+// - Οι σημειώσεις πρόσβασης (όροφος, κουδούνι, κωδικός) δεν φεύγουν ΠΟΤΕ στην πλοήγηση.
 // - Κάθε τοποθεσία ανήκει σε έναν λογαριασμό (uid): στην ίδια συσκευή ο καθένας βλέπει ΜΟΝΟ τις δικές του.
 import { UUID, newId } from './history.js';
 import { sha256 } from './sha256.js';
 import { navUrlAt, navUrlText } from './nav.js';
-import { mapText, areaOf } from './places.js';
+import { mapText } from './places.js';
+import { splitClient } from './calendar.js';
 
 export const STORE = 'ergolav.locations';
 export const DELETED = 'ergolav.locations.deleted';   // [{id, at, uid}]
@@ -19,7 +20,7 @@ export const MAX_LOCATIONS = 4000;
 export const LIMITS = {label: 40, address_text: 200, area: 120, postal_code: 10, access_notes: 500};
 export const STATUSES = ['auto', 'confirmed', 'needs_choice', 'none'];
 export const LABELS = ['Σπίτι', 'Μαγαζί', 'Γραφείο', 'Εξοχικό'];
-export const PIN = new Set(['auto', 'confirmed']);     // μόνο αυτές έχουν πινέζα
+export const PIN = new Set(['auto', 'confirmed']);     // μόνο αυτές έχουν σημείο
 
 const storage = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 const line = (v, max) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -99,62 +100,38 @@ export function deleteLocationsOf(clientId, now = Date.now()){
   for(const l of listLocations(clientId)) deleteLocation(l.id, now);
 }
 
-// ── Θέση και κείμενο: ΧΩΡΙΣΤΑ ──
-/** «Αποθήκευση εδώ» / διόρθωση στον χάρτη: αλλάζει ΜΟΝΟ τη θέση (και το geo_status). Το κείμενο μένει ίδιο. */
-export function setPosition(id, {lat, lng}, now = Date.now(), status = 'confirmed'){
-  const l = getLocation(id);
-  if(!l || coord(lat, 90) === null || coord(lng, 180) === null) return null;
-  return saveLocation({id, lat, lng, geo_status: status}, now);
-}
-/** Επιλογή αποτελέσματος από την αναζήτηση: θέση, περιοχή, ΤΚ, 'confirmed'. withText: και το «οδός αριθμός» στο κείμενο
- *  (όταν το διάλεξε πάνω στο πεδίο της διεύθυνσης· από τον χάρτη, όχι). */
-export function choose(id, r, now = Date.now(), {withText = false} = {}){
-  if(!r || coord(r.lat, 90) === null || coord(r.lng, 180) === null) return null;
-  const street = [r.street, r.housenumber].filter(Boolean).join(' ');
-  return saveLocation({id, lat: r.lat, lng: r.lng, geo_status: 'confirmed', ...(areaOf(r) && {area: areaOf(r)}),
-    ...(r.postal_code && {postal_code: r.postal_code}), ...(withText && street && {address_text: street})}, now);
-}
-/** Αποτέλεσμα της αυτόματης αναζήτησης (αποθήκευση χωρίς επιλογή): 1 → 'auto' · 2+ → 'needs_choice' (χωρίς πινέζα) ·
- *  κανένα → 'none'. Δεν αλλάζει το κείμενο, ούτε τοποθεσία που ο τεχνικός έχει ήδη επιβεβαιώσει. */
-export function statusFor(results){
-  const list = Array.isArray(results) ? results.filter(r => coord(r?.lat, 90) !== null && coord(r?.lng, 180) !== null) : [];
-  return list.length === 1 ? {geo_status: 'auto', lat: list[0].lat, lng: list[0].lng} : {geo_status: list.length ? 'needs_choice' : 'none', lat: null, lng: null};
-}
-export function applyAuto(id, results, {approx = false} = {}, now = Date.now()){
-  const l = getLocation(id);
-  if(!l || l.geo_status === 'confirmed') return l;
-  const s = (approx || !results?.[0]?.street) && results?.length === 1 ? {geo_status: 'needs_choice', lat: null, lng: null} : statusFor(results);   // μόνο περιοχή: όχι πινέζα στα τυφλά
-  const one = s.geo_status === 'auto' ? results.find(r => r.lat === s.lat && r.lng === s.lng) : null;
-  return saveLocation({id, ...s, ...(one && !l.area && areaOf(one) && {area: areaOf(one)}), ...(one && !l.postal_code && one.postal_code && {postal_code: one.postal_code})}, now);
-}
-/** Άλλαξε το κείμενο: αν η πινέζα είναι επιβεβαιωμένη, ΡΩΤΑΜΕ («Να μετακινηθεί και η πινέζα;»)· ποτέ αυτόματα. */
-export function needsMoveQuestion(l, newText){
-  return !!l && l.geo_status === 'confirmed' && line(newText, LIMITS.address_text) !== l.address_text;
-}
+// ── Αλλαγή διεύθυνσης ──
+/** Άλλαξε το κείμενο ή η περιοχή που ήταν γραμμένα (όχι: συμπληρώθηκε περιοχή που έλειπε). */
+const changed = (l, text, area) => line(text, LIMITS.address_text) !== l.address_text || (!!l.area && line(area, LIMITS.area) !== l.area);
+/** Ο τεχνικός είχε δείξει ο ίδιος το σημείο: ΡΩΤΑΜΕ αν η πλοήγηση πάει στη νέα διεύθυνση, ποτέ αυτόματα. */
+export const needsMoveQuestion = (l, text, area = l?.area) => !!l && l.geo_status === 'confirmed' && changed(l, text, area);
+/** Σημείο κατά προσέγγιση, που ήταν της παλιάς διεύθυνσης: φεύγει μόλις αλλάξει. */
+export const staleAuto = (l, text, area = l?.area) => !!l && l.geo_status === 'auto' && changed(l, text, area);
 
-// ── Εμφάνιση, προτίμηση αναζήτησης, πλοήγηση ──
+// ── Εμφάνιση και πλοήγηση ──
 /** «οδός, περιοχή» (για κάρτες και λίστες). */
 export const placeText = l => l ? [l.address_text, l.area].filter(Boolean).join(', ') : '';
-/** Το κείμενο που στέλνεται στην αναζήτηση: ΜΟΝΟ διεύθυνση, περιοχή, ΤΚ. Ποτέ ετικέτα, σημειώσεις πρόσβασης ή όνομα. */
-export const searchText = l => l ? [l.address_text, l.area, l.postal_code].filter(Boolean).join(', ') : '';
 
-/** Κέντρο προτίμησης για την αναζήτηση: ο μέσος όρος των θέσεων των προηγούμενων πελατών, στρογγυλεμένος (~1 χλμ.).
- *  Στέλνεται ΜΟΝΟ αυτό, όχι οι διευθύνσεις τους. null χωρίς θέσεις. */
-export function biasOf(list = listLocations()){
-  const pts = list.filter(l => PIN.has(l.geo_status));
-  if(!pts.length) return null;
-  const lat = pts.reduce((s, l) => s + l.lat, 0) / pts.length, lng = pts.reduce((s, l) => s + l.lng, 0) / pts.length;
-  return {lat: Math.round(lat * 100) / 100, lng: Math.round(lng * 100) / 100};
-}
-
+const textGo = (street, area) => { const what = mapText(street, area); return what ? {url: navUrlText(what), what} : null; };
 /**
- * Τι κάνει το κουμπί «Πλοήγηση»: 'go' (επιβεβαιωμένη θέση), 'approx' (κατά προσέγγιση: το λέμε), 'text' (χωρίς θέση: το κείμενο
- * οδός, αριθμός, περιοχή), 'fix' (ούτε θέση ούτε οδός). ΠΟΤΕ όνομα, τηλέφωνο, ετικέτα ή σημειώσεις στον σύνδεσμο.
+ * Πού πάει η «Πλοήγηση» μιας διεύθυνσης: {url, what} ή null (ούτε οδός ούτε σημείο: κανένα κουμπί). Το σημείο που έδειξε ο ίδιος ο
+ * τεχνικός· αλλιώς το κείμενο οδός, αριθμός, περιοχή· αλλιώς ό,τι σημείο υπάρχει. what: τι φεύγει, για την ερώτηση.
+ * ΠΟΤΕ όνομα, τηλέφωνο, ετικέτα ή σημειώσεις στον σύνδεσμο.
  */
 export function navAction(l){
-  if(!l) return {kind: 'fix', url: null};
-  if(!PIN.has(l.geo_status)) { const text = mapText(l.address_text, l.area); return text ? {kind: 'text', url: navUrlText(text), text} : {kind: 'fix', url: null}; }
-  return {kind: l.geo_status === 'confirmed' ? 'go' : 'approx', url: navUrlAt(l.lat, l.lng)};
+  if(!l) return null;
+  const point = PIN.has(l.geo_status) ? {url: navUrlAt(l.lat, l.lng), what: `το σημείο που είχες βάλει${placeText(l) ? ` (${placeText(l)})` : ''}`} : null;
+  return l.geo_status === 'confirmed' ? point : textGo(l.address_text, l.area) ?? point;
+}
+/**
+ * Πού πάει η πλοήγηση μιας προσφοράς: η διεύθυνσή της, αλλιώς ό,τι γράφτηκε πάνω της, αλλιώς η πρώτη του πελάτη. Χωρίς getLocation
+ * (LOCATIONS_ENABLED κλειστό) μετράνε μόνο τα κείμενα.
+ */
+export function quoteGo(q, {getLocation = () => null, locationsOf = () => [], getClient = () => null}){
+  const own = navAction(q.location_id ? getLocation(q.location_id) : null);
+  if(own) return own;
+  const c = q.client_id ? getClient(q.client_id) : null, area = c?.area || splitClient(q.client || '').area;
+  return textGo(q.client_address, area) ?? (q.client_id ? locationsOf(q.client_id).map(navAction).find(Boolean) : null) ?? textGo(c?.address, area);
 }
 
 // ── Οι παλιές διευθύνσεις των πελατών → τοποθεσίες 'none' (ίδιο id με τη migration: legacy_location_id) ──

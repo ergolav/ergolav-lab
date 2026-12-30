@@ -59,10 +59,10 @@ export function mountInvite({show, cta, begin, over = false, until, url, uid = (
         <li>Είναι δοκιμή, δωρεάν, ως τις ${until}. Αργότερα μπορεί να έχει συνδρομή.</li>
         <li>Οι προσφορές, οι πελάτες και οι υπογραφές τους μένουν <strong>μόνο σε αυτό το κινητό</strong>. Αν το χάσεις, αλλάξεις κινητό ή σβήσεις τα δεδομένα του browser, χάνονται. Κράτα τα PDF.</li>
         <li>Στον λογαριασμό σου κρατάμε το email, τα στοιχεία της επιχείρησής σου, τις δικές σου τιμές, τους κανόνες και τις αναλύσεις που φτιάχνεις, και ότι είσαι στη δοκιμή. Τον σβήνεις όποτε θέλεις.</li>
-        <li>Για τα στοιχεία των πελατών σου υπεύθυνος είσαι εσύ.</li>
+        <li>Για τα στοιχεία των πελατών σου υπεύθυνος είσαι εσύ. Αν δεν είσαι επαγγελματίας, δοκίμασέ το με φανταστικούς πελάτες.</li>
         <li>Κάτι δεν δουλεύει; Γράψε μας: ${mail}</li>
       </ul>
-      <label class="play-check"><input type="checkbox" id="trialOk" aria-describedby="trialOkErr"><span>Είμαι επαγγελματίας, 18 ετών και πάνω, και δέχομαι τους <a href="legal/trial.html">όρους της δοκιμής</a> και τους <a href="legal/terms.html">Όρους Χρήσης</a>.</span></label>
+      <label class="play-check"><input type="checkbox" id="trialOk" aria-describedby="trialOkErr"><span>Είμαι 18 ετών και πάνω, και δέχομαι τους <a href="legal/trial.html">όρους της δοκιμής</a> και τους <a href="legal/terms.html">Όρους Χρήσης</a>.</span></label>
       <p class="ferr" id="trialOkErr" role="alert"></p>
       <p class="privacy legal">Τι κάνουμε με τα στοιχεία σου: <a href="legal/privacy.html">Απόρρητο</a></p>
     </div>
